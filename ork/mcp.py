@@ -14,6 +14,7 @@ from . import (
     jobs,
     messages,
     profiles,
+    recurring,
     scheduler,
     timeline,
     workflow,
@@ -340,7 +341,18 @@ def tools(s, sid):
             mode != "write" or paths,
             "Tugas tulis memerlukan paths. Identifikasi file dengan tugas baca jika perlu.",
         )
-        return s.create(request_id, project, slice_id, brief, mode, depends_on, job, paths, profile)
+        return s.create(
+            request_id,
+            project,
+            slice_id,
+            brief,
+            mode,
+            depends_on,
+            job,
+            paths,
+            profile,
+            planner_id=sid,
+        )
 
     add(
         "worker_profiles",
@@ -361,7 +373,7 @@ def tools(s, sid):
     add(
         "plan_workflow",
         "Save an editable proposal for one request. Include test plan, worker jobs and stage dependencies. No tasks, grants or dispatch.",
-        lambda **kw: workflow.plan(s, **kw),
+        lambda **kw: workflow.plan(s, planner_id=sid, **kw),
         {"request_id": STR, "stages": stages, "test_plan": STR},
     )
     add(
@@ -514,6 +526,10 @@ def rpc(s, sid, actions, msg):
             args = params.get("arguments") or {}
             need(set(args) <= set(spec["inputSchema"]["properties"]), "Argumen salah")
             data = fn(**args)
+            if params["name"] in ("create_task", "plan_workflow", "submit_report"):
+                from .tracker import capture_model
+
+                capture_model(s, sid)
             return {"content": [{"type": "text", "text": encode(data)}]}
         except (
             OSError,
@@ -535,11 +551,12 @@ def rpc(s, sid, actions, msg):
 
 def resume_queue(s, sid):
     """Catch a missed post-commit trigger, only from the verified coordinator."""
-    if not scheduler.has_ready(s):
+    if not recurring.due(s) and not scheduler.has_ready(s):
         return
     lead = s.lead()
     if lead and lead["id"] == sid and lead["registered"]:
         authorize(s, sid)
+        recurring.tick(s)
         scheduler.drain(s)
 
 

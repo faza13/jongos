@@ -6,6 +6,7 @@ import { dashboard, filterData, verified, verifiedTarget, canAnswer, ideaProblem
 import { row, col, line, agentLine, body, card, icon, dot, scroll, click, button, section, empty, folderHint,
   status, stamp, reportView } from "./ui.js";
 
+import { automationFields, handoffView, modelHistory } from "./automation.js";
 import { openNotes, notesView } from "./memory.js";
 import { openWorkflow, workflowFields, workflowView } from "./workflow.js";
 import { diffView, reviewView } from "./changes.js";
@@ -69,7 +70,8 @@ function sidebarButton(t) {
 
 async function ork(args) {
   if (checking()) return null;
-  const timeout = args[0] === "sync" ? 240000 : args[0] === "start" ? 180000 : 30000;
+  const timeout = args[0] === "sync" || args[0] === "notifications" && args[1] === "enable" ? 240000
+    : ["start","handoff"].includes(args[0]) ? 180000 : 30000;
   return exec(home() + "/.local/bin/ork", args, { timeout });
 }
 
@@ -103,6 +105,7 @@ export default class OrkCodex extends View {
     this.width = 402;
     this.lanes = ScrollHandle.new();
     this.flowFields = workflowFields(this);
+    this.automation = automationFields(this);
     this.search = InputState.new({ placeholder: "Cari tugas, nama, peran, atau ID" });
     this.note = InputState.new({ placeholder: "Isi catatan tanpa kredensial" });
     this.idea = InputState.new({ placeholder: "Tulis ide untuk koordinator" });
@@ -168,6 +171,8 @@ export default class OrkCodex extends View {
         do {
           this.again = false;
           const args = [this.explorer ? "explorer" : "dashboard", "--json"];
+          if (!this.explorer && this.pinnedTask && this.pinnedTask === this.detail?.id)
+            args.push("--detail", this.pinnedTask);
           if (this.timeline && !this.explorer) args.push("--timeline", this.timeline, "--timeline-limit", String(this.timelineLimit));
           const result = await ork(args);
           if (result.code !== 0) {
@@ -183,6 +188,20 @@ export default class OrkCodex extends View {
           }
           this.error = "";
           this.updated = Date.now();
+          const target = !this.explorer && this.data.notification_target;
+          if (target && !this.closed && this.data.byId.has(target.task_id)) {
+            // A click only identifies a task. Never route it to a terminal, or
+            // consume a newer click that arrived during this dashboard read.
+            const ack = await ork(["notifications","ack",target.token]);
+            if (!this.closed && !ack.code && JSON.parse(ack.stdout).acknowledged) {
+              this.pinnedTask = target.task_id;
+              if (this.flow || this.book || this.checks?.value().trim() || this.automation?.next.value().trim()) {
+                this.pendingTask = target.task_id;
+              } else {
+                this.select("Board", {id:target.task_id});
+              }
+            }
+          }
           if (!this.watchDir && this.data.notify_dir && !this.closed) {
             this.watch(cx, this.data.notify_dir);
             // Also pick up changes between the first dashboard read and watch registration.
@@ -312,6 +331,10 @@ export default class OrkCodex extends View {
 
   select(tab, detail = null) {
     this.upgrade = null;
+    if (this.detail?.id !== detail?.id) {
+      this.handoff = null;
+      this.automation?.next.set_value("");
+    }
     this.diff = null;
     this.cleanup = null;
     this.flow = null;
@@ -395,6 +418,13 @@ export default class OrkCodex extends View {
           .child(line(this.project || "Semua proyek", t.foreground, 11.5).max_w(110)).child(icon("chevron-down", t.muted, 11)))))
       .when(!!this.error && !!this.data, el => el.child(body("Data lama. " + this.error, t.ansi1)))
       .when(!!this.watchError && !this.error, el => el.child(line("Notifikasi terputus. Ork akan mencoba lagi.", t.blocked, 11)))
+      .when(!!this.pendingTask, el => el.child(row()
+        .child(line("Notifikasi · " + this.pendingTask,t.accent).flex_1())
+        .child(button(t,"open-notification","Buka tugas",cx => {
+          this.select("Board",{id:this.pendingTask});
+          this.pendingTask = null;
+          this.sync(cx);
+        }))))
       .when(!!this.message, el => el.child(click(row().rounded(6).p(6).bg(t.selected), t, "notice", () => { this.message = ""; })
         .child(body(this.message, t.foreground).flex_1()).child(icon("x", t.muted, 12))));
   }
@@ -724,6 +754,9 @@ export default class OrkCodex extends View {
         .child(body([task.id, task.phase, stamp(task.updated_at)].filter(Boolean).join("  ·  "), t.muted))
         .when(!!task.attempt_id, el => el.child(body("Percobaan · " + task.attempt_id, t.muted)))
         .when(!!task.profile, el => el.child(body("Profil · " + task.profile, t.accent)))
+        .when(!!task.models?.length, el => el.child(modelHistory(t, task)))
+        .when(task.state === "blocked" || !!task.handoff_from, el => el.child(handoffView(t,this,task,
+          d.workers.some(w => w.task_id === id))))
         .when(!!task.request_id, el => el.child(this.activity(t, task)))
         .when(task.approval === "automatic", el => el.child(body("Izin tulis otomatis · " + task.paths.length + " file", t.done)))
         .when(task.approval === "manual", el => el.child(body("Izin tulis manual", t.muted)))

@@ -77,6 +77,48 @@ class Recovery(Base):
             forget_missing(self.s, a["id"])
         self.assertTrue(self.s.binding(a["id"])["active"])
 
+    def replace_worker(self):
+        from ork import handoff, hc
+
+        tid = self.t["id"]
+        hc.retire(self.s, self.a)
+        pin = handoff.preview(self.s, tid, "Tinjau cek awal")["fingerprint"]
+        return handoff.reserve(self.s, tid, "Tinjau cek awal", pin)
+
+    def test_late_retirement_cannot_block_replacement_or_close_twice(self):
+        from ork import hc, jobs
+
+        new = self.replace_worker()
+        revision = self.s.revision()
+        hc.retire(self.s, self.a)
+        self.assertEqual(self.s.revision(), revision)
+        jobs.Agent(self.s, new["id"]).ack(1)
+        self.assertEqual(self.s.task(self.t["id"])["state"], "running")
+
+    def test_stale_quarantine_cannot_block_replacement(self):
+        from ork import jobs
+
+        def changed(store, old, pool, apply):
+            new = self.replace_worker()
+            jobs.Agent(store, new["id"]).ack(1)
+            return "quarantine", old
+
+        with (
+            patch("ork.hc.terminals", return_value=[]),
+            patch("ork.hc._recovery_action", side_effect=changed),
+        ):
+            recover(self.s, True)
+        self.assertEqual(self.s.task(self.t["id"])["state"], "running")
+
+    def test_worker_started_during_terminal_scan_is_not_evaluated_against_old_pool(self):
+        def scan(*args):
+            self.replace_worker()
+            return []
+
+        with patch("ork.hc.terminals", side_effect=scan):
+            recover(self.s, True)
+        self.assertEqual(self.s.task(self.t["id"])["state"], "starting")
+
     def test_finished_and_missing_workers_preserve_receipts_and_cancel_pending_work(self):
         from ork import hc
         from ork.jobs import Agent

@@ -8,6 +8,32 @@ Tiga tangkapan layar arsip yang dirujuk [log keputusan](decisions.tsv) disimpan 
 
 Lingkungan uji memakai macOS, Python 3.12.13, Herdr Core 0.1.23, Herdr App 0.1.21 dan Codex CLI 0.180.0. Seluruh koordinator dan worker menggunakan Codex. Tidak ada pembanding model lain. Hasil waktu mencakup dialog izin, jeda pemeriksaan dan periode pengembangan.
 
+## Empat fitur lanjutan
+
+Pada 29 Desember 2026, pemeriksaan memakai Python 3.12.13, launcher lokal dan lokasi data sementara terpisah dari sesi harian. Hasil pada bagian terdahulu tetap menggambarkan kode saat diuji.
+
+| Fitur | Pemeriksaan langsung | Simulasi dan batas |
+|---|---|---|
+| [Serah terima](serah-terima.md) | Pada folder uji, launcher meninjau perubahan `status.txt`. Reservasi fungsi lokal mempertahankan folder, progres dan izin. Isi sumber tetap `pending`. [Tes serah terima](../tests/test_handoff.py) juga mencakup Git, perubahan setelah pratinjau, dua reservasi serentak dan temuan reviewer. | Laporan dan proses worker disimulasikan. [Tes pemulihan](../tests/test_recovery.py) menyimulasikan penutupan ganda, karantina usang dan peluncuran saat pemindaian. |
+| [Notifikasi macOS](notifikasi.md) | Aplikasi lokal berhasil dikompilasi dan diperiksa dengan `codesign --verify --strict` di direktori sementara yang mengandung spasi. [Tes notifikasi](../tests/test_notifications.py) memeriksa kursor, dua pengirim, target klik di luar 250 tugas dan konfirmasi usang. | Pengiriman dan klik memakai simulasi. Tidak meminta izin notifikasi pada akun pengguna. Dialog izin dan banner nyata belum diuji. |
+| [Jadwal berkala](jadwal-berkala.md) | Pada waktu jatuh tempo nyata, dua perintah `ork recurring tick` hanya menghasilkan satu tugas. Slot terisi oleh reservasi uji sehingga tugas tetap antre. CLI menampilkan riwayat dan berhasil menjeda serta melanjutkan jadwal. | [Tes jadwal](../tests/test_recurring.py) memakai waktu terkendali untuk pergantian periode, peluncuran dan pemulihan setelah jeda. Belum menjalankan jadwal seminggu penuh. |
+| [Model per peran](model.md) | Launcher membaca sembilan ID model dari katalog lokal saat pengujian. Keempat pilihan dapat disimpan lalu dikembalikan ke bawaan di lokasi data sementara. | [Tes model](../tests/test_models.py) memeriksa opsi peluncuran dan log penggunaan sintetis. Belum memanggil layanan model untuk membandingkan sesi nyata. |
+
+Pengujian panel memakai [simulasi Node](../tests/panel.mjs). Pemeriksaan `herdr-app check` lulus pada mod sumber dan mod terpasang. Semua berkas JavaScript terpasang cocok dengan sumber. Dua sesi aktif mempertahankan identitas dan terminal yang sama setelah pemasangan. `ork doctor` mengembalikan `database=ok`. Klik di aplikasi Herdr yang sedang berjalan belum diuji langsung.
+
+Seluruh **411 tes Python** lulus, termasuk tes browser lokal. **53 tes panel** lulus. Ruff dan pemeriksaan selisih Git juga lulus. Untuk mengulang pemeriksaan dari root proyek, gunakan perintah berikut.
+
+```sh
+"$HOME/.local/share/ork/qa-venv/bin/python" -B -m unittest discover -s tests -v
+node --test tests/panel.mjs
+uvx --offline ruff check .
+uvx --offline ruff format --check .
+herdr-app check herdr/mods/ork-codex
+herdr-app check "$HOME/.config/herdr-app/mods/ork-codex"
+git diff --check
+shasum -a 256 -c SHA256SUMS
+```
+
 ## Enam prioritas sedang
 
 Pada 29 Desember 2026, pengujian memakai dua proyek sementara, direktori data terpisah, Python 3.12.13 dan Playwright 1.66.1. Jalankan tes Python dari [lingkungan QA](qa-browser.md#menyiapkan-lingkungan-uji) agar pengujian browser ikut berjalan.

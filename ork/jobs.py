@@ -42,6 +42,7 @@ class Agent:
         return a, t
 
     def assignment(self):
+        from .handoff import assignment as handoff_assignment
         from .memory import approved
         from .messages import peers
         from .profiles import assigned
@@ -67,6 +68,7 @@ class Agent:
             "paths": json.loads(grant["paths"]) if grant else [],
             "dependency_results": dependency_results(self.s, t),
             **reviews.assignment(self.s, t),
+            **handoff_assignment(self.s, self.sid),
         }
 
     def ack(self, revision):

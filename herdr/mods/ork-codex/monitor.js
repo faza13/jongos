@@ -1,3 +1,4 @@
+import { automationView } from "./automation.js";
 import { cleanupView } from "./changes.js";
 import { div } from "gpui-kit";
 import { notify, shared, setShared } from "herdr";
@@ -229,6 +230,7 @@ export function monitorView(t, view) {
         "Batas " + limits.disk_percent + "%", system?.alerts.includes("disk")))
       .child(meter(t, "CPU keseluruhan", system?.cpu_percent,
         "Batas " + limits.cpu_percent + "% selama sekitar 20 detik", system?.alerts.includes("cpu"))))
+    .child(automationView(t, view))
     .child(cleanupView(t, view))
     .child(section(t, "Penggunaan Codex"))
     .child(usageCard(t, view));

@@ -8,6 +8,12 @@ Buka **Herdr → Ork → Monitor**. Dari **Board** kamu juga bisa mengeklik **Sl
 
 Herdr menampilkan data simulasi pada gambar ini. Di kiri, satu dari empat slot terpakai. Di kanan, perubahan batas menjadi enam masih berupa draf.
 
+## Pengaturan tugas
+
+- **Notifikasi macOS → Aktifkan** meminta izin menampilkan [notifikasi tugas](notifikasi.md). Klik pemberitahuan untuk memeriksa tugas terkait di Board.
+- **Jadwal berkala → Tambah jadwal** membuat [tugas baca rutin](jadwal-berkala.md). Pilih **Riwayat** untuk memeriksa hasil atau **Jeda** untuk menghentikan pembuatan tugas baru.
+- **Model Codex → Atur model** menampilkan pilihan per peran untuk sesi berikut. Bandingkan pilihan dan [model yang terukur](model.md) di **Board → Detail tugas → Model per peran**.
+
 ## Memeriksa satu worker
 
 Di bagian **Token Ork**, cari nama worker. Jalankan `ork usage` untuk melihat angka di `sessions`.

@@ -1134,3 +1134,166 @@ test('Monitor warns at the token threshold and distinguishes partial counts',asy
   assert.ok(texts.includes('Batas tercapai · 410 dari 300 token'))
   assert.ok(texts.includes('Worker · Bea · a1') && texts.some(x=>x.startsWith('Belum terukur dari 900')))
 })
+
+function testAutomationFields(values) {
+  return Object.fromEntries(Object.keys(values).map(key => [key, {
+    value:()=> values[key], set_value:value => {values[key]=value}, blur(){}
+  }]))
+}
+
+test('Handoff preview pins attempt, instructions and reviewed checkout before launching',async ()=>{
+  const task={id:'job',project:'api',attempt_id:'old',state:'blocked',revision:7,mode:'write',title:'Periksa JSON'}
+  const {view,render}=await createPanel('Board',{workers:[],tasks:[task],decisions:[]})
+  const calls=[], values={next:'Uji ulang'}
+  view.sync=(_,action)=>calls.push(action)
+  view.automation=testAutomationFields(values)
+  view.detail={id:'job'}
+  const cx={notify(){}}
+  render()
+  assert.ok(!clicks.has('handoff-confirm'))
+  clicks.get('handoff-preview')(null,cx)
+  assert.deepEqual(calls[0].args,['handoff','job','--next=Uji ulang'])
+  const preview={task_id:'job',previous_id:'old',revision:7,brief:'Periksa',base_sha:'SHA',
+    paths:['states.json'],changed_files:['states.json'],next_steps:values.next,fingerprint:'pin',
+    progress:[{phase:'Cek',summary:'Parsial'}],decisions:[{question:'Pilih',answer:'A'}],
+    findings:[{path:'states.json',line:1,finding:'Tidak valid'}]}
+  calls[0].result(preview)
+  render()
+  for(const text of ['Pilih · A','Cek · Parsial','Sudah berubah · states.json','states.json:1 · Tidak valid']) assert.ok(texts.includes(text))
+  const confirm=clicks.get('handoff-confirm')
+  values.next='Berubah'
+  confirm(null,cx)
+  values.next='Uji ulang'
+  view.data.byId.get('job').attempt_id='new'
+  confirm(null,cx)
+  assert.equal(calls.length,1)
+  view.data.byId.get('job').attempt_id='old'
+  confirm(null,cx)
+  confirm(null,cx)
+  assert.equal(calls.length,2)
+  assert.deepEqual(calls[1].args,['handoff','job','--next=Uji ulang','--confirm','pin'])
+  calls[1].result({task_id:'job'})
+  assert.equal(values.next,'')
+  view.data.workers=[{task_id:'job'}]
+  render()
+  assert.ok(!clicks.has('handoff-preview'))
+})
+
+test('A notification navigates to one task only after an exact ack, keeps old detail, never focuses a terminal',async t=>{
+  const token='c0123456789abcdef'
+  const data={...JSON.parse(panel()),notification_target:{task_id:'job',token}}
+  const {view}=await createPanel('Inbox',data)
+  const before=exec
+  t.after(()=>{exec=before})
+  const calls=[]
+  let accepted=false, pending
+  exec=async (_,args)=>{
+    calls.push(args)
+    return {code:0,stdout:JSON.stringify(args[0]==='dashboard'?data:{acknowledged:accepted})}
+  }
+  const cx={notify(){},spawn(fn){pending=fn(cx)}}
+  view.sync(cx)
+  await pending
+  assert.equal(view.tab,'Inbox')
+  accepted=true
+  view.sync(cx)
+  await pending
+  assert.equal(view.tab,'Board')
+  assert.deepEqual(view.detail,{id:'job'})
+  assert.deepEqual(calls[3],['notifications','ack',token])
+  data.notification_target=null
+  view.sync(cx)
+  await pending
+  assert.deepEqual(calls.at(-1),['dashboard','--json','--detail','job'])
+  assert.equal(calls.length,5)
+  assert.throws(()=>dashboard(JSON.stringify({...data,notification_target:{task_id:'job',token:'--bad'}})))
+})
+
+test('Notification waits for navigation while editing and Monitor changes alerts only on click',async t=>{
+  const alerts={enabled:false}
+  const data={...JSON.parse(panel()),notification_target:{task_id:'job',token:'c0123456789abcdef'},
+    notifications:alerts,limits}
+  const {view,render}=await createPanel('Monitor',data)
+  const before=exec
+  t.after(()=>{exec=before})
+  const calls=[]
+  let pending
+  const cx={notify(){},spawn(fn){pending=fn(cx)}}
+  exec=async (_,args)=>{
+    calls.push(args)
+    return {code:0,stdout:JSON.stringify(args[0]==='dashboard'?data:{acknowledged:true})}
+  }
+  view.checks=testAutomationFields({text:'Draf saya'}).text
+  view.sync(cx)
+  await pending
+  render()
+  assert.equal(view.tab,'Monitor')
+  assert.equal(view.checks.value(),'Draf saya')
+  assert.equal(calls.length,2)
+  view.sync=(_,action)=>calls.push(action?.args)
+  clicks.get('desktop-alerts')(null,cx)
+  assert.deepEqual(calls.at(-1),['notifications','enable'])
+  clicks.get('open-notification')(null,cx)
+  assert.deepEqual(view.detail,{id:'job'})
+})
+
+test('Monitor creates a read schedule explicitly, pauses and reads history without a tick',async ()=>{
+  const entry={name:'audit',project:'api',every_minutes:1440,brief:'Periksa',next_at:'2027-01-01T08:00:00+07:00',paused:false}
+  const {view,render}=await createPanel('Monitor',{limits,projects:[{alias:'api'}],recurring:[entry]})
+  const values={next:'',name:'laporan',project:'api',minutes:'10080',brief:'Laporan lokal',start:''}
+  view.automation=testAutomationFields(values)
+  const calls=[]
+  view.sync=(_,action)=>calls.push(action)
+  const click=id=>{clicks.get(id)(null,{notify(){}});render()}
+  render()
+  click('new-schedule')
+  assert.equal(calls.length,0)
+  click('create-schedule')
+  assert.deepEqual(calls[0].args,['recurring','add','--every-minutes','10080','--','laporan','api','Laporan lokal'])
+  calls[0].result({...entry,name:'laporan'})
+  click('pause-audit')
+  assert.deepEqual(calls[1].args,['recurring','pause','audit'])
+  view.data.recurring[0].paused=true
+  render()
+  click('pause-audit')
+  assert.deepEqual(calls[2].args,['recurring','resume','audit'])
+  click('history-audit')
+  assert.deepEqual(calls[3].args,['recurring','history','audit'])
+  calls[3].result([{scheduled_at:entry.next_at,task_id:'old',state:'done',report:{summary:'Laporan tersedia'}}])
+  render()
+  assert.ok(texts.includes('Laporan tersedia'))
+  assert.equal(calls.length,4)
+  click('run-task-old')
+  assert.deepEqual(view.detail,{id:'old'})
+  assert.equal(view.pinnedTask,'old')
+})
+
+test('Model settings guard old choices and task details separate observed from requested', async ()=>{
+  const {view,render}=await createPanel('Monitor',{limits,tasks:[{id:'job',title:'Tes',project:'ui',state:'done',
+    models:[{session_id:'a1',role:'qa',requested:'alpha',actual:'beta'},{session_id:'c1',role:'planner',requested:'alpha',actual:null}]}]})
+  const calls=[]
+  view.sync=(_,action)=>calls.push(action)
+  const click=id=>{clicks.get(id)(null,{notify(){}});render()}
+  render()
+  click('edit-models')
+  assert.deepEqual(calls[0].args,['models'])
+  const data={roles:{qa:null,worker:null,planner:null,reviewer:null},available:['alpha','beta']}
+  calls[0].result(data)
+  render()
+  assert.ok(!clicks.has('model-qa-alpha'))
+  click('role-qa')
+  const stale=clicks.get('model-qa-alpha')
+  click('model-qa-alpha')
+  assert.deepEqual(calls[1].args,['models','set','qa','alpha','--expected','default'])
+  calls[1].result({...data,roles:{...data.roles,qa:'alpha'}})
+  stale(null,{notify(){}})
+  assert.equal(calls.length,2)
+  render()
+  click('default-qa')
+  assert.deepEqual(calls[2].args,['models','reset','qa','--expected','alpha'])
+  view.select('Board',{id:'job'})
+  render()
+  assert.ok(texts.includes('QA · beta'))
+  assert.ok(texts.includes('Perencana · Belum terverifikasi'))
+  assert.ok(texts.includes('Pilihan · alpha · a1'))
+})

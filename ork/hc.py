@@ -7,10 +7,11 @@ import sys
 import time
 from pathlib import Path
 
+from . import models
 from .identity import COORDINATOR
 from .store import need, slug, uid
 
-RUNTIME = "worker-tools-v3"
+RUNTIME = "worker-tools-v4"
 ROOT = Path(__file__).resolve().parents[1]
 HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
 CODEX = shutil.which("codex") or str(Path.home() / ".local/bin/codex")
@@ -242,7 +243,10 @@ def launch(s, a, *, resume=None):
                 "Gunakan instruksi berikut dan initial_brief terbaru. Jangan ulangi tugas sebelumnya.\n"
                 + prompt
             )
-        options = flags(s, a)
+        options = flags(s, a) + models.launch_options(s, a)
+    except models.Unavailable:
+        retire(s, a)
+        raise
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         # Only release reservations when the Core launch request has not been made.
         # A lost response after sending must remain recoverable by session label.
@@ -341,7 +345,12 @@ def can_release_worker(s, task_id, *, allow_blocked=False):
 
 
 def release(s, sid, cancel=False, *, expected_turn=None):
+    from .tracker import capture_model
+
     a = s.binding(sid)
+    if a["task_id"]:
+        capture_model(s, sid)
+        a = s.binding(sid)
     d = active(s, a)
     need(
         expected_turn is None or expected_turn == d.get("turn"),
@@ -371,10 +380,13 @@ def retire(s, session, *, missing=False):
     with s.tx():
         if missing:
             need(s.binding(sid) == session, "Identitas berubah")
-        s.sql("UPDATE sessions SET active=0 WHERE id=?", (sid,))
+        # Two recovery scans can observe the same finished worker. Only the
+        # first may close it and change the task, which may since have moved on.
+        if not s.sql("UPDATE sessions SET active=0 WHERE id=? AND active", (sid,)).rowcount:
+            return False
         s.event(tid, "detached" if missing else "closed", sid)
         if not tid:
-            return
+            return True
         s.sql("UPDATE deliveries SET state='cancelled' WHERE target=? AND state!='acked'", (sid,))
         s.sql(
             "UPDATE decisions SET status='cancelled' WHERE attempt_id=? AND status='open'", (sid,)
@@ -386,6 +398,7 @@ def retire(s, session, *, missing=False):
                 else "Proses berhenti. Periksa bukti sebelum melanjutkan."
             )
             s.change(tid, "blocked", summary)
+        return True
 
 
 def _recovery_action(s, session, pool, apply):
@@ -427,18 +440,27 @@ def _recovery_action(s, session, pool, apply):
 
 
 def recover(s, apply=False):
+    # Do not quarantine a replacement launched after the Core snapshot.
+    sessions = s.rows("SELECT * FROM sessions WHERE active")
     pool = terminals("--label", "ork=" + s.instance)
     result = []
     freed_slot = False
-    for active_session in s.rows("SELECT * FROM sessions WHERE active"):
+    for active_session in sessions:
         action, session = _recovery_action(s, active_session, pool, apply)
         tid = session["task_id"]
         if apply and action == "retire":
-            retire(s, session)
+            if not retire(s, session):
+                continue
             freed_slot |= bool(tid)
         elif apply and action == "quarantine" and tid:
             with s.tx():
-                if s.task(tid)["state"] in ("starting", "running", "needs_decision"):
+                task = s.task(tid)
+                current = s.one(
+                    "SELECT * FROM sessions WHERE active AND id=?", session["id"], optional=True
+                )
+                if task["attempt_id"] != session["id"] or current != session:
+                    continue
+                if task["state"] in ("starting", "running", "needs_decision"):
                     s.change(tid, "blocked", "Identitas terminal belum terverifikasi")
         result.append({"id": session["id"], "terminal": session["terminal"], "action": action})
     if freed_slot:

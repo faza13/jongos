@@ -66,7 +66,7 @@ Gunakan `report_id` pelaksana dari putaran terakhir. Ork memeriksa ulang basis, 
 
 - Jika slot penuh, periksa `ork limits`. Lepas sesi lain yang sudah selesai jika tidak diperlukan. Bila batasnya satu, pengguna perlu menyediakan slot kedua untuk reviewer. Pertahankan sesi pelaksana untuk menerima temuan.
 - Jika `review_state=queued` dan ada slot, periksa `auto_dispatch` serta `queue_error` pada tugas reviewer di `ork status`. Ikuti [pemulihan Smart Queue](smart-queue.md#jika-tugas-tetap-antre). Jika peluncuran belum terkonfirmasi dan `review_attempt_id` terisi, periksa `ork recover --preview` sebelum bertindak.
-- Jika sesi pelaksana berakhir sebelum temuan diterima, tugas tulis menjadi `blocked`. Baca riwayat dan periksa salinan lama sebelum menentukan tindak lanjut.
+- Jika sesi pelaksana berakhir sebelum temuan diterima, tugas tulis menjadi `blocked`. Baca riwayat dan periksa salinan lama sebelum [menyerahkan perbaikan kepada worker pengganti](serah-terima.md). Temuan tetap terikat pada putaran sebelumnya. Hasil perbaikan harus melalui review independen lagi.
 
 ## Uji alur secara lokal
 

@@ -2,6 +2,8 @@
 
 [Indeks](README.md) · [Panduan penggunaan](panduan-penggunaan.md) · [Perubahan lokal](local-write.md) · [Pemulihan](recovery.md)
 
+Untuk menjalankan pemeriksaan berulang, gunakan [Jadwal berkala](jadwal-berkala.md). Setiap periode yang memenuhi syarat menghasilkan tugas baca tersendiri di Smart Queue. Perintah `ork schedule` di bawah mengatur satu revisi tugas.
+
 ## Menjalankan tugas berurutan
 
 Misalnya proyek `api` dan `ui` sama-sama memakai `states.json`. Kirim satu permintaan ke Claudia.

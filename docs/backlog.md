@@ -2,20 +2,18 @@
 
 [Indeks dokumentasi](README.md) · [Riwayat pengembangan](riwayat-pengembangan.md) · [Hasil verifikasi](verification.md)
 
-Per 29 Desember 2026, **22 fitur sudah diimplementasikan** dan **4 usulan belum dijadwalkan**. Lihat [hasil dan batas pengujian](verification.md#enam-prioritas-sedang) untuk enam fitur terbaru.
+Per 29 Desember 2026, **26 fitur sudah diimplementasikan** dan **tidak ada usulan tersisa**. ORK-007 [dikeluarkan dari daftar](riwayat-pengembangan.md#perubahan-sebelumnya). Nomor dan ID tetap mengikuti daftar awal.
 
-## Usulan fitur
+## Empat fitur lanjutan yang sudah tersedia
 
-ORK-024 hingga ORK-027 berstatus **Diusulkan**. Nomor dan ID mengikuti daftar awal agar rujukan lama tetap berlaku.
-
-### Pengembangan lanjutan · 13–16
+Lihat [hasil dan batas pengujian](verification.md#empat-fitur-lanjutan) untuk membedakan pengujian langsung dan simulasi.
 
 | No. | ID | Fitur | Kriteria selesai |
 |---|---|---|---|
-| 13 | ORK-024 | Scheduled Agent | Pengguna dapat menjadwalkan pemeriksaan dependensi, audit kualitas kode atau laporan mingguan, menjeda jadwal dan melihat hasil setiap pelaksanaan. |
-| 14 | ORK-025 | Desktop Notifications | macOS memberi tahu pengguna saat tugas selesai, gagal, terhambat atau membutuhkan keputusan. Notifikasi menyebut proyek dan tugas serta membuka detail yang sesuai di Ork. |
-| 15 | ORK-026 | Session Handoff | Worker pengganti menerima ringkasan konteks, progres, keputusan, file terkait dan langkah tersisa. Ia dapat melanjutkan tugas dari hasil terakhir dengan cakupan izin yang sama. |
-| 16 | ORK-027 | Multi-Model Support | Pengguna dapat memilih model yang tersedia secara terpisah untuk perencana, pelaksana, reviewer dan QA. Detail tugas mencatat model yang benar-benar digunakan oleh setiap peran. |
+| 13 | ORK-024 | [Scheduled Agent](jadwal-berkala.md) | Pengguna dapat menjadwalkan pemeriksaan dependensi, audit kualitas kode atau laporan mingguan, menjeda jadwal dan melihat hasil setiap pelaksanaan. |
+| 14 | ORK-025 | [Desktop Notifications](notifikasi.md) | macOS memberi tahu pengguna saat tugas selesai, gagal, terhambat atau membutuhkan keputusan. Notifikasi menyebut proyek dan tugas serta membuka detail yang sesuai di Ork. |
+| 15 | ORK-026 | [Session Handoff](serah-terima.md) | Worker pengganti menerima ringkasan konteks, progres, keputusan, file terkait dan langkah tersisa. Ia dapat melanjutkan tugas dari hasil terakhir dengan cakupan izin yang sama. |
+| 16 | ORK-027 | [Multi-Model Support](model.md) | Pengguna dapat memilih model yang tersedia secara terpisah untuk perencana, pelaksana, reviewer dan QA. Detail tugas mencatat model yang benar-benar digunakan oleh setiap peran. |
 
 ## Enam prioritas sedang yang sudah tersedia
 

@@ -10,6 +10,8 @@ Untuk merencanakan pekerjaan, minta Claudia membuat draf. Buka **Board → Alur 
 
 Sebelum penugasan, tinjau [profil worker](docs/pstack.md#profil-worker) dan [pemanggil endpoint](docs/peta-proyek.md). Ikuti **Board → Detail tugas → Linimasa** untuk melihat [aktivitas satu permintaan](docs/kolaborasi.md#linimasa-permintaan). Pantau [anggaran token](docs/monitor.md#anggaran-token) di **Monitor**. Untuk menguji tampilan, gunakan [QA browser lokal](docs/qa-browser.md). Setelah review, siapkan [draf pengiriman Git](docs/pengiriman-git.md) di terminal kontrol.
 
+Untuk melanjutkan tugas terhambat, buka **Board → Detail tugas → [Serah terima](docs/serah-terima.md)**. Di **Monitor** kamu bisa mengaktifkan [notifikasi macOS](docs/notifikasi.md), membuat [jadwal berkala](docs/jadwal-berkala.md) dan memilih [model Codex per peran](docs/model.md). Semua pengaturan ini berlaku di lokasi data Ork yang dipakai.
+
 ## Mulai dari terminal mana pun
 
 ```sh
@@ -31,7 +33,7 @@ Koordinator baru memakai `~/.local/share/ork/workspace/`, terpisah dari repo. Di
 
 Ork menjalankan Claudia dan semua worker baru dengan **Full Access**. Ini berlaku untuk tugas baca dan tulis. Codex mendapat akses file dan jaringan sesuai hak akun sistem tanpa meminta izin per perintah. Gunakan hanya proyek tepercaya. Lihat [penjelasan akses Codex](https://developers.openai.com/codex/agent-approvals-security).
 
-- Opsi `--sandbox danger-full-access --ask-for-approval never` diterapkan pada proses Codex yang diluncurkan Ork. Konfigurasi global Codex, model, status kepercayaan folder dan konfigurasi PStack tetap sama.
+- Opsi `--sandbox danger-full-access --ask-for-approval never` diterapkan pada proses Codex yang diluncurkan Ork. Ork hanya meneruskan model pilihan pada peluncuran sesi terkait. Konfigurasi global Codex, status kepercayaan folder dan konfigurasi PStack tetap sama.
 - `ork start` dan `ork status` menampilkan `launch_access`. Nilai `full` mencatat pengaturan saat peluncuran. Perubahan manual sesudah itu bisa dilihat lewat `/status` di Codex. Nilai `unknown` berarti informasi belum tersedia atau sesi berasal dari versi lama.
 - Pada `ork status`, nilai `coordinator.runtime_current=false` atau `workers[].runtime_current=false` menandakan sesi masih memakai konfigurasi atau alat lama. Perbarui Claudia saat siaga. Worker lama tetap memakai pengaturan awal sampai sesinya berakhir.
 - Mode tugas `read` meminta worker hanya membaca. Ork memeriksa perubahan saat review. Untuk tugas perubahan, Claudia menentukan file yang perlu diubah lalu Ork memberikan izin otomatis pada file tersebut. Worktree dan salinan folder memisahkan hasil pekerjaan. Dengan Full Access proses secara teknis dapat menulis ke luar direktori itu. Pemeriksaan Ork tidak mencegah akses tersebut.

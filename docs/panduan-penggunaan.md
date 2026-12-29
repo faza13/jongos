@@ -105,6 +105,10 @@ Perintah ini menutup terminal worker dan membebaskan satu slot. Riwayat tugas da
 
 | Kebutuhan | Langkah |
 |---|---|
+| Mengganti worker yang berhenti | Setelah sesi lama dilepas, isi langkah tersisa di **Board → Detail tugas → Serah terima**. [Tinjau dan jalankan pengganti](serah-terima.md) pada folder yang sama. |
+| Mendapat pemberitahuan | Pilih **Monitor → Notifikasi macOS → Aktifkan** dan izinkan di macOS. Klik [notifikasi](notifikasi.md) untuk membuka tugas yang sesuai. |
+| Membuat laporan mingguan | Pilih **Monitor → Jadwal berkala → Tambah jadwal**. Isi nama `mingguan`, alias `latihan`, interval `10080` dan instruksi *Baca status.txt dan ringkas status minggu ini*. Pilih **Simpan jadwal**. Periksa [jadwal berikut dan riwayat](jadwal-berkala.md). |
+| Memilih model | Buka **Monitor → Model Codex → Atur model**. Pilih model untuk QA lalu periksa **Board → Detail tugas → Model per peran** pada tugas QA baru. [Periksa bukti pemakaian](model.md). |
 | Memilih spesialis | Buat profil dengan `ork profile add go 'Periksa kontrak API' --skill architect`. Di **Board → Alur kerja dan templat → Edit**, pilih revisi seperti **go@1** untuk [meninjau instruksi dan skill](pstack.md#profil-worker). |
 | Memantau satu permintaan | Buka **Board → Detail tugas → Linimasa**. [Aktivitas](kolaborasi.md#linimasa-permintaan) mencakup semua proyek dalam permintaan yang sama. |
 | Mengatur anggaran | Jalankan `ork budget set request R1 500000`. **Monitor → Penggunaan Codex** [memperingatkan mulai 400.000 token](monitor.md#anggaran-token). |

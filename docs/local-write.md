@@ -10,6 +10,10 @@ Pengulangan dengan request, proyek, bagian, pekerjaan dan cakupan yang sama mema
 
 Ork [memeriksa konflik file](workflow.md#memeriksa-konflik-file) sebelum peluncuran. Setelah penerapan, gunakan [pratinjau pemulihan](diff.md#restaurasi-setelah-penerapan) bila ingin mengembalikan file.
 
+## Melanjutkan salinan lama
+
+Jika worker terhenti, gunakan [serah terima](serah-terima.md) setelah sesi lama dilepas. Saat konfirmasi, Ork memeriksa ulang sidik jari diff, cakupan, dependensi dan slot sebelum memberikan salinan yang sama ke worker baru. Tugas, basis dan izin file tetap. Perubahan yang sudah ada termasuk dalam laporan baru. Peluncuran biasa tetap memerlukan salinan awal yang bersih.
+
 ## Menggunakan hasil tugas lain
 
 Pada [Smart Queue](smart-queue.md), `schedule` memberi izin menjalankan satu revisi tugas. Tugas tulis harus sudah memiliki izin file. Ork memeriksa ulang cakupan, basis dan kondisi awal salinan saat reservasi. Jadwal tidak memperluas `paths`.

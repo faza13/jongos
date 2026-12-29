@@ -3,7 +3,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import conflicts, hc, limits, scheduler
+from . import conflicts, hc, limits, models, scheduler
 from .store import clean, uid
 
 
@@ -163,14 +163,17 @@ def _integration_groups_by_request(s, request_ids):
     }
 
 
-def _tasks(s, include_reports):
+def _tasks(s, include_reports, detail=None):
     report = ",r.body AS report" if include_reports else ""
-    tasks = s.rows(f"""SELECT t.*,a.terminal,a.display_name,r.id report_id{report},
+    tasks = s.rows(
+        f"""SELECT t.*,a.terminal,a.display_name,r.id report_id{report},
         q.priority,q.error queue_error,dr.verdict dependency_verdict,
+        h.previous_id handoff_from,json_extract(h.body,'$.next_steps') handoff_next,
         g.checkout,g.approval,g.paths,g.base_sha,tp.ref profile,
         cr.task_id review_enabled,rr.round review_round,rr.review_task_id,rt.state reviewer_state
         FROM tasks t
         LEFT JOIN sessions a ON t.attempt_id=a.id LEFT JOIN reports r ON a.id=r.attempt_id
+        LEFT JOIN handoffs h ON h.session_id=t.attempt_id
         LEFT JOIN schedules q ON t.id=q.task_id AND t.revision=q.revision
         LEFT JOIN dependency_reviews dr ON dr.task_id=t.id AND dr.report_id=r.id
         LEFT JOIN grants g ON g.task_id=t.id
@@ -179,7 +182,11 @@ def _tasks(s, include_reports):
         LEFT JOIN code_review_rounds rr ON rr.task_id=cr.task_id
             AND rr.round=(SELECT max(round) FROM code_review_rounds WHERE task_id=cr.task_id)
         LEFT JOIN tasks rt ON rt.id=rr.review_task_id
-        ORDER BY t.updated_at DESC,t.rowid DESC LIMIT 250""")
+        WHERE t.id IN (SELECT id FROM tasks ORDER BY updated_at DESC,rowid DESC LIMIT 250)
+           OR t.id=?
+        ORDER BY t.updated_at DESC,t.rowid DESC""",
+        detail,
+    )
     review_requests = {
         t["request_id"] for t in tasks if t["mode"] == "write" and t["state"] == "review"
     }
@@ -209,6 +216,7 @@ def _tasks(s, include_reports):
             task["approval"] = "needs_scope"
         if task["state"] == "review":
             task["integration_group"] = groups.get(task["request_id"], [])
+    models.enrich(s, tasks)
     return tasks
 
 
@@ -219,7 +227,7 @@ def decisions(s):
     return rows
 
 
-def _snapshot(s, live, *, include_reports):
+def _snapshot(s, live, *, include_reports, detail=None):
     from .feeds import personal_status
     from .operations import metrics
 
@@ -236,7 +244,7 @@ def _snapshot(s, live, *, include_reports):
         "revision": s.revision(),
         "projects": s.projects(),
         "workers": workers,
-        "tasks": _tasks(s, include_reports),
+        "tasks": _tasks(s, include_reports, detail),
         "conflicts": [
             msg for _, _, msg in conflicts.overlaps(conflicts.registered(s, queued=True))
         ],
@@ -246,8 +254,8 @@ def _snapshot(s, live, *, include_reports):
     }
 
 
-def status(s, live=False):
-    data = _snapshot(s, live, include_reports=True)
+def status(s, live=False, *, detail=None):
+    data = _snapshot(s, live, include_reports=True, detail=detail)
     data["plans"] = [
         r["id"]
         for r in s.rows(
@@ -260,8 +268,10 @@ def status(s, live=False):
             "SELECT substr(key,10) request_id FROM metadata WHERE key GLOB 'workflow:*' ORDER BY rowid DESC"
         )
     ]
-    data["history"] = s.rows("""SELECT e.*,a.display_name FROM events e
-           LEFT JOIN tasks t ON t.id=e.task_id LEFT JOIN sessions a ON a.id=t.attempt_id
+    data["history"] = s.rows("""SELECT e.*,a.display_name,a.id attempt_id FROM events e
+           LEFT JOIN event_context c ON c.event_id=e.id
+           LEFT JOIN messages m ON m.event_id=e.id
+           LEFT JOIN sessions a ON a.id=coalesce(m.sender,c.attempt_id)
            ORDER BY e.id DESC LIMIT 120""")
     data["items"] = s.rows("""WITH ranked AS (
             SELECT *, ROW_NUMBER() OVER (PARTITION BY source,url ORDER BY updated_at DESC,scope='@me' DESC) AS n

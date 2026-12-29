@@ -15,6 +15,7 @@ const states = {
 };
 const tags = {
   auto_grant: "Izin tulis otomatis", grant: "Izin tulis manual", registry: "Daftar proyek",
+  handoff:"Serah terima", recurring:"Jadwal berkala", recurring_skipped:"Periode dilewati", model:"Model Codex",
   scheduled: "Dijadwalkan", unscheduled: "Jadwal dilepas", queue_error: "Kendala antrean",
   dependency_review: "Review dependensi", browser_qa:"QA browser", message:"Pesan",
   integration:"Konfirmasi tes gabungan", integration_start:"Tes dimulai", integration_result:"Hasil tes",
@@ -68,10 +69,17 @@ export function dashboard(json, minimumRevision = 0) {
   if (!record(d) || !Number.isSafeInteger(d.revision) || d.revision < minimumRevision ||
       !["projects", "workers", "tasks", "decisions", "history", "items", "ideas"].every(k => records(d[k])) ||
       !(d.coordinator == null || record(d.coordinator)) ||
+      !(d.notification_target == null || record(d.notification_target) &&
+        /^c[a-f0-9]{16}$/.test(d.notification_target.token) && validId(d.notification_target.task_id)) ||
+      !(d.notifications == null || record(d.notifications) && typeof d.notifications.enabled === "boolean") ||
+      !(d.recurring == null || records(d.recurring) && d.recurring.every(r => validId(r.name) &&
+        validId(r.project) && typeof r.paused === "boolean" && Number.isInteger(r.every_minutes))) ||
       !(d.timeline == null || records(d.timeline) && d.timeline.every(e => validId(e.request_id) &&
         Number.isSafeInteger(e.id) && text(e.worker) && Array.isArray(e.files) && e.files.every(text) &&
         Array.isArray(e.checks) && e.checks.every(text))) ||
       !d.tasks.every(t => validId(t.id) && validReport(t.report) &&
+        (t.models == null || records(t.models) && t.models.every(m =>
+          ["planner","worker","reviewer","qa"].includes(m.role) && validId(m.session_id))) &&
         (t.depends == null || Array.isArray(t.depends) && t.depends.every(validId)) &&
         (t.auto_dispatch == null || typeof t.auto_dispatch === "boolean") &&
         (!(t.auto_dispatch || t.queue_error) || Number.isInteger(t.priority) && t.priority >= 0 && t.priority <= 100) &&

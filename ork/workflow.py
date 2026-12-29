@@ -9,7 +9,7 @@ from contextlib import nullcontext
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
-from . import conflicts, jobs, limits, profiles, scheduler, worktrees
+from . import conflicts, jobs, limits, models, profiles, scheduler, worktrees
 from .identity import job_for
 from .store import clean, encode, need, scoped_paths, slug, uid
 
@@ -247,6 +247,7 @@ def _ordered(draft):
 
 def _materialize(s, flow, stages, replacements=None):
     request, tasks = flow["draft"]["request_id"], flow["tasks"]
+    planner_id = models.draft_owner(s, request)
     _preflight(s, stages, revision=bool(replacements))
     problems = _conflicts(s, stages)
     need(not problems, " ".join(problems))
@@ -263,6 +264,7 @@ def _materialize(s, flow, stages, replacements=None):
             paths=st.get("paths"),
             profile=st.get("profile"),
             previous_task=tasks[key] if replacements else None,
+            planner_id=planner_id,
         )
         if replacements:
             enrolled = s.sql(
@@ -276,7 +278,7 @@ def _materialize(s, flow, stages, replacements=None):
     _save(s, flow)
 
 
-def plan(s, request_id, stages, test_plan):
+def plan(s, request_id, stages, test_plan, *, planner_id=None):
     draft = _read(
         None, encode({"request_id": request_id, "stages": stages, "test_plan": test_plan})
     )
@@ -290,6 +292,7 @@ def plan(s, request_id, stages, test_plan):
         old = s.one("SELECT value FROM metadata WHERE key=?", key, optional=True)
         if not old or old["value"] != encode(draft):
             s.sql("INSERT OR REPLACE INTO metadata VALUES(?,?)", (key, encode(draft)))
+            models.drafted(s, request_id, planner_id)
             s.event(None, "workflow_plan", f"Draf Claudia · {request_id}", request_id=request_id)
     return view
 

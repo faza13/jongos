@@ -52,7 +52,11 @@ Jika peluncuran pengganti gagal setelah sesi dilepas, jalankan `ork start` tanpa
 
 Jika koordinator sudah selesai dan ingin diganti, tutup dari terminal kontrol dengan `ork release ID_SESI_KOORDINATOR`. Jika sudah keluar sendiri, jalankan `ork start` dari direktori mana pun. Ork memeriksa identitas sesi dan mengganti koordinator hanya jika Herdr mencatatnya selesai. Koordinator aktif yang terverifikasi akan difokuskan kembali tanpa menerima prompt baru. Gunakan `ork recover --preview` jika proses dikarantina. Ork mengalihkan event yang belum dikonfirmasi. Worker dijalankan dengan `--outlive-parent`. Pulihnya proses sesudah restart Core tetap harus diverifikasi.
 
-Jika proses **sudah dipastikan berhenti**, hilang dari Core, dan tidak ada peluncuran lain yang berjalan, `ork forget-missing ID_SESI --confirmed-stopped` menonaktifkan ikatan lama. Perintah ditolak bila terminal masih terdaftar. Periksa dulu menggunakan `hc ls --json --all` dan status lokal. Tugas baca yang terhambat dapat dikembalikan ke antrean dengan `ork retry-read ID_TUGAS REVISI`. Untuk pekerjaan tulis buat tugas baru dengan persetujuan baru setelah meninjau perubahan lama. Pertahankan worktree lama sampai diputuskan tindak lanjutnya.
+Jika proses **sudah dipastikan berhenti**, hilang dari Core, dan tidak ada peluncuran lain yang berjalan, `ork forget-missing ID_SESI --confirmed-stopped` menonaktifkan ikatan lama. Perintah ditolak bila terminal masih terdaftar. Periksa dulu menggunakan `hc ls --json --all` dan status lokal. Tugas baca yang terhambat dapat dikembalikan ke antrean dengan `ork retry-read ID_TUGAS REVISI`. Untuk melanjutkan tugas baca atau tulis beserta progresnya, pertahankan folder kerja dan ikuti [serah terima](serah-terima.md).
+
+## Melanjutkan tugas terhambat
+
+Bila sesi lama sudah dilepas, pilih **Board → Detail tugas → Serah terima**. Isi langkah tersisa dan pilih **Tinjau serah terima**. Setelah memeriksa perubahan, pilih **Jalankan pengganti**. Ork memeriksa ulang basis dan cakupan file. Periksa ID sesi pengganti di **Linimasa**. Jika basis atau daftar file harus berubah, buat tugas baru dan pertahankan salinan lama untuk ditinjau.
 
 ## Steering melalui MCP
 

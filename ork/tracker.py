@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import stat
 import subprocess
 from collections import Counter
@@ -11,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from . import budgets, hc, usage
+from . import budgets, hc, models, usage
 from .store import encode, now
 
 COUNTS = (
@@ -81,7 +82,7 @@ def _logs(verified):
     }
 
 
-def _thread(path, cwd):
+def _thread(path, cwd, *, sample=None):
     try:
         if path.resolve(strict=True) != path:
             return None
@@ -90,6 +91,13 @@ def _thread(path, cwd):
             if not stat.S_ISREG(os.fstat(fd).st_mode):
                 return None
             entry = json.loads(stream.readline(2_000_000))
+            if sample is not None:
+                # Same file descriptor as the header, even during log rotation.
+                sample.extend(
+                    line
+                    for line in usage._tail_lines(fd, os.fstat(fd).st_size)
+                    if b'"token_usage_record"' in line or b'"turn_context"' in line
+                )
         meta = entry.get("payload")
         thread = meta.get("id")
         if (
@@ -104,6 +112,36 @@ def _thread(path, cwd):
     except (OSError, ValueError, RuntimeError, AttributeError):
         pass
     return None
+
+
+def capture_model(s, sid):
+    """Best effort outside Monitor. Never change a successful MCP response or release."""
+    try:
+        sessions = s.rows(
+            "SELECT id,task_id,root,terminal,pid,created_ms FROM sessions WHERE active AND pid>0"
+        )
+        session = next((a for a in sessions if a["id"] == sid), None)
+        if not session or not list(_verified(s, [session])):
+            return
+        logs = _logs(sessions)
+        path = logs.get(sid)
+        if not path or list(logs.values()).count(path) != 1:
+            return
+        lines = []
+        thread = _thread(path, session["root"], sample=lines)
+        if thread:
+            models.observe(s, session, thread, lines)
+    except (
+        OSError,
+        sqlite3.Error,
+        RuntimeError,
+        ValueError,
+        TypeError,
+        LookupError,
+        AttributeError,
+        subprocess.SubprocessError,
+    ):
+        return
 
 
 def _processes(verified):
@@ -155,7 +193,12 @@ def snapshot(s):
     verified = list(_verified(s, sessions))
     processes = _processes(verified)
     logs = _logs(verified)
-    threads = {a["id"]: _thread(logs[a["id"]], a["root"]) for a in sessions if a["id"] in logs}
+    samples = {sid: [] for sid in logs}
+    threads = {
+        a["id"]: _thread(logs[a["id"]], a["root"], sample=samples[a["id"]])
+        for a in sessions
+        if a["id"] in logs
+    }
     owners = Counter(threads.values())
     latest = usage.latest_usage()
     rows, totals = [], []
@@ -164,6 +207,7 @@ def snapshot(s):
         thread = threads.get(sid)
         data = {}
         if thread and owners[thread] == 1:
+            models.observe(s, a, thread, samples[sid])
             # Long-lived threads can be outside the recent directory scan. A
             # quota-only event must not obscure the latest cumulative count.
             data = usage.read_usage(logs[sid]) or {}

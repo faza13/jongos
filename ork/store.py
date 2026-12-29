@@ -232,9 +232,14 @@ class Store:
         self.sql("""CREATE TABLE IF NOT EXISTS checkpoints(
             token TEXT NOT NULL, path TEXT NOT NULL, content BLOB, mode INTEGER,
             after_hash TEXT, after_mode INTEGER, PRIMARY KEY(token,path))""")
-        from . import reviews
+        from . import models, recurring, reviews
 
         reviews.setup(self)
+        recurring.install(self)
+        models.install(self)
+        self.sql("""CREATE TABLE IF NOT EXISTS handoffs(
+            session_id TEXT PRIMARY KEY REFERENCES sessions,
+            previous_id TEXT NOT NULL UNIQUE REFERENCES sessions, body TEXT NOT NULL)""")
         # Existing coordinators may still run the four-slot code in memory.
         # Enforce a lowered limit even before they are refreshed.
         self.sql("""CREATE TRIGGER IF NOT EXISTS enforce_worker_limit
@@ -450,6 +455,7 @@ class Store:
         profile=None,
         *,
         previous_task=None,
+        planner_id=None,
     ):
         from . import profiles
 
@@ -510,6 +516,10 @@ class Store:
                         "Profil tugas revisi berubah.",
                     )
                 self.sql("INSERT INTO task_profiles VALUES(?,?)", (tid, profile))
+            if planner_id:
+                from . import models
+
+                models.planned(self, tid, planner_id)
             self.event(tid, "queued", brief)
             task = self.task(tid)
             if paths is not None:
@@ -573,6 +583,9 @@ class Store:
         project = self.project(task["project"])
         plain = project["kind"] == "folder"
         folder = Path(project["root"])
+        from . import recurring
+
+        recurring.verify_project(self, tid)
         sha = self.project_base(task["project"])
         baseline = None
         if task["mode"] == "read":
@@ -599,30 +612,42 @@ class Store:
         with self.tx():
             task = self.task(tid)
             self.project(task["project"])
-            self._check_ready(task, revision)
-            if task["mode"] == "write":
-                from . import conflicts
+            return self._reserve_worker(task, revision, folder, sha, baseline, task["title"])
 
-                problems = conflicts.check(
-                    self, [(tid, project["root"], json.loads(grant["paths"]))], task["request_id"]
-                )
-                need(not problems, " ".join(problems))
-                need(
-                    not self.one(
-                        "SELECT id FROM sessions WHERE active AND root=?",
-                        str(folder),
-                        optional=True,
-                    ),
-                    "Worktree terpakai",
-                )
-            aid = uid("a")
-            display = self._next_worker_name(task["job"])
-            self.sql(
-                "INSERT INTO sessions(id,task_id,root,base_sha,brief,display_name) VALUES(?,?,?,?,?,?)",
-                (aid, tid, str(folder), sha, task["title"], display),
+    def _reserve_worker(self, task, revision, folder, sha, baseline, brief):
+        """Shared capacity, dependency and write guards for fresh and resumed work."""
+        need(self.db.in_transaction, "Reservasi memerlukan transaksi")
+        from . import models, recurring
+
+        tid = task["id"]
+        recurring.verify_project(self, tid)
+        self._check_ready(task, revision)
+        models.validate_job(self, task["job"])
+        if task["mode"] == "write":
+            from . import conflicts
+
+            project = self.project(task["project"])
+            grant = self.one("SELECT paths FROM grants WHERE task_id=?", tid)
+            problems = conflicts.check(
+                self, [(tid, project["root"], json.loads(grant["paths"]))], task["request_id"]
             )
-            if baseline:
-                self.sql("INSERT INTO snapshots VALUES(?,?)", (aid, baseline))
-            self.sql("UPDATE tasks SET attempt_id=? WHERE id=?", (aid, tid))
-            self.change(tid, "starting", "Menunggu konfirmasi worker")
+            need(not problems, " ".join(problems))
+            need(
+                not self.one(
+                    "SELECT id FROM sessions WHERE active AND root=?",
+                    str(folder),
+                    optional=True,
+                ),
+                "Worktree terpakai",
+            )
+        aid = uid("a")
+        display = self._next_worker_name(task["job"])
+        self.sql(
+            "INSERT INTO sessions(id,task_id,root,base_sha,brief,display_name) VALUES(?,?,?,?,?,?)",
+            (aid, tid, str(folder), sha, brief, display),
+        )
+        if baseline:
+            self.sql("INSERT INTO snapshots VALUES(?,?)", (aid, baseline))
+        self.sql("UPDATE tasks SET attempt_id=? WHERE id=?", (aid, tid))
+        self.change(tid, "starting", "Menunggu konfirmasi worker")
         return self.binding(aid)

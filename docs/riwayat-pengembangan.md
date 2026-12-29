@@ -6,6 +6,15 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Empat fitur lanjutan
+
+- **ORK-026.** [Serah terima](serah-terima.md) membantu melanjutkan tugas terhambat tanpa kehilangan perubahan lokal. Setelah pratinjau dan konfirmasi, worker pengganti menerima izin, folder, progres, keputusan, temuan dan langkah tersisa. History memakai identitas sesi saat event dibuat. Pemulihan memeriksa sesi yang aktif pada awal pemindaian dan mengabaikan penutupan ganda serta karantina yang sudah usang agar pengganti tetap berjalan.
+- **ORK-025.** [Notifikasi tugas macOS](notifikasi.md) membantu pengguna yang sedang di luar panel. Setelah diaktifkan, klik pemberitahuan membuka detail terkini, termasuk tugas di luar 250 kartu terbaru. Pemberitahuan hanya memuat jenis kejadian, alias proyek dan ID tugas.
+- **ORK-024.** [Jadwal berkala](jadwal-berkala.md) membuat tugas baca rutin lewat Smart Queue. Riwayat mencatat hasil atau alasan periode dilewati. Penonaktifan proyek menjeda jadwal terkait.
+- **ORK-027.** [Model Codex per peran](model.md) memisahkan pilihan Claudia, pelaksana, reviewer dan QA. Detail tugas menyimpan permintaan saat peluncuran dan bukti model aktual dari sesi yang terverifikasi. Bukti yang belum tersedia ditandai.
+
+Perbarui mod Herdr dan [lanjutkan Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) untuk memakai pemeriksaan berkala dari MCP baru. Sesi lama dan pilihan global Codex tetap dipertahankan. [Verifikasi dan batas pengujian](verification.md#empat-fitur-lanjutan).
+
 ### Enam prioritas sedang
 
 - **ORK-023.** [Profil worker](pstack.md#profil-worker) menyimpan instruksi dan skill yang dapat ditinjau. Ork mengikat revisi yang dipilih supaya suntingan berikutnya tidak mengubah tugas berjalan atau tugas perbaikan.
@@ -30,7 +39,7 @@ Perbarui panel dan [lanjutkan Claudia saat siaga](recovery.md#memperbarui-claudi
 
 ### Perencanaan awal
 
-**Perencanaan ORK-012 hingga ORK-027.** [Backlog](backlog.md#usulan-fitur) mencatat 16 usulan beserta prioritas dan kriteria selesai. ID tetap memudahkan tim merujuk pekerjaan jika urutan prioritas berubah. Saat pertama dicatat, semua usulan masih menunggu penjadwalan. Pencatatan ini tidak mengubah perilaku Ork.
+**Perencanaan ORK-012 hingga ORK-027.** [Backlog](backlog.md) mencatat 16 usulan beserta prioritas dan kriteria selesai. ID tetap memudahkan tim merujuk pekerjaan jika urutan prioritas berubah. Saat pertama dicatat, semua usulan masih menunggu penjadwalan. Pencatatan ini tidak mengubah perilaku Ork.
 
 ### Delapan fitur lanjutan
 

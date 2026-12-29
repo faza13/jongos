@@ -13,14 +13,18 @@ from . import (
     delivery,
     graph,
     guidance,
+    handoff,
     hc,
     integration,
     jobs,
     limits,
     mcp,
     memory,
+    models,
+    notifications,
     profiles,
     qa,
+    recurring,
     reviews,
     scheduler,
     timeline,
@@ -29,6 +33,10 @@ from . import (
 from .store import Store, clean, need
 
 MODULES = {
+    "handoff": handoff,
+    "notifications": notifications,
+    "recurring": recurring,
+    "models": models,
     "graph": graph,
     "qa": qa,
     "delivery": delivery,
@@ -49,7 +57,9 @@ def handle(s, a):
     if cmd == "monitor":
         from .monitor import sample
 
-        return sample(s)
+        reading = sample(s)
+        notifications.poll(s)
+        return reading
     if cmd == "limits":
         changes = {k: v for k, v in vars(a).items() if k in limits.DEFAULTS and v is not None}
         if not changes:
@@ -145,8 +155,13 @@ def handle(s, a):
     if cmd == "explorer":
         return dashboard.explorer(s)
     if cmd in ("dashboard", "status"):
-        data = dashboard.status(s, True)
+        target = notifications.target(s) if cmd == "dashboard" else None
+        detail = target["task_id"] if target else getattr(a, "detail", None)
+        data = dashboard.status(s, True, detail=detail)
         if cmd == "dashboard":
+            data["notification_target"] = target
+            data["notifications"] = notifications.status(s)
+            data["recurring"] = recurring.schedules(s)
             data["notify_dir"] = str(s.notify)
             if getattr(a, "timeline", None):
                 data["timeline"] = timeline.read(s, a.timeline, latest=a.timeline_limit)
@@ -244,6 +259,7 @@ def main():
         p = add(cmd)
         p.add_argument("--json", action="store_true")
         if cmd == "dashboard":
+            p.add_argument("--detail")
             p.add_argument("--timeline")
             p.add_argument("--timeline-limit", type=int, default=40)
     add("mcp", "sid")

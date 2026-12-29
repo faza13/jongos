@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import hc
+from . import hc, models
 from .store import need
 
 
@@ -141,6 +141,7 @@ def start(s, override=None, brief="", *, refresh=False, target=None):
             )
             folder = Path(previous["root"])
             # Verify everything needed to relaunch before ending the stale process.
+            models.validate(s, "planner")
             hc.flags(s, previous)
             hc.role_prompt("coordinator")
             resumed = hc.saved_thread(s, previous)
