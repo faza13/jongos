@@ -39,6 +39,19 @@ git diff --check
 shasum -a 256 -c SHA256SUMS
 ```
 
+### Pemasangan pada Herdr yang sedang berjalan
+
+Sesudah memasang perubahan dari `9fba780` dengan Python dari lingkungan QA, `ork doctor` melaporkan `database=ok`. Herdr App tetap memakai layout `ork-codex` tanpa galat. Satu sesi Claudia dan satu worker mempertahankan ID, terminal, PID, waktu mulai dan giliran yang sama. Fokus jendela tetap. Tidak ada penyegaran proses Claudia atau pengiriman arahan kepada agen.
+
+Pemeriksaan langsung menunjukkan sesi Claudia lama masih dianggap mutakhir. Setelah penanda alat MCP diperbarui, `ork status` menampilkan `verified=true` dan `runtime_current=false` untuk kedua sesi lama. Claudia yang siaga memiliki `refresh_target`. Penggantian proses hanya diuji lewat simulasi. Untuk memeriksa ulang perilaku ini, jalankan perintah berikut dari lingkungan QA.
+
+```sh
+python -B -m unittest -v tests.test_startup tests.test_mcp tests.test_dashboard tests.test_recovery tests.test_verification
+node --test tests/panel.mjs
+```
+
+Sesudah perubahan penanda, 62 tes Python terarah dan 54 tes panel lulus. Hasil 458 tes di atas berasal dari pengujian sebelum penambahan kasus startup ini.
+
 ## Pengujian terdahulu
 
 **Pilot awal R1–R4** — Empat permintaan uji menghasilkan tujuh laporan yang ditinjau, tiga keputusan yang kembali ke sesi asal, dan 19 konfirmasi penerimaan. Seluruh tujuh tugas berstatus `done`. Setelah pengujian, semua sesi uji dilepas. Setelah uji integrasi, Inbox harian berisi 107 referensi unik dan nol tugas Ork. Layout `ork-codex` aktif.

@@ -582,6 +582,7 @@ test('Only confirm can refresh the specific idle legacy coordinator', async () =
   render()
   assert.ok(!clicks.has('upgrade-resume') && texts.some(s => s.includes('versi lama')))
   assert.ok(texts.some(s => s.includes('PStack')))
+  assert.ok(texts.some(s => s.includes('verifikasi tugas')))
   clicks.get('upgrade')(null,cx)
   render()
   assert.ok(texts.some(s => s.includes('Simpan draf')))

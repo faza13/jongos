@@ -169,8 +169,8 @@ def start(s, override=None, brief="", *, refresh=False, target=None):
         notices = []
         if not result["runtime_current"]:
             notices.append(
-                "Claudia memakai sesi lama. Perbarui untuk Smart Queue, review dependensi, "
-                "batas worker dan panduan PStack terbaru. "
+                "Claudia memakai sesi lama. Perbarui untuk memakai verifikasi tugas, "
+                "katalog proyek dan panduan PStack terbaru. "
                 "Simpan draf dan jalankan ork start --refresh saat idle untuk melanjutkan percakapan, "
                 "atau /exit lalu ork start untuk sesi baru."
             )

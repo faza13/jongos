@@ -6,6 +6,10 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Pemasangan tanpa mengganti sesi aktif
+
+Sesi lama masih memakai penanda `worker-tools-v4` sehingga Ork menganggap alat verifikasi baru sudah dimuat. Sesi baru memakai `worker-tools-v5`. Board dan CLI kini menawarkan [pembaruan Claudia](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) untuk sesi lama. Pemasangan panel tidak menutup terminal atau mengirim arahan kepada worker. [Tes startup](../tests/test_startup.py) menyimulasikan dua sesi lama dan memastikan keduanya tetap terbuka sampai pengguna meminta pembaruan.
+
 ### Verifikasi tugas, alat proyek dan pengukuran
 
 Pada 29 Desember 2026, Ork menyelesaikan empat fase [ORK-028 sampai ORK-047](backlog.md#pstack-dan-build-the-lever) pada jalur lokal. [Hasil verifikasi](verification.md#ork-028-sampai-ork-047) memisahkan pengujian langsung dari simulasi.

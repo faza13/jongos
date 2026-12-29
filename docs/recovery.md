@@ -48,7 +48,9 @@ Untuk tugas terjadwal tanpa percobaan, pastikan dependensi siap dan ada slot. `o
 
 ## Memperbarui Claudia tanpa kehilangan percakapan
 
-Untuk [pesan antar-worker](kolaborasi.md), [review kode otomatis](review.md), [Smart Queue](smart-queue.md), review dependensi dan [panduan PStack otomatis](pstack.md), periksa `ork doctor` dan `ork status`. Jika `coordinator.runtime_current=false`, perbarui sesi Claudia saat siaga. `ork start` biasa hanya memfokuskan sesi lama. Pembaruan Claudia tidak mengubah worker aktif. Worker dengan `runtime_current=false` tetap menyelesaikan tugas dengan alat yang dimuat saat peluncuran.
+Sesudah [memasang ulang panel](../README.md#instalasi-ulang-dan-data), periksa `ork doctor` dan `ork status`. Herdr App memuat ulang mod Ork di tempat. Sesi yang sudah berjalan tetap memakai alat MCP saat peluncuran. Sesi sebelum [verifikasi tugas](verifikasi-tugas.md) dan [katalog proyek](katalog-proyek.md) dapat menampilkan `runtime_current=false` meskipun panel sudah diperbarui.
+
+Jika ingin mempertahankan semua proses, biarkan sesi tersebut berjalan. `ork start` biasa hanya memfokuskan Claudia yang aktif. Gunakan pembaruan Claudia saat siaga bila perlu memuat alat baru ke percakapan tersebut. Tindakan ini mengganti proses Claudia dan mempertahankan worker. Worker baru langsung memakai alat terbaru.
 
 Jika tugas tulis tertahan dengan pesan lama “Data tidak ditemukan”, lihat **Board → Koordinator global**. Bila ada peringatan versi lama, simpan draf yang belum dikirim dan tunggu sampai Claudia siaga. Segarkan dengan **↻** bila perlu. Pilih **Perbarui Claudia → Lanjutkan** atau gunakan `ork start --refresh`. Jangan membuat tugas baru. Setelah sesi diperbarui, minta Claudia [melanjutkan tugas tulis lama](local-write.md) berdasarkan ID yang sudah ada.
 

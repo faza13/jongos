@@ -11,7 +11,7 @@ from . import models
 from .identity import COORDINATOR
 from .store import need, slug, uid
 
-RUNTIME = "worker-tools-v4"
+RUNTIME = "worker-tools-v5"
 ROOT = Path(__file__).resolve().parents[1]
 HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
 CODEX = shutil.which("codex") or str(Path.home() / ".local/bin/codex")

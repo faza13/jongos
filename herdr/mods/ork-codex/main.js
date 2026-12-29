@@ -462,7 +462,7 @@ export default class OrkCodex extends View {
 
   upgradeNotice(t, coord) {
     const target = coord.refresh_target;
-    const box = card(t).child(body("Claudia masih memakai versi lama. Perbarui sesi untuk memakai Smart Queue, review dependensi, batas worker dan panduan PStack terbaru.", t.blocked));
+    const box = card(t).child(body("Claudia masih memakai versi lama. Perbarui sesi untuk memakai verifikasi tugas, katalog proyek dan panduan PStack terbaru.", t.blocked));
     if (!verified(coord) || !/^c[0-9a-f]{16}\/\d+$/.test(target ?? "")) {
       return box.child(body("Segarkan Board saat Claudia sudah siaga.", t.muted));
     }

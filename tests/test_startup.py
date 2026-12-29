@@ -117,6 +117,24 @@ class GlobalStart(Base):
         self.assertEqual(current["session_id"], worker["attempt_id"])
         self.assertTrue(set(self.calls).isdisjoint({"kill", "send", "keys"}))
 
+    def test_install_detects_pre_verification_sessions_without_restarting_them(self):
+        first = startup.start(self.s)
+        self.pool[0]["turn"] = 1
+        self.s.sql("UPDATE sessions SET registered=1 WHERE id=?", (first["id"],))
+        worker = hc.dispatch(self.s, self.task("existing")["id"], 1)
+        for terminal in self.pool:
+            terminal["labels"]["ork.runtime"] = "worker-tools-v4"
+        current = dashboard.status(self.s, True)
+        self.assertFalse(current["coordinator"]["runtime_current"])
+        self.assertEqual(current["coordinator"]["refresh_target"], first["id"] + "/1")
+        self.assertFalse(current["workers"][0]["runtime_current"])
+        self.assertEqual(current["workers"][0]["session_id"], worker["attempt_id"])
+        focused = startup.start(self.s)
+        self.assertEqual(focused["id"], first["id"])
+        self.assertIn("verifikasi tugas", focused["notice"])
+        self.assertEqual(len(self.launches), 2)
+        self.assertTrue(set(self.calls).isdisjoint({"kill", "send", "keys"}))
+
     def test_refresh_prechecks_the_shared_guide_before_closing(self):
         first, probe, _, _ = self.stale_session()
         with patch.object(hc, "ROOT", self.home), self.assertRaises(FileNotFoundError):
