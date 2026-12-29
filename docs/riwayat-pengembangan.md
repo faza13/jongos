@@ -6,7 +6,20 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
-**Perencanaan ORK-012 hingga ORK-027.** [Backlog](backlog.md#usulan-fitur) mencatat 16 usulan beserta prioritas dan kriteria selesai. ID tetap memudahkan tim merujuk pekerjaan jika urutan prioritas berubah. Semua usulan masih menunggu penjadwalan. Pencatatan ini tidak mengubah perilaku Ork.
+### Enam prioritas tinggi
+
+- **ORK-014.** [Pratinjau workflow](workflow.md#memeriksa-konflik-file) menunjukkan jalur dan penulis yang bertabrakan sebelum salinan dibuat. Reservasi memeriksa penulis aktif lagi agar dua peluncuran bersamaan tidak mengambil file yang sama.
+- **ORK-017.** [Pemulihan diff](diff.md#restaurasi-setelah-penerapan) menyimpan isi dan izin file sebelum penerapan. Pengguna dapat meninjau dan membalik satu penerapan, termasuk hasil gabungan. Suntingan baru menghentikan pemulihan.
+- **ORK-013.** [Tes gabungan](tes-gabungan.md) menjalankan perintah per proyek di salinan sementara. Hasil menunjukkan revisi dan laporan yang diuji. Konfirmasi pengguna tetap wajib sebelum review akhir.
+- **ORK-015.** Jika pengguna menetapkan batas perbaikan, Claudia bisa meneruskan diagnosis ke tahap terkait dan menguji ulang hasil revisi. [Riwayat tes](tes-gabungan.md#mengizinkan-perbaikan-terbatas) mengikat satu perbaikan pada satu hasil gagal.
+- **ORK-012.** [Draf Claudia](workflow.md#merencanakan-pekerjaan-dengan-claudia) memisahkan perencanaan dari pembuatan tugas. Pengguna bisa menyunting tahap dan rencana tes serta melihat perkiraan slot sebelum mengizinkan pekerjaan.
+- **ORK-016.** [Smart Queue](smart-queue.md#kapasitas-reviewer) menyisakan kapasitas untuk reviewer. Monitor menawarkan pelepasan sesi siaga setelah verifikasi dan meminta konfirmasi agar giliran yang berubah tetap terlindungi. MCP `release` mengusulkan pelepasan. Pengguna menutup sesi melalui Monitor atau CLI.
+
+[Hasil pemeriksaan dan batas pengujian](verification.md#enam-prioritas-tinggi). Untuk memakai alat baru dalam sesi yang sudah terbuka, [perbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan).
+
+### Perencanaan awal
+
+**Perencanaan ORK-012 hingga ORK-027.** [Backlog](backlog.md#usulan-fitur) mencatat 16 usulan beserta prioritas dan kriteria selesai. ID tetap memudahkan tim merujuk pekerjaan jika urutan prioritas berubah. Saat pertama dicatat, semua usulan masih menunggu penjadwalan. Pencatatan ini tidak mengubah perilaku Ork.
 
 ### Delapan fitur lanjutan
 

@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
 
-from ork import jobs, limits, scheduler, workflow
+from ork import dashboard, jobs, limits, scheduler, workflow
 from ork.store import Store
 
 
@@ -46,6 +46,33 @@ class Workflow(unittest.TestCase):
         for key in ("be", "fe"):
             stages[key]["paths"] = ["states.json"]
         return draft
+
+    def test_draft_conflict(self):
+        draft = self.feature()
+        self.stages(draft)["fe"].update(project="api", paths=["STATES.json", "new"])
+        self.stages(draft)["docs"]["paths"] = ["new/guide.md"]
+        view = self.cli("preview", draft=draft)
+        self.assertEqual(len(view["conflicts"]), 2)
+        self.assertIn("be", view["conflicts"][0])
+        self.assertIn("fe", view["conflicts"][0])
+        self.assertIn("new/guide.md", view["conflicts"][1])
+        with self.assertRaisesRegex(ValueError, "Konflik"):
+            self.cli("create", draft=draft)
+        self.assertFalse(self.s.rows("SELECT * FROM tasks"))
+        self.assertFalse((self.s.home / "checkouts").exists())
+
+    def test_active_conflict(self):
+        draft = self.feature()
+        first = self.s.create("one", "api", "a", "one", "write", paths=["states.json"])
+        other = self.s.create("two", "api", "b", "two", "write", paths=["states.json"])
+        self.s.reserve(first["id"], 1)
+        self.assertIn(first["id"], self.cli("preview", draft=draft)["conflicts"][0])
+        self.assertIn(other["id"], dashboard.status(self.s)["conflicts"][0])
+        with self.assertRaisesRegex(ValueError, "states.json"):
+            self.s.reserve(other["id"], 1)
+        self.assertIsNone(self.s.task(other["id"])["attempt_id"])
+        self.s.change(first["id"], "cancelled", "stop")
+        self.s.reserve(other["id"], 1)
 
     def test_templates_are_editable_and_preview_has_no_side_effects(self):
         before = self.s.revision()
@@ -366,3 +393,15 @@ class Workflow(unittest.TestCase):
         )
         revised = self.stages(self.cli(*command))["be"]
         self.assertTrue(reviews.status(self.s, revised["task_id"])["enabled"])
+
+    def test_all_schedules_visible_before_first_workflow_reservation(self):
+        limits.configure(self.s, {"max_workers": 1})
+        draft = self.feature()
+        draft["stages"] = draft["stages"][:2]
+        draft["stages"][0]["priority"] = 100
+        draft["stages"][1].pop("paths")
+        draft["stages"][1]["job"] = "REVIEW"
+        self.cli("create", draft=draft)
+        stages = self.stages(self.cli("start", "R1"))
+        self.assertEqual(stages["fe"]["state"], "starting")
+        self.assertEqual(stages["be"]["state"], "queued")

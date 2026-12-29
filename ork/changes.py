@@ -7,11 +7,11 @@ import os
 import shutil
 import stat
 import tempfile
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import folders, jobs, worktrees
+from . import conflicts, folders, jobs, worktrees
 from .store import _plain_root, encode, need, slug
 
 
@@ -29,6 +29,12 @@ def add_commands(commands):
     action.add_argument(
         "--apply", "--accept", metavar="FINGERPRINT", help="Terapkan pratinjau ini ke sumber"
     )
+    action.add_argument(
+        "--rollback",
+        action="store_true",
+        help="Tinjau pemulihan semua file yang diterapkan bersama",
+    )
+    action.add_argument("--restore", metavar="FINGERPRINT", help="Konfirmasi pemulihan")
     action.add_argument("--reject", metavar="FINGERPRINT", help="Tolak tanpa mengubah sumber")
 
 
@@ -302,11 +308,7 @@ def _selection(s, tid, together):
         problems.extend(part["violations"])
         parts.append(part)
         edits.extend(more)
-    names = [edit.path.casefold() for edit in edits]
-    paths = set(names)
-    if len(paths) != len(names) or any(
-        parent.as_posix() in paths for name in names for parent in Path(name).parents
-    ):
+    if any(conflicts.overlaps([("diff", root, [edit.path for edit in edits])])):
         problems.append(
             "Jalur perubahan bertumpang tindih. Pisahkan cakupan atau tolak salah satu hasil."
         )
@@ -344,7 +346,12 @@ def _remove_installed(parent, leaf, staged, expected):
 def _publish(root, edits, view):
     # Group verification can take time. Check the source again just before the first write.
     folders._directory(root)
-    if view["kind"] == "git":
+    if view.get("rollback"):
+        if view["kind"] == "git":
+            _check_head(root, view["base_sha"])
+        else:
+            _plain_root(root)
+    elif view["kind"] == "git":
         need(
             worktrees._head(root)[0] == view["base_sha"] and not worktrees._changes(root),
             "Repo sumber berubah saat pemeriksaan. Periksa perubahan lokal dan muat ulang diff.",
@@ -358,6 +365,7 @@ def _publish(root, edits, view):
         try:
             source = _directory(handles, root)
             folders_open = {}
+            created = []
             (backup / "paths.json").write_text(encode([e.path for e in edits]))
             # Check support for exclusive restore before moving any original file.
             os.link(backup / "paths.json", backup / "probe")
@@ -368,7 +376,7 @@ def _publish(root, edits, view):
                     staged.chmod(edit.after.mode)
                 parent = source
                 *parents, leaf = edit.path.split("/")
-                for part in parents:
+                for depth, part in enumerate(parents, 1):
                     key = (parent, part)
                     if key in folders_open:
                         parent = folders_open[key]
@@ -379,6 +387,8 @@ def _publish(root, edits, view):
                         os.mkdir(part, dir_fd=parent)
                         undo.callback(os.rmdir, part, dir_fd=parent)
                         parent = _directory(handles, part, parent)
+                        info = os.fstat(parent)
+                        created.append(("/".join(parents[:depth]), info.st_dev, info.st_ino))
                     folders_open[key] = parent
                 need(
                     _read(leaf, parent=parent) == edit.before,
@@ -392,13 +402,17 @@ def _publish(root, edits, view):
                     # Exclusive creation protects a local file that appeared since inspection.
                     os.link(staged, leaf, dst_dir_fd=parent, follow_symlinks=False)
                     undo.callback(_remove_installed, parent, leaf, staged, edit.after)
-            for index, edit in enumerate(edits):
-                if edit.before:
-                    need(
-                        _read(backup / f"{index}.old") == edit.before,
-                        f"{edit.path} berubah saat penerapan. Periksa perubahan lokal.",
-                    )
-            yield
+
+            def validate():
+                for index, edit in enumerate(edits):
+                    if edit.before:
+                        need(
+                            _read(backup / f"{index}.old") == edit.before,
+                            f"{edit.path} berubah saat penerapan. Periksa perubahan lokal.",
+                        )
+
+            validate()
+            yield created, validate
         except BaseException:
             try:
                 undo.close()
@@ -409,13 +423,127 @@ def _publish(root, edits, view):
             shutil.rmtree(backup)
             raise
         try:
+            validate()
             shutil.rmtree(backup)
-        except OSError as exc:
+        except (ValueError, OSError) as exc:
             raise ValueError(f"Hasil sudah diterapkan. Periksa sisa cadangan di {backup}.") from exc
+
+
+def _remove_empty(root, created):
+    for name, device, inode in reversed(created):
+        try:
+            with ExitStack() as stack:
+                parent = _directory(stack, root)
+                *parts, leaf = name.split("/")
+                for part in parts:
+                    parent = _directory(stack, part, parent)
+                info = os.stat(leaf, dir_fd=parent, follow_symlinks=False)
+                if (info.st_dev, info.st_ino) == (device, inode):
+                    os.rmdir(leaf, dir_fd=parent)
+        except OSError:
+            continue
+
+
+def _checkpoint(s, token, edits):
+    for edit in edits:
+        before, after = edit.before, edit.after
+        s.sql(
+            "INSERT INTO checkpoints VALUES(?,?,?,?,?,?)",
+            (
+                token,
+                edit.path,
+                before.data if before else None,
+                before.mode if before else None,
+                after.digest() if after else None,
+                after.mode if after else None,
+            ),
+        )
+
+
+def _rollback(s, tid, expected):
+    with ExitStack() as writes, s.tx() if expected is not None else nullcontext():
+        row = s.one("SELECT value FROM metadata WHERE key=?", "diff:" + tid, optional=True)
+        receipt = json.loads(row["value"]) if row else {}
+        token = receipt.get("checkpoint")
+        need(token and receipt["decision"] == "applied", "Tidak ada titik pemulihan aktif.")
+        project = s.project(receipt["project"])
+        root = folders._directory(Path(project["root"]))
+        members = receipt["task_ids"]
+        problems = []
+        edits = []
+        try:
+            if project["kind"] == "git":
+                _check_head(root, receipt["base_sha"])
+            else:
+                _plain_root(root)
+        except ValueError as exc:
+            problems.append(str(exc))
+        rows = s.rows("SELECT * FROM checkpoints WHERE token=? ORDER BY path", token)
+        need(rows and len(rows) == receipt["checkpoint_files"], "Titik pemulihan tidak lengkap.")
+        for saved in rows:
+            path = saved["path"]
+            try:
+                current = _file(root, path)
+            except (OSError, ValueError) as exc:
+                problems.append(f"{path} · {exc}")
+                continue
+            if (current.digest() if current else None, current.mode if current else None) != (
+                saved["after_hash"],
+                saved["after_mode"],
+            ):
+                problems.append(f"{path} berubah setelah penerapan. Simpan suntingan terbaru.")
+            prior = _File(saved["mode"], saved["content"]) if saved["content"] is not None else None
+            edits.append(_Edit(path, current, prior))
+        files = [_describe(e) for e in edits]
+        fingerprint = hashlib.sha256(
+            encode([s.instance, token, members, files]).encode()
+        ).hexdigest()
+        view = {
+            "task_id": tid,
+            "task_ids": members,
+            "project": project["alias"],
+            "files": files,
+            "rollback": True,
+            "violations": problems,
+            "can_restore": not problems,
+            "fingerprint": fingerprint,
+            "kind": project["kind"],
+            "base_sha": receipt["base_sha"],
+        }
+        if expected is None:
+            return view
+        need(not problems, " ".join(problems))
+        need(expected == fingerprint, "Pratinjau pemulihan usang. Periksa kembali.")
+        _, validate = writes.enter_context(_publish(root, edits, view))
+        for member in members:
+            key = "diff:" + member
+            data = json.loads(s.one("SELECT value FROM metadata WHERE key=?", key)["value"])
+            need(
+                data["checkpoint"] == token and data["decision"] == "applied",
+                "Keputusan berubah.",
+            )
+            data["decision"] = "restored"
+            s.sql("UPDATE metadata SET value=? WHERE key=?", (encode(data), key))
+            s.event(member, "diff_restored", f"Dipulihkan · {token}")
+        s.sql("DELETE FROM checkpoints WHERE token=?", (token,))
+        validate()
+    _remove_empty(root, receipt["created_directories"])
+    return {"task_id": tid, "task_ids": members, "decision": "restored"}
+
+
+def _check_head(root, base):
+    need(
+        worktrees._head(root)[0] == base
+        and not worktrees._git(root, "diff", "--cached", "--name-only", "-z", base),
+        "HEAD atau indeks Git berubah. Periksa pekerjaan terbaru.",
+    )
 
 
 def handle(s, a):
     tid = slug(a.id)
+    if a.rollback or a.restore is not None:
+        need(not a.group, "Pemulihan sudah mencakup semua tugas yang diterapkan bersama.")
+        return _rollback(s, tid, a.restore)
     if a.apply is None and a.reject is None:
         return _selection(s, tid, a.group)[0]
     apply = a.apply is not None
@@ -435,7 +563,8 @@ def handle(s, a):
                 need(
                     view["can_apply"], "Gunakan --group untuk meninjau semua hasil pada proyek ini."
                 )
-                changes.enter_context(_publish(root, edits, view))
+                _checkpoint(s, expected, edits)
+                created, validate = changes.enter_context(_publish(root, edits, view))
                 if pins:
                     s.sql("INSERT INTO metadata(key,value) VALUES(?,?)", pins)
             else:
@@ -447,6 +576,10 @@ def handle(s, a):
                 return dict(
                     data,
                     decision=decision,
+                    checkpoint=expected if apply else None,
+                    created_directories=created if apply else [],
+                    checkpoint_files=len(edits) if apply else 0,
+                    task_ids=[p["task_id"] for p in parts],
                     can_apply=False,
                     can_reject=False,
                     fingerprint=expected,
@@ -464,6 +597,8 @@ def handle(s, a):
                 s.event(
                     member, "diff_" + decision, f"{verb} · {len(result['paths'])} file · {expected}"
                 )
+            if apply:
+                validate()
             return receipt(view)
     except OSError as exc:
         raise ValueError(

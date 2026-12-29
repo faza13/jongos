@@ -689,6 +689,7 @@ export default class OrkCodex extends View {
         .when(task.approval === "automatic", el => el.child(body("Izin tulis otomatis · " + task.paths.length + " file", t.done)))
         .when(task.approval === "manual", el => el.child(body("Izin tulis manual", t.muted)))
         .when(task.approval === "needs_scope", el => el.child(body("Claudia perlu menentukan file untuk tugas ini.", t.blocked)))
+        .children((this.data.conflicts || []).filter(msg => msg.includes(task.id)).map(msg => body(msg,t.blocked)))
         .when(!!task.paths?.length, el => el.child(body(task.paths.join("\n"), t.foreground)))
         .when(!!task.checkout, el => el.child(line("Folder kerja · " + task.checkout.split("/").pop(), t.accent, 11).tooltip(task.checkout)))
         .when(showSummary(task), el => el.child(body(task.summary, t.foreground)))
@@ -715,6 +716,7 @@ export default class OrkCodex extends View {
     if (task.checkout) view.child(diffView(t, this, task));
     view.child(reportView(t, task.report));
     if (task.state === "review" && task.integration_group?.length > 1) {
+      const run = this.runEvidence?.request_id === task.request_id ? this.runEvidence : null;
       const value = this.checks.value().trim();
       const problem = ideaProblem(value);
       const revision = this.data.revision;
@@ -722,6 +724,26 @@ export default class OrkCodex extends View {
         .child(line("Tes gabungan · " + task.request_id, t.foreground, 13).font_semibold())
         .child(body("Jalankan tes pada seluruh salinan berikut. Catat hasil hanya jika tes lulus.", t.muted))
         .children(task.integration_group.map(r => body(r.project + " · " + r.checkout, t.muted)))
+        .child(button(t,"show-runs","Lihat hasil otomatis",!this.busy && !this.error && (cx => {
+          this.sync(cx,{args:["integration","status",task.request_id],result:data => {
+            this.runEvidence = data.runs.at(-1);
+            if (!this.runEvidence) this.message = "Belum ada tes otomatis untuk permintaan ini.";
+          }});
+        })))
+        .when(!!run, el => {
+          el.child(body(run.id + " · " + run.state,run.state === "PASS" ? t.done : t.blocked));
+          for (const item of run.tasks) el.child(body(item.task_id + " · revisi " + item.revision + " · " + item.base_sha,t.muted));
+          for (const check of run.checks) {
+            el.child(body(check.project + " · " + JSON.stringify(check.argv) + " · " + check.state, t.foreground));
+            if (check.output) el.child(body(check.output, t.muted));
+          }
+          if (run.state === "PASS") el.child(button(t,"accept-run","Konfirmasi hasil ini",!this.busy && !this.error && (cx => {
+            if (this.detail?.id === id && this.data.revision === revision && this.runEvidence === run)
+              this.sync(cx,{args:["confirm-integration",task.request_id,"--revision",String(revision),"--run-id",run.id]});
+          })));
+          return el;
+        })
+        .child(body("Bukti manual dari tes terpisah",t.muted))
         .child(row().child(this.input(t, this.checks)))
         .when(!!problem, el => el.child(body("Gunakan satu baris singkat tanpa kredensial.", t.ansi1)))
         .child(button(t, "confirm-integration", "Catat tes lulus", value && !problem && !this.busy && !this.error &&

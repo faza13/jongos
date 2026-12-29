@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -450,7 +451,9 @@ class Diff(Base):
         return tasks
 
     def test_joint_apply_blocks_overlap(self):
-        self.review_pair("notes", ("states.json", "states.json"))
+        # Simulate historical reports accepted before reservation checks existed.
+        with patch("ork.conflicts.check", return_value=[]):
+            self.review_pair("notes", ("states.json", "states.json"))
         view = self.diff("--group")
         self.assertFalse(view["can_apply"])
         self.assertIn("bertumpang tindih", " ".join(view["violations"]))
@@ -482,3 +485,83 @@ class Diff(Base):
                 )
             self.tid = tasks[1]["id"]
             self.assertEqual(self.diff()["decision"], "applied")
+
+    def test_checkpoint_group_round_trip_and_drift(self):
+        for alias in ("notes", "api"):
+            root = Path(self.s.project(alias)["root"])
+            old = (root / "states.json").read_bytes()
+            tasks = self.review_pair(alias, ("states.json", "added"))
+            self.diff("--group", "--apply", self.diff("--group")["fingerprint"])
+            self.tid = tasks[-1]["id"]
+            with closing(Store(self.s.home)) as store:
+                plan = self.diff("--rollback", store=store)
+            self.assertEqual(len(plan["files"]), 2)
+            self.assertTrue(plan["can_restore"])
+            (root / "added").write_text("edit lokal")
+            self.assertFalse(self.diff("--rollback")["can_restore"])
+            with self.assertRaises(ValueError):
+                self.diff("--restore", plan["fingerprint"])
+            self.assertEqual((root / "added").read_text(), "edit lokal")
+            self.assertEqual((root / "states.json").read_text(), "hasil states.json")
+            (root / "added").write_text("hasil added")
+            self.diff("--restore", plan["fingerprint"])
+            self.assertFalse((root / "added").exists())
+            self.assertEqual((root / "states.json").read_bytes(), old)
+            for task in tasks:
+                self.tid = task["id"]
+                self.assertEqual(self.diff()["decision"], "restored")
+                with self.assertRaises(ValueError):
+                    self.diff("--restore", plan["fingerprint"])
+
+    def test_checkpoint_restores_deleted_binary_and_permissions(self):
+        path = self.notes / "states.json"
+        path.write_bytes(b"\0\xff")
+        path.chmod(0o751)
+        self.start("notes", "states.json")
+        (self.checkout / "states.json").unlink()
+        self.report("states.json")
+        jobs.review(self.s, self.tid, self.tid, "baik")
+        self.diff("--apply", self.diff()["fingerprint"])
+        plan = self.diff("--rollback")
+        self.assertTrue(plan["files"][0]["binary"])
+        path.symlink_to(self.api / "states.json")
+        with self.assertRaises(ValueError):
+            self.diff("--restore", plan["fingerprint"])
+        self.assertTrue(path.is_symlink())
+        path.unlink()
+        self.diff("--restore", plan["fingerprint"])
+        self.assertEqual(path.read_bytes(), b"\0\xff")
+        self.assertEqual(path.stat().st_mode & 0o777, 0o751)
+
+    def test_checkpoint_removes_only_own_empty_directories(self):
+        (self.notes / "preexisting").mkdir()
+        base = self.s.project_base("notes")
+        self.start("notes", "preexisting/new/file", "a/b/file")
+        for name in ("preexisting/new/file", "a/b/file"):
+            file = self.checkout / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("data")
+        self.report("preexisting/new/file", "a/b/file")
+        jobs.review(self.s, self.tid, self.tid, "ok")
+        self.diff("--apply", self.diff()["fingerprint"])
+        self.diff("--restore", self.diff("--rollback")["fingerprint"])
+        self.assertTrue((self.notes / "preexisting").is_dir())
+        self.assertEqual(self.s.project_base("notes"), base)
+
+    def test_late_write_to_open_original_survives_restore(self):
+        token = self.reviewed("notes")
+        self.diff("--apply", token)
+        plan = self.diff("--rollback")
+        source = self.notes / "states.json"
+        record = self.s.event
+        with source.open("ab", buffering=0) as original:
+
+            def update(tid, kind, *args):
+                if kind == "diff_restored":
+                    original.write(b"lokal")
+                return record(tid, kind, *args)
+
+            with patch.object(self.s, "event", side_effect=update), self.assertRaises(ValueError):
+                self.diff("--restore", plan["fingerprint"])
+        self.assertEqual(source.read_bytes(), b"hasil\nlokal")
+        self.assertEqual(self.diff()["decision"], "applied")

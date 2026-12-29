@@ -2,7 +2,7 @@
 
 [Indeks](README.md) · [Perubahan lokal](local-write.md) · [Smart Queue](smart-queue.md) · [Pemulihan](recovery.md)
 
-Aktifkan review independen untuk setiap tugas tulis yang ingin kamu periksa. Tugas lain mengikuti alur biasa. Siapkan dua slot untuk pelaksana dan reviewer. Sesi yang selesai tetap memakai slot sampai dilepas.
+Aktifkan review independen untuk setiap tugas tulis yang ingin kamu periksa. Tugas lain mengikuti alur biasa. Siapkan dua slot untuk pelaksana dan reviewer. [Smart Queue](smart-queue.md#kapasitas-reviewer) mencadangkan satu slot selama menunggu laporan pelaksana. Dengan batas satu worker, naikkan batas agar reviewer bisa mulai. Sesi yang selesai tetap memakai slot sampai dilepas.
 
 ## Aktifkan sebelum laporan pertama
 

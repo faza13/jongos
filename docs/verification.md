@@ -8,6 +8,23 @@ Tiga tangkapan layar arsip yang dirujuk [log keputusan](decisions.tsv) disimpan 
 
 Lingkungan uji memakai macOS, Python 3.12.13, Herdr Core 0.1.23, Herdr App 0.1.21 dan Codex CLI 0.180.0. Seluruh koordinator dan worker menggunakan Codex. Tidak ada pembanding model lain. Hasil waktu mencakup dialog izin, jeda pemeriksaan dan periode pengembangan.
 
+## Enam prioritas tinggi
+
+Perubahan ORK-014, ORK-017, ORK-013, ORK-015, ORK-012 dan ORK-016 diperiksa pada 29 Desember 2026. Sebelum perubahan, 306 tes Python dan 42 tes panel lulus. Setelah perbaikan dari review, `python3 -B -m unittest discover -s tests -v` meluluskan 330 tes dan `node --test tests/panel.mjs` meluluskan 46 tes. Pemeriksaan `uvx --offline ruff check .`, `uvx --offline ruff format --check .` dan `git diff --check` lulus. [Catatan keputusan](decisions.tsv) memuat urutan pekerjaan dan temuan dari review kode.
+
+| Pemeriksaan | Bukti yang diperiksa |
+|---|---|
+| [Workflow](../tests/test_workflow.py) dan [CLI](../tests/test_backlog.py) | Draf MCP bisa diedit tanpa membuat tugas. Perubahan dependensi menurunkan perkiraan slot. Versi draf usang, jalur bertumpang tindih dan perubahan HEAD setelah kegagalan ditolak. |
+| [Pemulihan](../tests/test_changes.py) | Git dan folder biasa kembali ke isi sebelumnya. Perubahan biner dan izin, direktori baru, edit bersamaan melalui file yang masih terbuka, kegagalan pencatatan dan perlindungan kelompok diuji di disk sementara. |
+| [Tes gabungan dan perbaikan](../tests/test_runs.py) | Proses lokal berjalan di salinan sementara. Tes mencakup hasil pada satu dan dua sumber, perintah hilang, waktu habis, bukti usang, konfirmasi lama setelah kegagalan baru, revisi ganda, tes ulang di latar belakang dan penghentian pada batas perbaikan. |
+| [Reviewer](../tests/test_reviews.py), [pemulihan sesi](../tests/test_recovery.py) dan [panel](../tests/panel.mjs) | Slot khusus reviewer independen dilindungi dari audit biasa. Sesi yang gilirannya berubah tidak ditutup. Editor mempertahankan nama file yang berisi koma. |
+
+**Uji alur dua proyek.** Launcher lokal `ork --home` memakai basis data dan folder sementara. Draf R1 dari alat MCP Claudia memuat BE dan FE. Mengarahkan keduanya ke file yang sama menghasilkan konflik. Setelah mengembalikan alias FE ke `ui`, perintah dalam [contoh tes.json](tes-gabungan.md#menjalankan-tes) dijalankan dengan Python dan Node. Nilai BE `cancelled` dan FE `pending` menghasilkan `FAIL`. Satu revisi FE menyamakan hasil dan tes ulang menghasilkan `PASS`. Bukti baru tercatat setelah konfirmasi CLI. Review, penerapan dan pemulihan kedua proyek mengembalikan masing-masing `states.json` ke `[]`.
+
+**Batas pengujian.** Pemanggilan fungsi MCP, laporan, diagnosis, peluncuran worker dan status sesi dalam skenario tersebut memakai simulasi. Pengujian belum mencakup percakapan end-to-end dengan Claudia dan worker Codex yang berjalan langsung. Node menyimulasikan antarmuka panel. Pemeriksaan mod tidak membuktikan interaksi klik di Herdr App. Analisis PStack memakai worker Codex baca saja di Herdr Core tanpa pembanding model lain.
+
+**Instalasi lokal.** `herdr-app check herdr/mods/ork-codex` dan pemeriksaan mod terpasang lulus. Setelah `python3 -B install.py`, semua 13 file panel dan layout yang dipasang cocok dengan sumber. `ork doctor` melaporkan `database=ok` dan PStack tersedia. Sesi harian yang sudah berjalan tetap dipertahankan.
+
 ## Delapan fitur lanjutan
 
 Pemeriksaan untuk ORK-003 hingga ORK-006 serta ORK-008 hingga ORK-011 dilakukan setelah perubahan Smart Queue. Catatan versi terdahulu tetap menggambarkan kondisi saat pengujian masing-masing.

@@ -6,6 +6,8 @@
 
 [Hasil uji 8 fase](docs/verification.md) · [Claudia dan dua worker di Herdr](docs/team-checks.json) · [Panduan pemulihan](docs/recovery.md) · [Sumber pekerjaan](docs/connectors.md)
 
+Untuk merencanakan pekerjaan, minta Claudia membuat draf. Buka **Board → Alur kerja dan templat → Draf Claudia** untuk [mengedit tahap, memeriksa konflik dan memperkirakan slot](docs/workflow.md#merencanakan-pekerjaan-dengan-claudia). [Smart Queue](docs/smart-queue.md#kapasitas-reviewer) menyisakan kapasitas reviewer. **Monitor** menawarkan pelepasan sesi siaga dengan konfirmasi.
+
 ## Mulai dari terminal mana pun
 
 ```sh
@@ -148,8 +150,8 @@ Contoh pesan untuk Claudia
 1. Claudia mengenali permintaan analisis atau perubahan. Untuk analisis, worker membaca proyek tanpa membuat salinan. Jika cakupan perubahan belum jelas, Claudia dapat meminta worker baca menemukan file yang relevan.
 2. Claudia membuat tugas perubahan melalui MCP `create_task` dengan `mode=write` dan daftar file relatif di `paths`. Ork memeriksa lokasi, mencatat basis dan izin, lalu membuat worktree Git terpisah atau salinan folder biasa. Tugas bisa langsung dijalankan tanpa `ork approve-write`.
 3. Lihat **Herdr → Board → Detail tugas**. Label **Izin tulis otomatis** menampilkan jumlah file. Daftar file dan folder kerja ada di bawahnya. Claudia mengulas laporan, bukti dan tes. Ork memeriksa perubahan terhadap cakupan yang dicatat.
-4. Jika ada beberapa tugas tulis dalam satu permintaan, jalankan tes gabungan pada salinan yang sesuai. Setelah semua laporan siap dan tes gabungan lulus, buka salah satu tugas berstatus **Ditinjau**, isi **Tes gabungan** dengan nama tes dan bukti, lalu pilih **Catat tes lulus**. Claudia menerima hasilnya. Langkah ini memverifikasi hasil gabungan dan hanya diperlukan untuk beberapa tugas tulis. Satu tugas tulis dapat ditinjau setelah pemeriksaan yang aktif lulus.
-5. Setelah review akhir, pilih **Lihat diff**. Jika ada beberapa hasil untuk proyek yang sama, klik **Tinjau bersama**. Periksa file sebelum memilih **Terima → Terapkan ke sumber** atau **Tolak → Konfirmasi tolak**.
+4. Untuk beberapa tugas tulis, tunggu semua laporan siap. Jalankan [tes gabungan](docs/tes-gabungan.md) dengan `ork integration run R1 tes.json`. Tambahkan `--max-repairs 2` untuk mengizinkan dua putaran perbaikan pada workflow. Tinjau **Tes gabungan → Lihat hasil otomatis** lalu pilih **Konfirmasi hasil ini** jika lulus. Jika menjalankan tes sendiri, isi **Tes gabungan** dengan nama tes dan bukti lalu pilih **Catat tes lulus**. Claudia menerima hasilnya. Langkah ini memverifikasi hasil gabungan dan hanya diperlukan untuk beberapa tugas tulis. Satu tugas tulis dapat ditinjau setelah pemeriksaan yang aktif lulus.
+5. Setelah review akhir, pilih **Lihat diff**. Jika ada beberapa hasil untuk proyek yang sama, klik **Tinjau bersama**. Periksa file sebelum memilih **Terima → Terapkan ke sumber** atau **Tolak → Konfirmasi tolak**. Setelah menerapkan, gunakan [Tinjau pemulihan](docs/diff.md#restaurasi-setelah-penerapan) untuk memeriksa perubahan balik.
 
 **Jika tugas lama tertahan di antrean**, minta Claudia melanjutkan ID tugas yang sama. Untuk tugas tulis dengan `approval=needs_scope`, Claudia menentukan file yang relevan dan menyertakannya saat `dispatch`. Ork menyiapkan izin otomatis dan salinan kerja tanpa tugas pengganti atau persetujuan terminal. Jika worker sudah berjalan, Claudia cukup mengikuti perkembangannya.
 

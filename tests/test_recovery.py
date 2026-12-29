@@ -163,3 +163,24 @@ class Recovery(Base):
             hc.release(self.s, session["id"])
         self.assertEqual(self.s.task(self.t["id"])["state"], "blocked")
         self.assertEqual(self.s.rows("SELECT id FROM sessions WHERE active"), [{"id": lead["id"]}])
+
+    def test_offer_release_only_for_verified_idle_current_turn(self):
+        from ork import dashboard, hc
+
+        attach(self.s, self.a, self.data)
+        self.data["turn"] = 2
+        with patch("ork.hc.call", return_value=self.data):
+
+            def worker():
+                return dashboard.status(self.s, True)["workers"][0]
+
+            self.assertNotIn("release_turn", worker())
+            self.s.change(self.t["id"], "done", "selesai")
+            self.assertEqual(worker()["release_turn"], 2)
+            self.data["records"] = {"pending": {"state": "working"}}
+            self.assertNotIn("release_turn", worker())
+            self.data["records"] = {}
+            self.data["turn"] = 3
+            with self.assertRaises(ValueError):
+                hc.release(self.s, self.a["id"], expected_turn=2)
+            self.assertTrue(self.s.binding(self.a["id"])["active"])

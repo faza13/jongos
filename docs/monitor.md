@@ -47,6 +47,10 @@ Dengan satu worker aktif dan tanpa tugas terjadwal yang siap, kamu akan melihat 
 
 ### Saat slot penuh
 
+Periksa **Siap**, **Slot untuk reviewer** dan **Berikutnya** di kartu **Worker aktif**. Slot kosong yang disisihkan untuk reviewer belum tersedia bagi tugas biasa. [Aturan kapasitas](smart-queue.md#kapasitas-reviewer) menjelaskan cara membaca `queue_plan`.
+
+Untuk sesi yang sudah selesai atau sudah melewati review dependensi, klik **Lepas sesi** di samping nama worker dan proyek. Periksa pilihan lalu klik **Ya, lepas** atau **Batal**. Pilihan hanya muncul untuk terminal siaga yang identitasnya terverifikasi dan tanpa proses yang menunggu. Jika gilirannya berubah, Ork mempertahankan sesi. Pelepasan menutup terminal dan bisa langsung menjalankan tugas berikutnya. MCP `release` milik Claudia hanya mengusulkan pelepasan dengan `confirmation_required=true`. Konfirmasikan sendiri di Monitor atau dengan `ork release ID_SESI`. Salinan dan laporan tetap tersedia.
+
 Satu sesi worker aktif memakai satu slot, termasuk saat menunggu keputusan, ditinjau atau sudah selesai tetapi belum dilepas. Claudia tidak memakai slot. Menurunkan batas dari enam ke dua saat tiga worker aktif mempertahankan ketiganya. Tugas baru bisa mulai saat jumlah sesi aktif turun di bawah dua. Lihat `ork status`. Jika sudah tidak diperlukan, lepaskan sesi siaga yang sudah selesai atau sudah melalui **Review dependensi** dengan `ork release ID_SESI`.
 
 Ork memeriksa batas saat mengambil tugas di dalam transaksi SQLite. Saat batas dinaikkan atau slot dilepas, [Smart Queue](smart-queue.md) langsung mencoba menjalankan tugas terjadwal yang siap. Tugas manual tetap menunggu instruksi. Perubahan batas tidak mengubah izin tulis. Jika **Board** menampilkan peringatan versi lama, [perbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) agar koordinator lama dapat memakai kapasitas di atas empat slot.

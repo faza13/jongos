@@ -1,0 +1,369 @@
+"""Run an operator's commands against one temporary tree per project."""
+
+import json
+import os
+import signal
+import subprocess
+import tempfile
+from contextlib import closing
+from pathlib import Path
+from threading import Thread
+from types import SimpleNamespace
+
+from . import changes, conflicts, folders, jobs, scheduler, workflow, worktrees
+from .store import Store, clean, encode, git_environment, need, now, slug, uid
+
+
+def add_commands(commands):
+    parser = commands.add_parser("integration", help="Uji hasil beberapa tugas tulis bersama")
+    actions = parser.add_subparsers(dest="action", required=True)
+    start = actions.add_parser("run", help="Jalankan satu perintah per proyek di salinan sementara")
+    start.add_argument("request")
+    start.add_argument("plan", help="File JSON berisi alias dan larik argumen")
+    start.add_argument("--timeout", type=int, default=300, help="Detik per perintah, 1 sampai 3600")
+    start.add_argument(
+        "--max-repairs",
+        type=int,
+        default=0,
+        help="Izinkan 1 sampai 5 putaran perbaikan untuk workflow ini",
+    )
+    for action in ("heal", "retest"):
+        parser = actions.add_parser(action)
+        parser.add_argument("request")
+        parser.add_argument("run_id")
+        if action == "heal":
+            parser.add_argument("stage")
+            parser.add_argument("diagnosis")
+    actions.add_parser("status", help="Lihat riwayat tes").add_argument("request")
+
+
+def handle(s, a):
+    if a.action == "status":
+        return status(s, a.request)
+    if a.action == "heal":
+        return heal(s, a.request, a.run_id, a.stage, a.diagnosis)
+    if a.action == "retest":
+        return retest(s, a.request, a.run_id)
+    plan = json.loads(
+        Path(a.plan).read_text(encoding="utf-8"), object_pairs_hook=workflow._unique_keys
+    )
+    return run(s, a.request, plan, timeout=a.timeout, max_repairs=a.max_repairs)
+
+
+def status(s, request_id):
+    rows = s.rows(
+        "SELECT body FROM integration_runs WHERE request_id=? ORDER BY rowid", slug(request_id)
+    )
+    return {"request_id": request_id, "runs": [json.loads(r["body"]) for r in rows]}
+
+
+def latest(s, request_id):
+    row = s.one(
+        "SELECT body FROM integration_runs WHERE request_id=? ORDER BY rowid DESC LIMIT 1",
+        request_id,
+        optional=True,
+    )
+    return json.loads(row["body"]) if row else None
+
+
+def _assemble(s, group, base):
+    scopes = []
+    projects = {}
+    tasks = []
+    for task in group:
+        alias = task["project"]
+        project = s.project(alias)
+        grant = s.one("SELECT * FROM grants WHERE task_id=?", task["id"])
+        view = {"files": [], "violations": []}
+        edits = changes._inspect(s, task, grant, project, view)
+        need(not view["violations"], " ".join(view["violations"]))
+        paths = json.loads(grant["paths"])
+        scopes.append((task["id"], project["root"], paths))
+        if alias not in projects:
+            projects[alias] = (project, grant["base_sha"], paths, [])
+        need(projects[alias][1] == grant["base_sha"], "Basis tugas berbeda.")
+        projects[alias][3].extend(edits)
+        report = s.one("SELECT id FROM reports WHERE attempt_id=?", task["attempt_id"])
+        tasks.append(
+            {
+                "task_id": task["id"],
+                "project": alias,
+                "base_sha": grant["base_sha"],
+                "revision": task["revision"],
+                "report_id": report["id"],
+                "files": [e.path for e in edits],
+            }
+        )
+    for _, _, message in conflicts.overlaps(scopes):
+        raise ValueError(message)
+    for alias, (project, sha, paths, edits) in projects.items():
+        root = Path(project["root"])
+        dest = base / alias
+        if project["kind"] == "folder":
+            folders.prepare(root, sha, paths, dest)
+        else:
+            dest.mkdir()
+            worktrees._git(root, "checkout-index", "--all", f"--prefix={dest}/")
+            folders._scan(dest, set(), checkout=True)
+        for edit in edits:
+            path = dest / edit.path
+            if edit.after is None:
+                path.unlink()
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(edit.after.data)
+                path.chmod(edit.after.mode)
+    return tasks
+
+
+def _execute(base, project, argv, timeout):
+    result = {"project": project, "argv": argv, "exit_code": None}
+    with tempfile.TemporaryFile() as output:
+        try:
+            with subprocess.Popen(
+                argv,
+                cwd=base / project,
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+                env={**git_environment(), "ORK_INTEGRATION_ROOT": str(base)},
+            ) as child:
+                try:
+                    code = child.wait(timeout=timeout)
+                    result.update(exit_code=code, state="PASS" if code == 0 else "FAIL")
+                except subprocess.TimeoutExpired:
+                    result.update(state="TIMEOUT")
+                finally:
+                    if child.poll() is None:
+                        os.killpg(child.pid, signal.SIGKILL)
+        except OSError as exc:
+            return dict(result, state="ERROR", output=str(exc))
+        size = output.seek(0, os.SEEK_END)
+        output.seek(max(0, size - 4096))
+        text = output.read(4096).decode(errors="replace").strip()
+        try:
+            result["output"] = clean(text, 4096) if text else ""
+        except ValueError:
+            result["output"] = "Keluaran disembunyikan. Periksa kredensial atau data biner."
+        result["truncated"] = size > 4096
+        return result
+
+
+def verify_sources(s, tasks):
+    bases = {t["project"]: t["base_sha"] for t in tasks}
+    for alias, sha in bases.items():
+        project = s.project(alias)
+        need(
+            s.project_base(alias) == sha
+            and (project["kind"] != "git" or not worktrees._changes(Path(project["root"]))),
+            f"Basis sumber {alias} berubah. Periksa perubahan lokal.",
+        )
+
+
+def run(s, request_id, plan, *, timeout=300, max_repairs=0, parent=None, background=False):
+    need(
+        type(max_repairs) is int and 0 <= max_repairs <= 5, "Gunakan 0 sampai 5 putaran perbaikan."
+    )
+    if max_repairs:
+        workflow._load(s, request_id)
+    group = jobs.write_group(s, slug(request_id))
+    need(len(group) > 1, "Tes gabungan perlu beberapa tugas tulis.")
+    need(type(timeout) is int and 1 <= timeout <= 3600, "Gunakan batas waktu 1 sampai 3600 detik.")
+    need(
+        isinstance(plan, dict) and set(plan) == {t["project"] for t in group},
+        "Berikan satu perintah untuk setiap alias proyek tulis.",
+    )
+    for argv in plan.values():
+        need(
+            isinstance(argv, list)
+            and argv
+            and all(isinstance(v, str) and v and "\0" not in v for v in argv),
+            "Gunakan larik argumen per proyek.",
+        )
+        clean(" ".join(argv), 8000)
+    digest = jobs.group_digest(s, group)
+    folder = tempfile.TemporaryDirectory(prefix="integration-", dir=s.home)
+    try:
+        base = Path(folder.name)
+        tasks = _assemble(s, group, base)
+        need(
+            jobs.group_digest(s, jobs.write_group(s, request_id)) == digest,
+            "Hasil berubah saat menyiapkan tes.",
+        )
+        result = {
+            "id": uid("run-"),
+            "request_id": request_id,
+            "digest": digest,
+            "parent": parent,
+            "repairs_left": max_repairs,
+            "started": now(),
+            "tasks": tasks,
+            "timeout": timeout,
+            "checks": [],
+            "state": "RUNNING",
+        }
+        with s.tx():
+            current = jobs.write_group(s, request_id)
+            need(
+                current == group and all(t["state"] == "review" for t in current),
+                "Jalankan tes sebelum review akhir dan setelah semua laporan siap.",
+            )
+            verify_sources(s, tasks)
+            if parent:
+                previous = latest(s, request_id)
+                need(
+                    previous
+                    and previous["id"] == parent
+                    and previous.get("repair")
+                    and previous["repair"]["group"] == [task["task_id"] for task in tasks],
+                    "Hasil atau kelompok tugas berubah. Periksa riwayat tes.",
+                )
+            s.sql("DELETE FROM integrations WHERE request_id=?", (request_id,))
+            s.sql(
+                "INSERT INTO integration_runs VALUES(?,?,?)",
+                (result["id"], request_id, encode(result)),
+            )
+            s.event(None, "integration_start", f"{request_id} · {result['id']}")
+        if background:
+            started = json.loads(encode(result))
+            Thread(target=_background, args=(s.home, folder, result, plan), daemon=False).start()
+            return started
+    except BaseException:
+        folder.cleanup()
+        raise
+    return _finish(s, folder, result, plan)
+
+
+def _background(home, folder, result, plan):
+    with closing(Store(home)) as store:
+        _finish(store, folder, result, plan)
+
+
+def _finish(s, folder, result, plan):
+    request_id = result["request_id"]
+    try:
+        with folder as path:
+            for alias, argv in plan.items():
+                result["checks"].append(_execute(Path(path), alias, argv, result["timeout"]))
+        states = {check["state"] for check in result["checks"]}
+        result["state"] = (
+            "ERROR" if states & {"TIMEOUT", "ERROR"} else "FAIL" if "FAIL" in states else "PASS"
+        )
+    except OSError as exc:
+        result.update(state="ERROR", error=str(exc))
+    with s.tx():
+        try:
+            verify_sources(s, result["tasks"])
+            if jobs.group_digest(s, jobs.write_group(s, request_id)) != result["digest"]:
+                result["state"] = "STALE"
+        except (ValueError, OSError, subprocess.SubprocessError):
+            result["state"] = "STALE"
+        result["finished"] = now()
+        s.sql("UPDATE integration_runs SET body=? WHERE id=?", (encode(result), result["id"]))
+        summary = f"{request_id} · {result['id']} · {result['state']}"
+        if result["state"] == "FAIL":
+            max_repairs = result["repairs_left"]
+            summary += (
+                f" · Sisa perbaikan {max_repairs}"
+                if max_repairs
+                else " · Berhenti. Batas perbaikan tercapai."
+            )
+        s.event(None, "integration_result", summary, "lead")
+    return result
+
+
+def heal(s, request_id, run_id, stage, diagnosis):
+    diagnosis = clean(diagnosis, 1000)
+    with s.tx():
+        run = latest(s, slug(request_id))
+        need(
+            run and run["id"] == slug(run_id) and run["state"] == "FAIL",
+            "Pilih hasil FAIL terbaru.",
+        )
+        need(run["repairs_left"] > 0, "Batas perbaikan tercapai. Periksa riwayat tes.")
+        if repair := run.get("repair"):
+            need(
+                repair["stage"] == stage and repair["diagnosis"] == diagnosis,
+                "Perbaikan sudah dijadwalkan.",
+            )
+            return repair
+        group = jobs.write_group(s, request_id)
+        need(
+            all(t["state"] == "review" for t in group)
+            and jobs.group_digest(s, group) == run["digest"],
+            "Hasil berubah atau sudah selesai. Uji kembali.",
+        )
+        need(
+            not s.one(
+                "SELECT 1 FROM integrations WHERE request_id=? AND digest=?",
+                request_id,
+                run["digest"],
+                optional=True,
+            ),
+            "Hasil tes sudah dikonfirmasi pengguna.",
+        )
+        verify_sources(s, run["tasks"])
+        flow = workflow._load(s, request_id)
+        old = workflow._tasks(s, flow)
+        target = old.get(slug(stage))
+        need(
+            target and target["mode"] == "write" and target["id"] in {t["id"] for t in group},
+            "Pilih tahap tulis yang diuji.",
+        )
+        revision = workflow._revise(
+            s,
+            SimpleNamespace(
+                request=request_id,
+                stage=stage,
+                task_id=target["id"],
+                revision=target["revision"],
+                reason=f"Tes gabungan {run_id} gagal. {diagnosis}",
+            ),
+        )
+        tasks = {row["id"]: row for row in revision["stages"]}
+        verify_sources(s, run["tasks"])
+        for name in revision["returns"][-1]["replaced"]:
+            if old[name]["attempt_id"] or scheduler.auto_dispatch(old[name]):
+                new = tasks[name]
+                priority = old[name]["priority"]
+                scheduler.enqueue(
+                    s,
+                    new["task_id"],
+                    new["revision"],
+                    new["priority"] if priority is None else priority,
+                )
+        repair = {
+            "stage": stage,
+            "diagnosis": diagnosis,
+            "task_id": tasks[stage]["task_id"],
+            "previous": target["id"],
+            "group": [t["id"] for t in jobs.write_group(s, request_id)],
+        }
+        run["repair"] = repair
+        s.sql("UPDATE integration_runs SET body=? WHERE id=?", (encode(run), run_id))
+        s.event(
+            repair["task_id"], "integration_repair", f"{run_id} · {stage} · {diagnosis}", "lead"
+        )
+    scheduler.drain(s)
+    return repair
+
+
+def retest(s, request_id, run_id, *, background=False):
+    previous = latest(s, slug(request_id))
+    if previous and previous["parent"] == slug(run_id):
+        return previous
+    need(
+        previous and previous["id"] == run_id and previous.get("repair"),
+        "Tunggu perbaikan hasil terbaru.",
+    )
+    plan = {check["project"]: check["argv"] for check in previous["checks"]}
+    return run(
+        s,
+        request_id,
+        plan,
+        timeout=previous["timeout"],
+        max_repairs=previous["repairs_left"] - 1,
+        parent=run_id,
+        background=background,
+    )

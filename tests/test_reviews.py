@@ -349,3 +349,32 @@ class CodeReview(Base):
                 self.submit(reviewer, "bad-" + alias, "ISSUES", evidence=[{**issue, "line": 1000}])
             self.submit(reviewer, "review-" + alias, "ISSUES", evidence=[issue])
             self.assertEqual(agent.assignment()["code_review"]["findings"], [issue])
+
+    def test_last_free_slot_waits_for_reviewer_not_unrelated_work(self):
+        limits.configure(self.s, {"max_workers": 2})
+        worker = self.start()
+        self.path.write_text("[]")
+        other = self.task("urgent")
+        queued = scheduler.schedule(self.s, other["id"], 1, priority=100)
+        self.assertEqual(queued["state"], "queued")
+        self.assertFalse(queued["queue_error"])
+        self.assertFalse(scheduler.has_ready(self.s))
+        with self.assertRaisesRegex(ValueError, "reviewer"):
+            self.s.reserve(other["id"], queued["revision"])
+        self.submit(worker, "w1")
+        self.assertEqual(self.s.task(other["id"])["state"], "queued")
+        self.assertEqual(self.reviewer().assignment()["job"], "REVIEW")
+        self.launch.assert_called_once()
+
+    def test_independent_audit_cannot_take_automatic_review_slot(self):
+        limits.configure(self.s, {"max_workers": 2})
+        self.start()
+        audit = self.task("audit", job="REVIEW")
+        self.assertEqual(scheduler.schedule(self.s, audit["id"], 1)["state"], "queued")
+        self.assertFalse(scheduler.has_ready(self.s))
+
+    def test_write_waits_while_an_automatic_review_can_reopen_the_writer(self):
+        self.implement()
+        other = self.s.create("R2", "api", "new", "new", "write", paths=["states.json"])
+        with self.assertRaisesRegex(ValueError, "Konflik"):
+            self.s.reserve(other["id"], 1)

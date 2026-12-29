@@ -7,7 +7,7 @@ Gunakan terminal kontrol terpisah. Contoh ini memakai alias `api` dan `ui`. Guna
 ## Membuat alur dari Board
 
 1. Buka **Board → Alur kerja dan templat**. Isi ID permintaan baru, misalnya `R1`, lalu pilih templat. Periksa proyek awal yang ditampilkan.
-2. Pilih **Edit** pada setiap tahap. Tentukan alias, pekerjaan worker, instruksi, dependensi, file dan prioritas. Pisahkan ID tahap atau jalur file dengan koma. Kosongkan file untuk tugas baca. Klik **Simpan tahap**. Gunakan **Tambah tahap** jika perlu. Lepas dependensi dari tahap lain sebelum memilih **Hapus**.
+2. Pilih **Edit** pada setiap tahap. Tentukan alias, pekerjaan worker, instruksi, dependensi, file dan prioritas. Pisahkan ID tahap atau jalur file dengan koma. Jika nama file mengandung koma, pakai larik JSON di kolom file, misalnya `["a,b.txt"]`. Kosongkan file untuk tugas baca. Klik **Simpan tahap**. Gunakan **Tambah tahap** jika perlu. Lepas dependensi dari tahap lain sebelum memilih **Hapus**.
 3. Klik **Pratinjau** dan periksa urutan, cabang paralel serta cakupan tulis. Pilih **Edit draf** untuk memperbaiki atau **Buat tugas** untuk menyimpan alur dan menyiapkan salinan. Worker masih menunggu.
 4. Jika perlu, [aktifkan review kode](review.md) pada tugas tulis. Buka lagi alur dari **Alur tersimpan**. Klik **Jadwalkan tahap baru** untuk menjalankan tahap yang siap. Pilih **Segarkan alur** bila status atau revisi berubah. Gunakan perintah `revise` di bagian 4 untuk mengembalikan tahap.
 
@@ -116,3 +116,23 @@ Setelah revisi, periksa hasil BE baru sebelum QA dan reviewer menguji ulang. Gun
 Ulangi `ork workflow start R1` untuk melanjutkan penjadwalan. Perintah ini mempertahankan percobaan lama, jeda manual dan `queue_error`. Jika ada `attempt_id` tanpa konfirmasi peluncuran, mulai dengan `ork recover --preview`. Jangan meluncurkan ulang worker yang sama. Untuk tugas yang dijeda atau memiliki `queue_error`, ikuti [panduan Smart Queue](smart-queue.md#jika-tugas-tetap-antre).
 
 [Uji CLI](../tests/test_workflow.py) memakai SQLite dan folder sementara. Peluncuran worker serta laporan disimulasikan. Jalankan `python3 -B -m unittest -v tests.test_workflow` dari root proyek.
+
+## Memeriksa konflik file
+
+Di **Board → Alur kerja dan templat → Pratinjau** atau `ork workflow preview R1.json`, periksa `conflicts`. Misalnya, jika tahap `be` dan `docs` pada proyek yang sama menulis `schema.json`, pratinjau menyebut kedua tahap dan file itu. Pilih **Edit draf** dan tetapkan satu penulis. Ork juga memeriksa perbedaan huruf besar, jalur induk dan anak, serta penulis yang sedang berjalan. Pembuatan tugas menunggu konflik selesai.
+
+Untuk tugas manual, periksa `ork status` atau **Board → Detail tugas**. Peringatan juga mencakup antrean dan hasil yang menunggu review. Saat reservasi, Ork menolak benturan dengan penulis yang masih bekerja, tahap yang masih bisa dibuka kembali oleh reviewer otomatis dan laporan tulis lulus dalam permintaan yang sama. Jika Smart Queue menjeda tugas, periksa kembali cakupan sebelum menjadwalkannya. Pemeriksaan diff gabungan tetap berlaku.
+
+## Merencanakan pekerjaan dengan Claudia
+
+Kirim satu permintaan di tab Claudia. Contoh berikut memakai dua alias terdaftar.
+
+> Buat draf R2 untuk menambahkan status cancelled di states.json pada api dan ui. Bagi pekerjaan BE dan FE, lalu periksa kesesuaian hasil lewat QA. Sertakan rencana tes dan kebutuhan slot. Tunggu saya meninjau draf.
+
+Claudia memilih proyek dan peran worker sesuai permintaan, menyusun tahapan serta dependensinya, lalu memanggil `plan_workflow`. Ork memeriksa alias, jalur file, urutan dan konflik. Draf belum membuat tugas, izin, salinan atau jadwal.
+
+1. Buka **Board → Alur kerja dan templat → Draf Claudia → R2**. Periksa instruksi dan file tiap tahap. Edit **Rencana tes** dan tahapan sesuai kebutuhan.
+2. Klik **Pratinjau**. Dua tahap paralel yang diikuti QA menghasilkan `slot_estimate.by_level=[2,1]` dan `peak=2`. Ini perkiraan jumlah worker per tingkat. Sesi yang dipertahankan dan reviewer tambahan juga memerlukan slot. Perintah tes tetap ditentukan pengguna saat [menjalankan tes gabungan](tes-gabungan.md).
+3. Pilih **Edit draf** bila masih ada perubahan. **Buat tugas** menyimpan draf yang sedang ditinjau sebagai workflow. Gunakan **Jadwalkan tahap baru** saat siap.
+
+Di terminal kontrol, jalankan `ork workflow plan R2 > R2.json` di luar proyek sumber sebelum membuat tugas. Edit `test_plan` dan `stages` di file itu. Pertahankan `plan_revision`. Bila Claudia memperbarui draf selama penyuntingan, pembuatan tugas berhenti. Buka kembali versi terbaru dan cocokkan suntinganmu. Jalankan `ork workflow preview R2.json`, lalu `ork workflow create R2.json` setelah memeriksa hasilnya. Gunakan `ork workflow status R2` untuk melihat rencana yang sudah dibuat.

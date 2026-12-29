@@ -5,10 +5,11 @@ import json
 import re
 import subprocess
 import sys
+from contextlib import nullcontext
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
-from . import jobs, limits, scheduler, worktrees
+from . import conflicts, jobs, limits, scheduler, worktrees
 from .identity import job_for
 from .store import clean, encode, need, scoped_paths, slug, uid
 
@@ -74,6 +75,7 @@ def add_commands(commands):
         dest="action", required=True
     )
     sub.add_parser("templates", help="Lihat templat yang tersedia")
+    sub.add_parser("plan", help="Baca draf Claudia untuk diedit").add_argument("request")
     p = sub.add_parser("template", help="Cetak draf JSON untuk diedit")
     p.add_argument("name", choices=TEMPLATES)
     p.add_argument("request")
@@ -115,10 +117,15 @@ def _read(file, text=None):
     except json.JSONDecodeError as exc:
         raise ValueError(f"Perbaiki JSON pada baris {exc.lineno}, kolom {exc.colno}") from None
     need(
-        isinstance(data, dict) and data.keys() == {"request_id", "stages"},
+        isinstance(data, dict)
+        and {"request_id", "stages"}
+        <= data.keys()
+        <= {"request_id", "stages", "test_plan", "plan_revision"},
         "Isi draf JSON dengan request_id dan stages",
     )
     slug(data["request_id"])
+    if "test_plan" in data:
+        data["test_plan"] = clean(data["test_plan"], 2000)
     stages = data["stages"]
     need(isinstance(stages, list) and stages, "Isi stages dengan setidaknya satu tahap")
     required = {"id", "project", "job", "brief", "depends_on"}
@@ -195,6 +202,17 @@ def _preflight(s, stages):
                 raise ValueError(message) from None
 
 
+def _conflicts(s, stages):
+    return conflicts.check(
+        s,
+        [
+            (st["id"], s.project(st["project"])["root"], st["paths"])
+            for st in stages
+            if "paths" in st
+        ],
+    )
+
+
 def _mode(stage):
     return "write" if "paths" in stage else "read"
 
@@ -228,6 +246,8 @@ def _ordered(draft):
 def _materialize(s, flow, stages, replacements=None):
     request, tasks = flow["draft"]["request_id"], flow["tasks"]
     _preflight(s, stages)
+    problems = _conflicts(s, stages)
+    need(not problems, " ".join(problems))
     for st in stages:
         key = st["id"]
         task = s.create(
@@ -252,6 +272,29 @@ def _materialize(s, flow, stages, replacements=None):
     _save(s, flow)
 
 
+def plan(s, request_id, stages, test_plan):
+    draft = _read(
+        None, encode({"request_id": request_id, "stages": stages, "test_plan": test_plan})
+    )
+    with s.tx():
+        need(
+            not s.one("SELECT id FROM tasks WHERE request_id=?", request_id, optional=True),
+            "Permintaan sudah memiliki tugas. Gunakan ID baru.",
+        )
+        view = preview(s, draft)
+        key = "plan:" + request_id
+        old = s.one("SELECT value FROM metadata WHERE key=?", key, optional=True)
+        if not old or old["value"] != encode(draft):
+            s.sql("INSERT OR REPLACE INTO metadata VALUES(?,?)", (key, encode(draft)))
+            s.event(None, "workflow_plan", f"Draf Claudia · {request_id}")
+    return view
+
+
+def preview(s, draft):
+    _preflight(s, draft["stages"])
+    return dict(_view(s, draft, {}, []), conflicts=_conflicts(s, draft["stages"]))
+
+
 def _create(s, draft):
     request = draft["request_id"]
     with s.tx():
@@ -266,8 +309,17 @@ def _create(s, draft):
                 not s.one("SELECT id FROM tasks WHERE request_id=?", request, optional=True),
                 "Tugas lain sudah memakai request_id ini. Gunakan request_id baru.",
             )
+            current = s.one(
+                "SELECT value FROM metadata WHERE key=?", "plan:" + request, optional=True
+            )
+            expected = hashlib.sha256(current["value"].encode()).hexdigest() if current else None
+            need(
+                draft.get("plan_revision") == expected,
+                "Draf Claudia berubah. Buka kembali draf terbaru.",
+            )
             flow = {"draft": draft, "tasks": {}, "returns": []}
             _materialize(s, flow, list(_ordered(draft)))
+            s.sql("DELETE FROM metadata WHERE key=?", ("plan:" + request,))
     return _status(s, request)
 
 
@@ -387,7 +439,15 @@ def _view(s, draft, tasks, returns):
                 blocked_by=list(parents),
                 blockers=_blockers(s, task, parents, available, integration),
             )
-    return {"request_id": draft["request_id"], "levels": levels, "stages": rows, "returns": returns}
+    widths = [len(keys) for keys in levels]
+    return {
+        "request_id": draft["request_id"],
+        "levels": levels,
+        "stages": rows,
+        "returns": returns,
+        "test_plan": draft.get("test_plan"),
+        "slot_estimate": {"by_level": widths, "peak": max(widths)},
+    }
 
 
 def _snapshot(tasks):
@@ -402,34 +462,29 @@ def _status(s, request):
 
 
 def _start(s, request, expected=None):
-    flow = _load(s, request)
-    tasks = _tasks(s, flow)
-    need(
-        expected is None or _snapshot(tasks) == expected,
-        "Alur berubah. Segarkan alur sebelum menjadwalkan.",
-    )
-    pending = any(scheduler.auto_dispatch(t) for t in tasks.values())
-    # schedule drains immediately. Offer higher priorities first, then creation order.
-    for st in sorted(_ordered(flow["draft"]), key=lambda st: -st["priority"]):
-        task = tasks[st["id"]]
-        if task["state"] != "queued" or task["revision"] != 1 or task["attempt_id"]:
-            continue
-        try:
-            scheduler.schedule(s, task["id"], task["revision"], st["priority"])
-            pending = False
-        except ValueError:
-            # A concurrent start, pause or revision owns the new task revision.
-            if s.task(task["id"])["revision"] == task["revision"]:
-                raise
+    with s.tx():
+        flow = _load(s, request)
+        tasks = _tasks(s, flow)
+        need(
+            expected is None or _snapshot(tasks) == expected,
+            "Alur berubah. Segarkan alur sebelum menjadwalkan.",
+        )
+        pending = any(scheduler.auto_dispatch(t) for t in tasks.values())
+        for stage in _ordered(flow["draft"]):
+            task = tasks[stage["id"]]
+            if task["state"] != "queued" or task["revision"] != 1 or task["attempt_id"]:
+                continue
+            need(task["mode"] == "read" or task["checkout"], "Cakupan file belum tersedia.")
+            scheduler.enqueue(s, task["id"], task["revision"], stage["priority"])
+            pending = True
     if pending:
-        # A previous start may have stopped after committing the last schedule.
         scheduler.drain(s)
     return _status(s, request)
 
 
 def _revise(s, a):
     reason = clean(a.reason, 2000)
-    with s.tx():
+    with nullcontext() if s.db.in_transaction else s.tx():
         flow = _load(s, a.request)
         key = slug(a.stage)
         need(key in flow["tasks"], "Periksa ID tahap di ork workflow status")
@@ -498,6 +553,15 @@ def _revise(s, a):
 
 
 def handle(s, a):
+    if a.action == "plan":
+        plan = s.one(
+            "SELECT value FROM metadata WHERE key=?", "plan:" + slug(a.request), optional=True
+        )
+        need(plan, "Draf belum tersedia. Periksa daftar alur di Board.")
+        return dict(
+            json.loads(plan["value"]),
+            plan_revision=hashlib.sha256(plan["value"].encode()).hexdigest(),
+        )
     if a.action == "templates":
         return {"templates": [{"id": k, "name": name} for k, (name, _) in TEMPLATES.items()]}
     if a.action == "template":
@@ -515,9 +579,7 @@ def handle(s, a):
             ],
         }
     if a.action == "preview":
-        draft = _read(a.file, a.draft_json)
-        _preflight(s, draft["stages"])
-        return _view(s, draft, {}, [])
+        return preview(s, _read(a.file, a.draft_json))
     if a.action == "create":
         return _create(s, _read(a.file, a.draft_json))
     if a.action == "status":

@@ -1,7 +1,7 @@
 # Meninjau dan menerapkan hasil tugas tulis
 
 Jalankan perintah di terminal kontrol terpisah. Gunakan ID tugas tulis dari `ork status`.
-Satu keputusan berlaku untuk semua perubahan dalam satu tugas dan hanya bisa dicatat sekali.
+Satu keputusan menerima atau menolak berlaku untuk semua perubahan dalam satu tugas. Setelah menerapkan, kamu dapat [meninjau pemulihan](#restaurasi-setelah-penerapan).
 Review akhir oleh Claudia mempertahankan hasil di [salinan kerja](local-write.md).
 
 Di **Board → Detail tugas → Lihat diff**, buka nama file untuk membaca perubahan. Untuk diff yang panjang, gunakan **Sebelumnya** dan **Berikutnya**. Periksa file biner atau teks yang terpotong langsung di salinan. Jika semua pemeriksaan lulus, pilih **Terima → Terapkan ke sumber** atau **Tolak → Konfirmasi tolak**. Gunakan **Muat ulang** bila sumber atau salinan berubah.
@@ -94,3 +94,11 @@ sebagian hasil. Jika ada pesan pemulihan atau cadangan tersisa, lakukan langkah 
    `0.new` bisa berbagi isi dengan file yang terpasang. Bandingkan dengan salinan kerja.
 4. Pertahankan suntingan lokal saat memulihkan file. Periksa kembali kondisi sumber
    dan keputusan sebelum mencoba tindakan lain.
+
+## Restaurasi setelah penerapan
+
+Sebelum menerapkan file, Ork menyimpan isi lama, izin dan penanda file yang sebelumnya tidak ada di basis data privat Ork. Titik pemulihan mencakup satu penerapan, termasuk semua tugas pada diff gabungan. Titik ini tetap ada setelah pembersihan salinan. Perhitungkan ruang dan sifat rahasia isi file. Hanya penerapan baru yang memiliki titik pemulihan.
+
+1. Pilih **Board → Detail tugas → Lihat diff → Tinjau pemulihan** atau jalankan `ork diff ID_TUGAS --rollback`. Periksa semua tugas, file dan perubahan balik.
+2. Jika `can_restore=true`, pilih **Pulihkan ke sumber** atau jalankan `ork diff ID_TUGAS --restore FINGERPRINT` dengan nilai dari pratinjau pemulihan. Ork memeriksa kembali isi dan izin semua file. Perubahan baru, tautan, pergeseran HEAD atau perubahan indeks Git menghentikan pemulihan. Simpan pekerjaan terbaru secara terpisah dan tinjau ulang.
+3. Pastikan `decision=restored` pada setiap tugas terkait. Ork memulihkan file yang terhapus, menghapus file yang ditambahkan serta mengembalikan isi dan izin sebelumnya. Ork mencoba menghapus hanya direktori yang dibuat oleh penerapan itu jika identitasnya masih cocok dan isinya kosong. Direktori yang sudah ada atau berisi file lain tetap dipertahankan. Ork menghapus isi titik pemulihan dari tabel setelah berhasil. Riwayat keputusan tetap ada. Untuk menerapkan hasil lain, mulai tugas baru.

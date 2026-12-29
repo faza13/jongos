@@ -8,6 +8,8 @@ Untuk tugas perubahan, Claudia menyertakan `paths` pada `create_task`. Ork menen
 
 Pengulangan dengan request, proyek, bagian, pekerjaan dan cakupan yang sama memakai tugas serta salinan lama. Perubahan daftar file memerlukan tugas baru. Ork memeriksa basis dan kondisi salinan sebelum worker diluncurkan, lalu membandingkan hasil dengan daftar yang disetujui saat review.
 
+Ork [memeriksa konflik file](workflow.md#memeriksa-konflik-file) sebelum peluncuran. Setelah penerapan, gunakan [pratinjau pemulihan](diff.md#restaurasi-setelah-penerapan) bila ingin mengembalikan file.
+
 ## Menggunakan hasil tugas lain
 
 Pada [Smart Queue](smart-queue.md), `schedule` memberi izin menjalankan satu revisi tugas. Tugas tulis harus sudah memiliki izin file. Ork memeriksa ulang cakupan, basis dan kondisi awal salinan saat reservasi. Jadwal tidak memperluas `paths`.
@@ -30,7 +32,7 @@ Ork memeriksa status antrean, revisi, dependensi, kapasitas dan ketiadaan percob
 
 Untuk menjalankan proses yang sama dari CLI, gunakan `ork queue R1 ALIAS docs 'Perbaiki panduan' --path README.md`. Ulangi `--path` untuk setiap file. Untuk tugas tulis lama yang belum memiliki izin, perintah setara dengan pemulihan oleh Claudia adalah `ork dispatch ID_TUGAS REVISI --path README.md`. Perintah lama `ork approve-write` tetap tersedia untuk skrip yang sengaja menggunakan persetujuan manual.
 
-Untuk beberapa tugas tulis, catat tes gabungan di **Board → Detail tugas → Tes gabungan**. Operator juga bisa memakai `ork confirm-integration ID_PERMINTAAN 'Nama tes, hasil dan bukti'`. Ork mengikat hasil pada isi salinan, laporan dan basis, kemudian memeriksa ulang saat review.
+Untuk beberapa tugas tulis, [jalankan tes otomatis](tes-gabungan.md) lewat `ork integration run R1 tes.json`. Setelah memeriksa hasil lulus, gunakan `ork confirm-integration R1 --run-id ID_TES`. Untuk bukti manual, catat tes gabungan di **Board → Detail tugas → Tes gabungan**. Operator juga bisa memakai `ork confirm-integration ID_PERMINTAAN 'Nama tes, hasil dan bukti'`. Ork mengikat hasil pada isi salinan, laporan dan basis, kemudian memeriksa ulang saat review.
 
 ## Folder biasa
 

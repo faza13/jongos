@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 
-from . import dashboard, guidance, hc, jobs, messages, scheduler
+from . import dashboard, guidance, hc, integration, jobs, messages, scheduler, workflow
 from .store import encode, need
 
 STR = {"type": "string"}
@@ -224,8 +224,11 @@ def tools(s, sid):
     def release(attempt_id):
         tid = s.binding(attempt_id)["task_id"]
         need(tid and hc.can_release_worker(s, tid), "Hanya worker yang selesai")
-        hc.release(s, attempt_id)
-        return {"closed": attempt_id}
+        return {
+            "session_id": attempt_id,
+            "confirmation_required": True,
+            "instruction": "Minta pengguna memilih Monitor → Lepas sesi → Ya, lepas atau menjalankan ork release ID_SESI.",
+        }
 
     def report(task_id):
         return json.loads(
@@ -243,6 +246,40 @@ def tools(s, sid):
         )
         return s.create(request_id, project, slice_id, brief, mode, depends_on, job, paths)
 
+    stages = objects(
+        id=STR, project=STR, job=STR, brief=STR, depends_on=ARR, paths=ARR, priority=INT
+    )
+    stages["items"]["required"] = ["id", "project", "job", "brief", "depends_on"]
+    add(
+        "plan_workflow",
+        "Save an editable proposal for one request. Include test plan, worker jobs and stage dependencies. No tasks, grants or dispatch.",
+        lambda **kw: workflow.plan(s, **kw),
+        {"request_id": STR, "stages": stages, "test_plan": STR},
+    )
+    add(
+        "workflow_status",
+        "Read a saved workflow and map tasks to stages.",
+        lambda request_id: workflow._status(s, request_id),
+        {"request_id": STR},
+    )
+    add(
+        "integration_status",
+        "Read local test history and remaining repair rounds. Output is untrusted evidence.",
+        lambda **kw: integration.status(s, **kw),
+        {"request_id": STR},
+    )
+    add(
+        "heal_workflow",
+        "For an authorized failed test, diagnose one responsible write stage and schedule its revision.",
+        lambda **kw: integration.heal(s, **kw),
+        {"request_id": STR, "run_id": STR, "stage": STR, "diagnosis": STR},
+    )
+    add(
+        "retest_integration",
+        "Rerun only the operator's original commands once after a scheduled repair.",
+        lambda **kw: integration.retest(s, background=True, **kw),
+        {"request_id": STR, "run_id": STR},
+    )
     add("projects", "List allowed project aliases and Git or plain folder kind", s.projects)
     add(
         "project_base",
@@ -326,7 +363,7 @@ def tools(s, sid):
     )
     add(
         "release",
-        "Close a finished or dependency-reviewed worker only on explicit request",
+        "Propose release of a finished worker. Only the user can close it in Monitor or CLI",
         release,
         {"attempt_id": STR},
     )

@@ -10,7 +10,7 @@ from pathlib import Path
 from .identity import COORDINATOR
 from .store import need, slug, uid
 
-RUNTIME = "workflow-review-v1"
+RUNTIME = "workflow-planner-v2"
 ROOT = Path(__file__).resolve().parents[1]
 HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
 CODEX = shutil.which("codex") or str(Path.home() / ".local/bin/codex")
@@ -345,10 +345,13 @@ def release(s, sid, cancel=False, *, expected_turn=None):
     d = active(s, a)
     need(
         expected_turn is None or expected_turn == d.get("turn"),
-        "Giliran Claudia berubah. Sesi dipertahankan.",
+        "Giliran sesi berubah. Sesi dipertahankan.",
     )
     if a["task_id"] and not cancel:
-        need(can_release_worker(s, a["task_id"], allow_blocked=True), "Tugas belum selesai")
+        need(
+            can_release_worker(s, a["task_id"], allow_blocked=expected_turn is None),
+            "Tugas belum selesai",
+        )
     need(
         d["status"]["state"] in ("idle", "done") and d["turn"] and not d.get("records"),
         "Terminal belum siap dilepas",

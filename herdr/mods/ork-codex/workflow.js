@@ -2,9 +2,9 @@ import { InputState } from "gpui-base";
 import { row, col, line, body, card, scroll, button, section, status } from "./ui.js";
 
 const labels = {
-  request: "ID permintaan", project: "Alias proyek", job: "Kode worker",
+  test_plan: "Rencana tes", request: "ID permintaan", project: "Alias proyek", job: "Kode worker",
   brief: "Instruksi", depends_on: "Tahap sebelumnya, pisahkan dengan koma",
-  paths: "File tulis, pisahkan dengan koma", priority: "Prioritas 0–100"
+  paths: "File tulis, pisahkan dengan koma atau gunakan larik JSON", priority: "Prioritas 0–100"
 };
 
 export function workflowFields(view) {
@@ -35,9 +35,10 @@ function edit(view, stage) {
   const flow = view.flow;
   flow.editing = stage;
   for (const [key, field] of Object.entries(view.flowFields)) {
-    if (key === "request") continue;
+    if (key === "request" || key === "test_plan") continue;
     const value = stage[key] ?? (key === "priority" ? 50 : "");
-    field.set_value(Array.isArray(value) ? value.join(", ") : String(value));
+    const exact = key === "paths" && Array.isArray(value) && value.some(v => v.includes(",") || v.trim() !== v || v.startsWith("["));
+    field.set_value(exact ? JSON.stringify(value) : Array.isArray(value) ? value.join(", ") : String(value));
   }
 }
 
@@ -45,12 +46,18 @@ function editor(t, view, flow) {
   const stage = flow.editing, fields = view.flowFields;
   const box = card(t).child(line("Tahap " + stage.id, t.foreground, 14).font_semibold());
   for (const key of Object.keys(fields)) {
-    if (key === "request") continue;
+    if (key === "request" || key === "test_plan") continue;
     box.child(line(labels[key], t.muted, 11)).child(row().child(view.input(t,fields[key])));
   }
   const value = key => fields[key].value().trim();
   const list = key => value(key).split(",").map(v => v.trim()).filter(Boolean);
-  const valid = value("project") && value("job") && value("brief") &&
+  let paths = list("paths");
+  if (value("paths").startsWith("[")) {
+    try { paths = JSON.parse(value("paths")); } catch { paths = null; }
+  }
+  const fileList = Array.isArray(paths) && paths.every(v => typeof v === "string" && v.trim());
+  if (!fileList) box.child(body("Gunakan larik JSON berisi nama file.",t.blocked));
+  const valid = fileList && value("project") && value("job") && value("brief") &&
     /^\d{1,3}$/.test(value("priority")) && Number(value("priority")) <= 100;
   return box.child(body("Kosongkan file untuk tugas baca. Setiap file yang diisi akan mendapat izin tulis.", t.muted))
     .child(row().justify_end()
@@ -58,7 +65,6 @@ function editor(t, view, flow) {
       .child(button(t, "save-stage", "Simpan tahap", valid && (() => {
         const revised = {id:stage.id, project:value("project"), job:value("job"),
           brief:value("brief"), priority:Number(value("priority")), depends_on:list("depends_on")};
-        const paths = list("paths");
         if (paths.length) revised.paths = paths;
         const stages = flow.draft.stages, index = stages.indexOf(stage);
         if (index === -1) stages.push(revised);
@@ -71,6 +77,8 @@ function draftView(t, view, flow, ready) {
   const draft = flow.draft;
   const box = col(7).child(section(t, "Draf · " + draft.request_id, draft.stages.length));
   if (flow.editing) return box.child(editor(t, view, flow));
+  if (draft.test_plan) box.child(line("Rencana tes", t.muted))
+    .child(row().child(view.input(t,view.flowFields.test_plan)));
   for (const stage of draft.stages) {
     const required = draft.stages.some(s => s.depends_on.includes(stage.id));
     box.child(card(t)
@@ -90,7 +98,7 @@ function draftView(t, view, flow, ready) {
       edit(view,{id:"step" + i, project:view.project || view.data.projects[0]?.alias, job:"DEV",depends_on:[]});
     })))
     .child(button(t,"preview-flow","Pratinjau",ready && draft.stages.length && (cx => {
-      const json = JSON.stringify(draft);
+      const json = JSON.stringify(draft.test_plan ? {...draft,test_plan:view.flowFields.test_plan.value().trim()} : draft);
       run(view,cx,["preview","--draft-json",json], data => {
         flow.preview = data;
         flow.json = json;
@@ -101,6 +109,9 @@ function draftView(t, view, flow, ready) {
 function levels(t, data) {
   const rows = new Map(data.stages.map(s => [s.id,s]));
   const box = col(8);
+  if (data.slot_estimate) box.child(body("Perkiraan slot per tingkat · " + data.slot_estimate.by_level.join(" → ") +
+    " · Puncak " + data.slot_estimate.peak, t.accent));
+  if (data.test_plan) box.child(body("Rencana tes · " + data.test_plan,t.foreground));
   for (const [index, ids] of data.levels.entries()) {
     const title = (index ? "↓  " : "") + "Tahap " + (index + 1);
     box.child(section(t, title, ids.length > 1 ? ids.length + " cabang paralel" : null));
@@ -138,15 +149,23 @@ export function workflowView(t, view) {
     return box.child(levels(t,data));
   }
   if (flow.preview) return box.child(section(t, "Pratinjau · " + flow.preview.request_id))
+    .children((flow.preview.conflicts || []).map(message => body(message,t.blocked)))
     .child(levels(t,flow.preview))
     .child(body("Buat tugas dan salinan kerja sesuai daftar file. Worker menunggu penjadwalan.",t.muted))
     .child(row().justify_end()
       .child(button(t,"edit-flow","Edit draf",ready && (() => {flow.preview = null;})))
-      .child(button(t,"create-flow","Buat tugas",ready && (cx =>
+      .child(button(t,"create-flow","Buat tugas",ready && !flow.preview.conflicts?.length && (cx =>
         run(view,cx,["create","--draft-json",flow.json], data => {flow.live = data;})),true)));
   if (flow.draft) return box.child(draftView(t,view,flow,ready));
   const project = view.project || view.data.projects[0]?.alias;
   const request = view.flowFields.request.value().trim();
+  const plans = view.data.plans || [];
+  if (plans.length) box.child(section(t,"Draf Claudia",plans.length));
+  for (const id of plans) box.child(button(t,"plan-" + id,id,ready && (cx =>
+    run(view,cx,["plan",id], data => {
+      view.flowFields.test_plan.set_value(data.test_plan);
+      flow.draft = data;
+    }))));
   box.child(section(t,"Mulai dari templat"))
     .child(body(project ? "Proyek awal " + project + ". Ubah proyek dan worker per tahap sebelum membuat tugas." :
       "Daftarkan proyek dahulu.",t.muted))

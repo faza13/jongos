@@ -7,10 +7,11 @@ Ork menjalankan beberapa agen Codex di Herdr. **Claudia** adalah koordinator yan
 | Mengetahui perubahan terbaru dan rilis sebelumnya | [Riwayat pengembangan dan batas pengujian](riwayat-pengembangan.md) |
 | Melihat prioritas fitur, kriteria selesai dan pekerjaan yang ditutup | [Backlog pengembangan Ork](backlog.md) |
 | Memasang Ork dan mencoba tugas pertama | [Panduan penggunaan dari awal sampai review](panduan-penggunaan.md) |
-| Menyusun tahapan, mengedit lima templat atau mengembalikan revisi | [Workflow dari Board dan CLI](workflow.md) |
+| Meninjau draf Claudia, memeriksa konflik file atau mengedit tahapan dan templat | [Workflow dari Board dan CLI](workflow.md) |
+| Menguji hasil gabungan dan meminta perbaikan terbatas | [Tes gabungan dan perbaikan](tes-gabungan.md) |
 | Mengirim pertanyaan teknis dan menyimpan keputusan yang disetujui | [Pesan antar-worker dan memori proyek](kolaborasi.md) |
 | Meminta reviewer independen dan menangani temuan | [Review kode otomatis](review.md) |
-| Memeriksa perubahan, menerapkan atau menolak hasil | [Diff per tugas dan gabungan](diff.md) |
+| Memeriksa perubahan, menerapkan, menolak atau memulihkan hasil | [Diff per tugas dan gabungan](diff.md) |
 | Memeriksa ruang dan menghapus salinan yang aman | [Pembersihan salinan](cleanup.md) |
 | Menjalankan BE lalu FE, mengatur prioritas atau menjeda jadwal | [Smart Queue dan review dependensi](smart-queue.md) |
 | Mengatur jumlah worker dan peringatan, melihat kuota Codex dan token | [Monitor, kapasitas dan penggunaan](monitor.md) |

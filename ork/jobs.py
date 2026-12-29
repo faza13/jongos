@@ -474,13 +474,25 @@ def group_digest(s, group, task_id=None, report_id=None):
     return hashvalue.hexdigest()
 
 
-def confirm_integration(s, request_id, checks, revision=None):
-    checks = clean(checks, 1500)
+def confirm_integration(s, request_id, checks, revision=None, *, run_id=None):
+    from .integration import latest, verify_sources
+
+    need((checks is None) != (run_id is None), "Pilih bukti manual atau ID tes.")
     with s.tx():
         need(revision is None or s.revision() == revision, "Data berubah. Muat ulang panel.")
         group = write_group(s, request_id)
         need(len(group) > 1, "Diperlukan lebih dari satu tugas tulis")
         digest = group_digest(s, group)
+        run = latest(s, request_id)
+        need(not run or run["state"] != "RUNNING", "Tunggu tes yang sedang berjalan.")
+        if run_id is not None:
+            need(
+                run and run["id"] == run_id and run["digest"] == digest and run["state"] == "PASS",
+                "Periksa hasil tes terbaru. Hanya PASS untuk revisi ini yang dapat dikonfirmasi.",
+            )
+            verify_sources(s, run["tasks"])
+            checks = f"Tes gabungan PASS · {run_id}"
+        checks = clean(checks, 1500)
         old = s.one("SELECT digest FROM integrations WHERE request_id=?", request_id, optional=True)
         if not old or old["digest"] != digest:
             s.sql(

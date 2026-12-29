@@ -11,6 +11,11 @@ def auto_dispatch(task):
     return task["priority"] is not None and not task["queue_error"]
 
 
+def enqueue(s, task_id, revision, priority):
+    s.sql("INSERT OR REPLACE INTO schedules VALUES (?,?,?,NULL)", (task_id, revision + 1, priority))
+    s.change(task_id, "queued", f"Smart Queue · Prioritas {priority}", event_kind="scheduled")
+
+
 def schedule(s, task_id, revision, priority=None, pause=False):
     """Authorize one queued task, change its priority, or return it to manual dispatch."""
     need(type(revision) is int and type(pause) is bool, "Revisi atau pilihan jeda tidak valid")
@@ -29,20 +34,14 @@ def schedule(s, task_id, revision, priority=None, pause=False):
                 s.sql("DELETE FROM schedules WHERE task_id=?", (task_id,)).rowcount,
                 "Tugas tidak terjadwal",
             )
-            message = "Kembali ke antrean manual"
+            s.change(task_id, "queued", "Kembali ke antrean manual", event_kind="unscheduled")
         else:
             need(
                 t["mode"] == "read"
                 or s.one("SELECT task_id FROM grants WHERE task_id=?", task_id, optional=True),
                 "Lengkapi cakupan file sebelum menjadwalkan tugas tulis",
             )
-            message = f"Smart Queue · Prioritas {priority}"
-            s.sql(
-                "INSERT OR REPLACE INTO schedules VALUES (?,?,?,NULL)",
-                (task_id, revision + 1, priority),
-            )
-        # Invalidate any in-flight selection, including a concurrent pause or reprioritization.
-        s.change(task_id, "queued", message, event_kind="unscheduled" if pause else "scheduled")
+            enqueue(s, task_id, revision, priority)
     if not pause:
         drain(s)
     row = s.one(
@@ -58,7 +57,11 @@ def schedule(s, task_id, revision, priority=None, pause=False):
 # Cheap readiness filter. Store.reserve still checks the actual grant, current dependency
 # contents, task revision and capacity at reservation time, including concurrent callers.
 _CANDIDATES = """
-    SELECT t.id,t.revision FROM schedules q JOIN tasks t ON t.id=q.task_id
+    SELECT t.id,t.revision,rr.review_task_id IS NOT NULL AS reviewer, t.mode='read' AND t.job='REVIEW' AS audit,
+           cr.task_id IS NOT NULL AS needs_review
+    FROM schedules q JOIN tasks t ON t.id=q.task_id
+    LEFT JOIN code_review_requests cr ON cr.task_id=t.id
+    LEFT JOIN code_review_rounds rr ON rr.review_task_id=t.id
     WHERE t.state='queued' AND t.attempt_id IS NULL AND t.revision=q.revision AND q.error IS NULL
     AND NOT EXISTS (
         SELECT 1 FROM json_each(t.depends) d
@@ -69,16 +72,75 @@ _CANDIDATES = """
             AND parent.mode='write' AND r.task_id IS NOT NULL
         )
     )
-    ORDER BY q.priority DESC, t.rowid
+    ORDER BY reviewer DESC,audit DESC, q.priority DESC, t.rowid
 """
+
+
+def _pending_reviews(s):
+    return s.one("""SELECT count(*) count FROM code_review_requests cr
+        JOIN tasks t ON t.id=cr.task_id WHERE t.state IN ('starting','running','needs_decision')""")[
+        "count"
+    ]
+
+
+def _needs_pair(free, maximum, enrolled):
+    return enrolled and free == 1 and maximum > 1
+
+
+def allocation(s):
+    capacity = limits.current(s)
+    free = capacity["available_workers"]
+    ready = s.rows(_CANDIDATES)
+    reviewers = sum(t["reviewer"] for t in ready)
+    pending = _pending_reviews(s)
+    reserve = min(free, reviewers + int(bool(pending)))
+    planned = []
+    hold = bool(pending)
+    waiting_for_pair = False
+    for task in ready:
+        if not free:
+            break
+        if not task["reviewer"]:
+            if hold and free == 1:
+                break
+            if _needs_pair(free, capacity["max_workers"], task["needs_review"]):
+                waiting_for_pair = True
+                continue
+            hold = hold or bool(task["needs_review"])
+        planned.append(task["id"])
+        free -= 1
+    return {
+        "ready": len(ready),
+        "reviewers_ready": reviewers,
+        "waiting_for_reports": pending,
+        "reserved_for_review": reserve,
+        "waiting_for_pair": waiting_for_pair,
+        "next_tasks": planned,
+    }
+
+
+def check_slot(s, task, capacity):
+    if s.one("SELECT 1 FROM code_review_rounds WHERE review_task_id=?", task["id"], optional=True):
+        return
+    free = capacity["available_workers"]
+    if free <= _pending_review_slots(s):
+        raise CapacityFull("Slot tersisa untuk reviewer. Periksa Monitor.")
+    enrolled = s.one(
+        "SELECT 1 FROM code_review_requests WHERE task_id=?", task["id"], optional=True
+    )
+    if _needs_pair(free, capacity["max_workers"], enrolled):
+        raise CapacityFull("Tunggu dua slot untuk pelaksana dan reviewer. Periksa Monitor.")
+
+
+def _pending_review_slots(s):
+    ready = s.sql("SELECT count(*) FROM (" + _CANDIDATES + ") WHERE reviewer").fetchone()[0]
+    return ready + int(bool(_pending_reviews(s)))
 
 
 def has_ready(s):
     if not s.sql("SELECT 1 FROM schedules WHERE error IS NULL LIMIT 1").fetchone():
         return False
-    return bool(
-        limits.current(s)["available_workers"] and s.sql(_CANDIDATES + " LIMIT 1").fetchone()
-    )
+    return bool(allocation(s)["next_tasks"])
 
 
 def _failed(s, task, error):
@@ -109,7 +171,7 @@ def drain(s):
         try:
             attempt = s.reserve(task["id"], task["revision"])
         except CapacityFull:
-            break
+            continue
         except (ValueError, OSError, subprocess.SubprocessError, sqlite3.IntegrityError) as exc:
             _failed(s, task, str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
             continue

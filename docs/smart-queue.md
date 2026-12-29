@@ -14,17 +14,25 @@ Misalnya proyek `api` dan `ui` sama-sama memakai `states.json`. Kirim satu permi
 4. Begitu ada slot, FE mulai. Penugasan FE memuat lokasi salinan BE di `dependency_results` sebagai rujukan baca saja. FE mengubah salinannya sendiri. Perubahan isi BE sesudah pemeriksaan bisa menahan FE atau menggagalkan pemeriksaan gabungan.
 5. Setelah kedua laporan siap, uji kedua hasil bersama. Hanya jika lulus, buka **Board → Detail tugas → Tes gabungan**, tulis nama tes, hasil dan bukti lalu klik **Catat tes lulus**. Claudia dapat menyelesaikan review kedua tugas. Status `done` tidak memindahkan perubahan ke proyek sumber. Gunakan [Lihat diff](diff.md) untuk menerima atau menolak hasil.
 
-Untuk alur bercabang, buka **Board → Alur kerja dan templat**. [Workflow](workflow.md) memakai antrean dan pemeriksaan dependensi yang sama. Jika [review kode otomatis](review.md) diaktifkan, tunggu hasil reviewer sebelum menyetujui dependensi. Sisakan slot untuk reviewer.
+Untuk alur bercabang, buka **Board → Alur kerja dan templat**. [Workflow](workflow.md) memakai antrean dan pemeriksaan dependensi yang sama. Jika [review kode otomatis](review.md) diaktifkan, tunggu hasil reviewer sebelum menyetujui dependensi. Periksa [kapasitas reviewer](#kapasitas-reviewer).
 
 Jika hanya ada satu slot, BE tetap memakainya sampai kamu melepas sesinya. Setelah **Review dependensi** tercatat dan terminal BE siaga, kamu dapat menjalankan `ork release ID_SESI_BE` dari terminal kontrol. Ambil `workers[].session_id` dari `ork status`. Salinan dan laporan tetap tersedia. Untuk beberapa tugas tulis independen yang menunggu slot dalam satu permintaan, hasil yang sudah diperiksa juga dapat dilepas dengan cara ini. Worker independen tidak menerima salinan satu sama lain.
 
 ## Urutan dan izin
 
 - Pembuatan tugas lewat `create_task` atau `ork queue` hanya memasukkan tugas ke antrean manual. Claudia memanggil `schedule` untuk pekerjaan yang diminta agar berjalan. Izin tulis mengikuti daftar file masing-masing. Tugas lama, ide dan referensi Inbox tidak ikut dijadwalkan.
-- Smart Queue mengambil tugas siap dengan angka prioritas terbesar terlebih dahulu, dari 0 sampai 100. Bawaan 50. Untuk nilai sama, tugas yang dibuat lebih awal mendapat giliran lebih dahulu. Tugas yang menunggu prasyarat tidak menghalangi tugas siap lainnya. Menaikkan prioritas tidak menghentikan worker yang sedang berjalan.
+- Smart Queue mendahulukan reviewer baca yang siap. Dalam masing-masing kelompok, Ork mengambil tugas siap dengan angka prioritas terbesar terlebih dahulu, dari 0 sampai 100. Bawaan 50. Untuk nilai sama, tugas yang dibuat lebih awal mendapat giliran lebih dahulu. Tugas yang menunggu prasyarat tidak menghalangi tugas siap lainnya. Menaikkan prioritas tidak menghentikan worker yang sedang berjalan.
 - Setiap prasyarat harus selesai (`done`) atau berupa hasil tulis berstatus `review` yang sudah diperiksa khusus dalam permintaan yang sama. Hanya tugas yang bergantung langsung pada hasil tersebut yang menerima lokasinya. Prasyarat dari permintaan lain harus `done`.
 - Ork memeriksa antrean setelah penjadwalan, review dependensi, review akhir, kenaikan batas worker atau pelepasan slot. MCP Claudia yang terverifikasi juga memeriksa pekerjaan yang terlewat saat siaga. Tidak perlu layanan tambahan. Pemeriksaan ulang revisi dan kapasitas saat reservasi mencegah dua pemicu mengambil tugas yang sama.
 - Satu sesi yang belum dilepas tetap memakai satu slot, termasuk sesi yang sudah selesai. Lihat [Monitor](monitor.md) untuk mengatur batas. Bila Claudia masih memakai versi lama, simpan draf lalu [perbarui saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan).
+
+## Kapasitas reviewer
+
+Smart Queue menghitung kebutuhan dari tugas terjadwal yang prasyaratnya siap. Reviewer independen dari review kode otomatis mendapat giliran pertama. Setelah itu, tugas baca dengan `job=REVIEW` berjalan sebelum pekerjaan biasa. Tugas berlabel itu tidak dapat memakai slot khusus reviewer independen. Selama pelaksana dengan review kode aktif masih bekerja, Ork menyisakan satu slot tambahan untuk reviewer jika tersedia. Setelah reviewer mengambil slotnya dan tidak ada lagi laporan yang ditunggu, pekerjaan lain dapat memakai sisa kapasitas. Ork memeriksa kapasitas lagi dalam transaksi reservasi, termasuk saat dispatch manual.
+
+Jika batas worker dua atau lebih dan hanya ada satu slot kosong, pelaksana baru dengan review kode menunggu dua slot. Jika batas hanya satu, pelaksana dapat berjalan tetapi reviewer menunggu penambahan kapasitas. Buka **Monitor → Atur batas** dan sediakan dua slot untuk pasangan ini. Ork mempertahankan semua sesi yang aktif.
+
+Periksa `queue_plan` di `ork status`. `ready` menghitung tugas dengan prasyarat siap sebelum pemeriksaan file. `next_tasks` memperkirakan giliran berikutnya. `reserved_for_review` menunjukkan slot kosong yang disisihkan untuk reviewer. Jika perlu, [lepaskan sesi siaga melalui Monitor](monitor.md#saat-slot-penuh). Tidak ada pelepasan otomatis.
 
 ## Dari terminal kontrol
 

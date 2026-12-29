@@ -20,17 +20,18 @@ class WriteDependencies(Base):
         return agent
 
     def report(self, task, agent, outcome="PASS", check="PASS"):
-        path = Path(task["checkout"]) / "states.json"
+        name = task["paths"][0]
+        path = Path(task["checkout"]) / name
         path.write_text('["completed","failed","cancelled"]')
         agent.submit_report(
             task["slice_id"],
             outcome,
             "Periksa status",
             task["base_sha"],
-            [{"path": "states.json", "line": 1, "finding": "cancelled"}],
+            [{"path": name, "line": 1, "finding": "cancelled"}],
             [{"name": "status", "result": check}],
             [],
-            ["states.json"],
+            [name],
         )
         return path
 
@@ -106,7 +107,7 @@ class WriteDependencies(Base):
         self.assertEqual(self.start(foreign).assignment()["dependency_results"], [])
 
     def test_cancelled_parent_cannot_be_omitted_to_finish_its_children(self):
-        qa = self.task("qa", mode="write", paths=["states.json"], depends_on=[self.fe["id"]])
+        qa = self.task("qa", mode="write", paths=["qa.json"], depends_on=[self.fe["id"]])
         for task in (self.be, self.fe, qa):
             self.report(task, self.start(task))
             if task != qa:

@@ -99,6 +99,32 @@ function limitControls(t, view, limits) {
       })))))
     .child(body(limits.available_workers ? limits.available_workers + " slot tersedia. Claudia tidak menggunakan slot."
       : "Slot penuh. Tugas berikutnya tetap di antrean. Sesi aktif dipertahankan.", t.muted));
+  const plan = view.data.queue_plan;
+  if (plan) {
+    box.child(body("Siap " + plan.ready + " · Slot untuk reviewer " + plan.reserved_for_review, t.muted));
+    if (plan.next_tasks.length) box.child(body("Berikutnya · " + plan.next_tasks.join(", "),t.foreground));
+    if (plan.waiting_for_pair || (plan.reviewers_ready && limits.max_workers === 1))
+      box.child(body("Siapkan dua slot untuk pelaksana dan reviewer.", t.blocked));
+  }
+  for (const worker of view.data.workers || []) {
+    if (!worker.verified || !worker.release_turn) continue;
+    const id = worker.session_id, turn = worker.release_turn;
+    const selected = view.releaseChoice?.id === id && view.releaseChoice.turn === turn;
+    const title = (worker.display_name || id) + " · " + worker.project;
+    if (!selected) box.child(row().child(body(title,t.foreground).flex_1())
+      .child(button(t,"offer-" + id,"Lepas sesi",ready && (() => {view.releaseChoice = {id,turn};}))));
+    else box.child(body("Tutup sesi siaga " + title + "? Tugas terjadwal bisa langsung berjalan.",t.blocked))
+      .child(row().justify_end()
+        .child(button(t,"cancel-release","Batal",() => {view.releaseChoice = null;}))
+        .child(button(t,"confirm-release","Ya, lepas",ready && (cx => {
+          if (view.tab !== "Monitor" || view.releaseChoice?.id !== id || view.releaseChoice.turn !== turn ||
+              !view.data.workers.some(w => w.session_id === id && w.verified && w.release_turn === turn)) return;
+          view.releaseChoice = null;
+          view.sync(cx,{args:["release",id,"--expected-turn",String(turn)],result:data => {
+            if (data.closed === id) view.message = "Sesi dilepas. Salinan kerja tetap tersedia.";
+          }});
+        }),true)));
+  }
   if (!draft) return box;
   for (const [key, name, max] of [["max_workers","Maksimum worker",32], ["disk_percent","Peringatan disk",100], ["cpu_percent","Peringatan CPU",100]]) {
     const adjust = delta => ready && !stale && draft[key] + delta >= 1 && draft[key] + delta <= max && (() => {

@@ -208,6 +208,12 @@ class Store:
         self.sql("""CREATE TABLE IF NOT EXISTS schedules(
             task_id TEXT PRIMARY KEY REFERENCES tasks, revision INTEGER NOT NULL,
             priority INTEGER NOT NULL CHECK(priority BETWEEN 0 AND 100), error TEXT)""")
+        self.sql("""CREATE TABLE IF NOT EXISTS integration_runs(
+            id TEXT PRIMARY KEY,request_id TEXT NOT NULL,body TEXT NOT NULL)""")
+        self.sql("CREATE INDEX IF NOT EXISTS runs_by_request ON integration_runs(request_id)")
+        self.sql("""CREATE TABLE IF NOT EXISTS checkpoints(
+            token TEXT NOT NULL, path TEXT NOT NULL, content BLOB, mode INTEGER,
+            after_hash TEXT, after_mode INTEGER, PRIMARY KEY(token,path))""")
         from . import reviews
 
         reviews.setup(self)
@@ -490,6 +496,10 @@ class Store:
                 "Periksa ork limits. Tugas tetap di antrean."
             )
 
+        from . import scheduler
+
+        scheduler.check_slot(self, task, capacity)
+
     def _scope_queued(self, tid, revision, paths):
         """Pin a previously unscoped write. Never replace a grant or an attempt."""
         from .operations import prepare_grant
@@ -544,6 +554,12 @@ class Store:
             self.project(task["project"])
             self._check_ready(task, revision)
             if task["mode"] == "write":
+                from . import conflicts
+
+                problems = conflicts.check(
+                    self, [(tid, project["root"], json.loads(grant["paths"]))], task["request_id"]
+                )
+                need(not problems, " ".join(problems))
                 need(
                     not self.one(
                         "SELECT id FROM sessions WHERE active AND root=?",

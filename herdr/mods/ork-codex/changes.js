@@ -38,9 +38,9 @@ function fileView(t, file, i, preview) {
 export function diffView(t, view, task) {
   const preview = view.diff?.id === task.id ? view.diff : null;
   const ready = !view.busy && !view.error;
-  const load = group => cx => {
+  const load = (group, rollback=false) => cx => {
     view.diff = null;
-    const args = ["diff", task.id, "--preview"];
+    const args = ["diff", task.id, rollback ? "--rollback" : "--preview"];
     if (group) args.push("--group");
     view.sync(cx, {args, result:data => {
       if (data.task_id !== task.id || !Array.isArray(data.files) || !data.fingerprint) throw new Error("diff");
@@ -55,10 +55,28 @@ export function diffView(t, view, task) {
   if (!data.decision && data.related_ids?.length) box
     .child(body("Proyek ini juga diubah oleh " + data.related_ids.join(", ") + ". Tinjau bersama sebelum menerapkan.",t.muted))
     .child(button(t,"group-diff","Tinjau bersama",ready && load(true)));
-  if (data.task_ids) box.child(body("Tugas yang akan diterapkan bersama · " + data.task_ids.join(", "),t.accent));
+  if (data.task_ids?.length > 1) box.child(body("Kelompok tugas · " + data.task_ids.join(", "),t.accent));
   for (const issue of data.violations || []) box.child(body(issue, t.blocked));
   data.files.forEach((file, i) => box.child(fileView(t, file, i, preview)));
-  if (data.decision) return box.child(body(data.decision === "applied" ? "Sudah diterapkan." : "Sudah ditolak.", t.muted));
+  if (data.decision) {
+    const labels = {applied:"Sudah diterapkan.", rejected:"Sudah ditolak.", restored:"Sudah dipulihkan."};
+    box.child(body(labels[data.decision], t.muted));
+    if (data.decision === "applied" && data.checkpoint)
+      box.child(button(t, "rollback-diff", "Tinjau pemulihan", ready && load(false,true)));
+    return box;
+  }
+  if (data.rollback) {
+    box.child(body("Pemulihan mencakup semua file yang diterapkan bersama.", t.blocked));
+    if (data.can_restore) box.child(button(t,"restore-diff","Pulihkan ke sumber",ready && (cx => {
+      if (view.detail?.id !== task.id || view.diff !== preview) return;
+      view.diff = null;
+      view.sync(cx,{args:["diff",task.id,"--restore",data.fingerprint],result:reply => {
+        if (reply.decision !== "restored") throw new Error("restore");
+        view.message = "File sumber dipulihkan.";
+      }});
+    }),true));
+    return box;
+  }
   if (!data.can_apply && !data.can_reject)
     return box.child(body("Periksa cakupan, sumber dan review akhir sebelum mengambil keputusan.", t.muted));
   if (!confirm) return box.child(row().justify_end()

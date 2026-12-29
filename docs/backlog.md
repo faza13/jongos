@@ -2,22 +2,11 @@
 
 [Indeks dokumentasi](README.md) · [Riwayat pengembangan](riwayat-pengembangan.md) · [Hasil verifikasi](verification.md)
 
-Per 29 Desember 2026, Ork memiliki **16 usulan baru** dan **10 fitur yang sudah diimplementasikan**. Enam usulan berprioritas tinggi, enam berprioritas sedang dan empat masuk pengembangan lanjutan.
+Per 29 Desember 2026, **16 fitur sudah diimplementasikan** dan **10 usulan belum dijadwalkan**. Lihat [hasil dan batas pengujian](verification.md#enam-prioritas-tinggi) untuk enam fitur terbaru.
 
 ## Usulan fitur
 
-Semua usulan berstatus **Diusulkan**. Nomor 1–16 mengikuti urutan usulan. Gunakan ID ORK saat merujuk pekerjaan agar rujukan tetap jelas jika prioritas berubah. Jadwal implementasi belum ditetapkan.
-
-### Prioritas tinggi · 1–6
-
-| No. | ID | Fitur | Kriteria selesai |
-|---|---|---|---|
-| 1 | ORK-012 | AI Project Planner | Dari satu permintaan, Claudia menyusun draf [workflow](workflow.md) berisi pembagian tugas, proyek, worker, dependensi, perkiraan kebutuhan slot dan rencana tes. Pengguna dapat mengedit draf sebelum menjalankannya. |
-| 2 | ORK-013 | Automatic Integration Testing | Ork menggabungkan hasil beberapa worker di lingkungan sementara, menjalankan tes BE dan FE, lalu menampilkan perintah, hasil dan revisi yang diuji. Pengguna memeriksa bukti sebelum mengonfirmasi [tes gabungan](local-write.md). |
-| 3 | ORK-014 | Conflict Detection | Sebelum worker mulai, Ork membandingkan daftar file tugas tulis pada sumber yang sama. Jika jalur bertumpang tindih, pratinjau menunjukkan file dan tugas terkait agar pengguna dapat membagi ulang pekerjaan. |
-| 4 | ORK-015 | Self-Healing Workflow | Saat tes gagal, Claudia menelusuri penyebabnya, mengembalikan temuan ke worker terkait dan menguji ulang perbaikan. Saat batas percobaan tercapai, Ork berhenti dan menampilkan riwayat kegagalan. |
-| 5 | ORK-016 | Smart Worker Management | [Smart Queue](smart-queue.md) menyesuaikan pembagian slot dengan kebutuhan tahap berikutnya, menyisakan kapasitas untuk reviewer dan menawarkan pelepasan sesi siaga yang sudah selesai. Pelepasan memerlukan persetujuan pengguna. |
-| 6 | ORK-017 | Checkpoint & Rollback | Sebelum [menerapkan diff](diff.md), Ork menyimpan kondisi file yang terdampak. Pengguna dapat meninjau dan mengonfirmasi pemulihan. Ork memperingatkan jika ada suntingan yang lebih baru dan melindunginya dari penimpaan. |
+ORK-018 hingga ORK-027 berstatus **Diusulkan**. Nomor dan ID mengikuti daftar awal agar rujukan lama tetap berlaku.
 
 ### Prioritas sedang · 7–12
 
@@ -38,6 +27,17 @@ Semua usulan berstatus **Diusulkan**. Nomor 1–16 mengikuti urutan usulan. Guna
 | 14 | ORK-025 | Desktop Notifications | macOS memberi tahu pengguna saat tugas selesai, gagal, terhambat atau membutuhkan keputusan. Notifikasi menyebut proyek dan tugas serta membuka detail yang sesuai di Ork. |
 | 15 | ORK-026 | Session Handoff | Worker pengganti menerima ringkasan konteks, progres, keputusan, file terkait dan langkah tersisa. Ia dapat melanjutkan tugas dari hasil terakhir dengan cakupan izin yang sama. |
 | 16 | ORK-027 | Multi-Model Support | Pengguna dapat memilih model yang tersedia secara terpisah untuk perencana, pelaksana, reviewer dan QA. Detail tugas mencatat model yang benar-benar digunakan oleh setiap peran. |
+
+## Enam prioritas tinggi yang sudah tersedia
+
+| No. | ID | Fitur dan panduan | Kriteria selesai |
+|---|---|---|---|
+| 1 | ORK-012 | [AI Project Planner](workflow.md#merencanakan-pekerjaan-dengan-claudia) | Dari satu permintaan, Claudia menyusun draf [workflow](workflow.md) berisi pembagian tugas, proyek, worker, dependensi, perkiraan kebutuhan slot dan rencana tes. Pengguna dapat mengedit draf sebelum menjalankannya. |
+| 2 | ORK-013 | [Automatic Integration Testing](tes-gabungan.md) | Ork menggabungkan hasil beberapa worker di lingkungan sementara, menjalankan tes BE dan FE, lalu menampilkan perintah, hasil dan revisi yang diuji. Pengguna memeriksa bukti sebelum mengonfirmasi [tes gabungan](local-write.md). |
+| 3 | ORK-014 | [Conflict Detection](workflow.md#memeriksa-konflik-file) | Sebelum worker mulai, Ork membandingkan daftar file tugas tulis pada sumber yang sama. Jika jalur bertumpang tindih, pratinjau menunjukkan file dan tugas terkait agar pengguna dapat membagi ulang pekerjaan. |
+| 4 | ORK-015 | [Self-Healing Workflow](tes-gabungan.md#mengizinkan-perbaikan-terbatas) | Saat tes gagal, Claudia menelusuri penyebabnya, mengembalikan temuan ke worker terkait dan menguji ulang perbaikan. Saat batas percobaan tercapai, Ork berhenti dan menampilkan riwayat kegagalan. |
+| 5 | ORK-016 | [Smart Worker Management](smart-queue.md#kapasitas-reviewer) | [Smart Queue](smart-queue.md) menyesuaikan pembagian slot dengan kebutuhan tahap berikutnya, menyisakan kapasitas untuk reviewer dan menawarkan pelepasan sesi siaga yang sudah selesai. Pelepasan memerlukan persetujuan pengguna. |
+| 6 | ORK-017 | [Checkpoint & Rollback](diff.md#restaurasi-setelah-penerapan) | Sebelum [menerapkan diff](diff.md), Ork menyimpan kondisi file yang terdampak. Pengguna dapat meninjau dan mengonfirmasi pemulihan. Ork memperingatkan jika ada suntingan yang lebih baru dan melindunginya dari penimpaan. |
 
 ## Delapan fitur lanjutan
 

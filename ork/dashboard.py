@@ -3,7 +3,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import hc, limits, scheduler
+from . import conflicts, hc, limits, scheduler
 from .store import clean, uid
 
 
@@ -119,6 +119,14 @@ def _sessions(s, live):
                 acknowledged_revision=a["ack"],
             )
             row["steering"] = json.loads(a["steering"]) if a["steering"] else None
+            if (
+                valid
+                and row["status"] in ("idle", "done")
+                and d.get("turn")
+                and not d.get("records")
+                and hc.can_release_worker(s, a["task_id"])
+            ):
+                row["release_turn"] = d["turn"]
             workers.append(row)
         else:
             row["root"] = a["root"]
@@ -219,6 +227,7 @@ def _snapshot(s, live, *, include_reports):
         "version": 1,
         "metrics": metrics(s),
         "limits": limits.current(s),
+        "queue_plan": scheduler.allocation(s),
         "syncs": personal_status(s),
         "deliveries": s.rows(
             "SELECT target,event_id,state FROM deliveries WHERE state NOT IN ('acked','cancelled') ORDER BY event_id"
@@ -227,6 +236,9 @@ def _snapshot(s, live, *, include_reports):
         "projects": s.projects(),
         "workers": workers,
         "tasks": _tasks(s, include_reports),
+        "conflicts": [
+            msg for _, _, msg in conflicts.overlaps(conflicts.registered(s, queued=True))
+        ],
         "decisions": decisions(s),
         "coordinator": lead,
         "ideas": s.rows("SELECT * FROM ideas ORDER BY rowid DESC LIMIT 50"),
@@ -235,6 +247,12 @@ def _snapshot(s, live, *, include_reports):
 
 def status(s, live=False):
     data = _snapshot(s, live, include_reports=True)
+    data["plans"] = [
+        r["id"]
+        for r in s.rows(
+            "SELECT substr(key,6) id FROM metadata WHERE key GLOB 'plan:*' ORDER BY rowid DESC"
+        )
+    ]
     data["workflows"] = [
         row["request_id"]
         for row in s.rows(

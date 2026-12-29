@@ -558,6 +558,13 @@ test('Combined tests require a result and explicit operator click for this exact
   render()
   clicks.get('confirm-integration')(null,{notify(){}})
   assert.deepEqual(calls,[['confirm-integration','--revision','3','--','both',value]])
+  view.runEvidence={request_id:'both',id:'run1',state:'FAIL',tasks:[],checks:[{project:'api',argv:['test'],state:'FAIL',output:'gagal'}]}
+  render()
+  assert.ok(texts.includes('gagal') && !clicks.has('accept-run'))
+  view.runEvidence.state='PASS'
+  render()
+  clicks.get('accept-run')(null,{notify(){}})
+  assert.deepEqual(calls[1],['confirm-integration','both','--revision','3','--run-id','run1'])
 })
 
 test('Only confirm can refresh the specific idle legacy coordinator', async () => {
@@ -945,6 +952,9 @@ test('Workflow template can be edited and previewed before queue and start', asy
   assert.equal(draft.stages[0].job,'DATA')
   assert.deepEqual(draft.stages[0].paths,['a.txt','b.txt'])
   const data={request_id:'R1',levels:[['be']],stages:[{...draft.stages[0],blocked_by:[],blockers:[],state:'draft'}]}
+  calls[2].result({...data,conflicts:['Konflik file a.txt']})
+  render()
+  assert.ok(texts.includes('Konflik file a.txt') && !clicks.has('create-flow'))
   calls[2].result(data)
   render()
   click('create-flow')
@@ -985,4 +995,92 @@ test('Project Memory uses the selected alias and requires approval again after e
   assert.equal(calls.length,3)
   click('delete-note')
   assert.deepEqual(calls[3].args,['memory','delete','--','api','n1','4'])
+})
+
+test('Rollback checks the group preview before restoring', async ()=>{
+  const task={id:'tx',checkout:'/tmp/work',project:'api',state:'done',title:'Uji'}
+  const {view,render}=await createPanel('Board',{tasks:[task],workers:[],decisions:[]})
+  view.detail={id:'tx'}
+  const calls=[]
+  view.sync=(_,action)=>calls.push(action)
+  const click=id=>{clicks.get(id)(null,{notify(){}});render()}
+  render()
+  click('preview-diff')
+  const data={task_id:'tx',task_ids:['tx','ty'],files:[],fingerprint:'key'}
+  calls[0].result({...data,decision:'applied',checkpoint:'a'})
+  render()
+  click('rollback-diff')
+  assert.deepEqual(calls[1].args,['diff','tx','--rollback'])
+  calls[1].result({...data,rollback:true,can_restore:false,violations:['File berubah']})
+  render()
+  assert.ok(!clicks.has('restore-diff') && texts.includes('File berubah'))
+  calls[1].result({...data,rollback:true,can_restore:true})
+  render()
+  click('restore-diff')
+  assert.deepEqual(calls[2].args,['diff','tx','--restore','key'])
+})
+
+test('Board opens a Claudia draft, edits its test plan and shows peak slots', async ()=>{
+  const {view,render}=await createPanel('Board',{projects:[{alias:'api'}],plans:['R']})
+  const calls=[]
+  view.sync=(_,action)=>calls.push(action)
+  const click=id=>{clicks.get(id)(null,{notify(){}});render()}
+  let text=''
+  view.flowFields={request:{value:()=>'',set_value(){}},test_plan:{value:()=>text,set_value:v=>{text=v}}}
+  render()
+  click('open-flow')
+  click('plan-R')
+  assert.deepEqual(calls[1].args,['workflow','plan','R'])
+  const draft={request_id:'R',test_plan:'tes awal',stages:[{id:'be',project:'api',job:'BE',brief:'Ubah',depends_on:[]}]}
+  calls[1].result(draft)
+  render()
+  text='uji kontrak'
+  click('preview-flow')
+  assert.equal(JSON.parse(calls[2].args[3]).test_plan,text)
+  calls[2].result({...draft,test_plan:text,levels:[['be']],stages:[{...draft.stages[0],blocked_by:[],blockers:[]}],
+    slot_estimate:{peak:1,by_level:[1]}})
+  render()
+  assert.ok(texts.some(v=>v.includes('Puncak 1')) && texts.some(v=>v.includes(text)))
+})
+
+test('Monitor offers only verified idle sessions and confirms the selected turn',async ()=>{
+  const limits={active_workers:1,available_workers:1,max_workers:2,version:0}
+  const worker={session_id:'a1',task_id:'t1',verified:true,project:'ui',release_turn:3}
+  const {view,render}=await createPanel('Monitor',{limits,workers:[worker,{...worker,session_id:'a2',verified:false}],
+    queue_plan:{reserved_for_review:1,ready:1,next_tasks:[]}})
+  const calls=[]
+  view.sync=(_,action)=>calls.push(action.args)
+  const click=id=>{clicks.get(id)(null,{notify(){}});render()}
+  render()
+  assert.ok(!clicks.has('offer-a2') && texts.some(t=>t.includes('Slot untuk reviewer 1')))
+  click('offer-a1')
+  assert.equal(calls.length,0)
+  const stale=clicks.get('confirm-release')
+  view.data.workers[0].release_turn=4
+  stale(null,{notify(){}})
+  assert.equal(calls.length,0)
+  render()
+  click('offer-a1')
+  click('confirm-release')
+  assert.deepEqual(calls,[['release','a1','--expected-turn','4']])
+})
+
+test('Editing a planned stage keeps an exact filename containing a comma',async ()=>{
+  const {view,render}=await createPanel('Board',{projects:[{alias:'api'}],plans:['R']})
+  const calls=[]
+  view.sync=(_,action)=>calls.push(action)
+  const field=()=>{let value='';return {value:()=>value,set_value:v=>{value=v}}}
+  view.flowFields=Object.fromEntries(['request','project','job','brief','depends_on','paths','priority','test_plan'].map(k=>[k,field()]))
+  const click=id=>{clicks.get(id)(null,{notify(){}});render()}
+  render()
+  click('open-flow')
+  click('plan-R')
+  calls[1].result({request_id:'R',test_plan:'cek',stages:[
+    {id:'be',project:'api',job:'BE',brief:'Isi',depends_on:[],paths:['a,b.txt']}]})
+  render()
+  click('edit-be')
+  view.flowFields.brief.set_value('Ubah')
+  click('save-stage')
+  click('preview-flow')
+  assert.deepEqual(JSON.parse(calls[2].args[3]).stages[0].paths,['a,b.txt'])
 })

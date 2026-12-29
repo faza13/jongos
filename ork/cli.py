@@ -11,6 +11,7 @@ from . import (
     dashboard,
     guidance,
     hc,
+    integration,
     jobs,
     limits,
     mcp,
@@ -22,6 +23,7 @@ from . import (
 from .store import Store, clean, need
 
 MODULES = {
+    "integration": integration,
     "memory": memory,
     "code-review": reviews,
     "diff": changes,
@@ -144,7 +146,10 @@ def handle(s, a):
     if cmd == "recover":
         return hc.recover(s, a.apply)
     if cmd == "release":
-        hc.release(s, a.id)
+        turn = getattr(a, "expected_turn", None)
+        if turn is not None:
+            need(s.binding(a.id)["task_id"], "Pilih sesi worker.")
+        hc.release(s, a.id, expected_turn=turn)
         return {"closed": a.id}
     if cmd == "queue":
         mode = a.mode or ("write" if a.path else "read")
@@ -165,7 +170,7 @@ def handle(s, a):
     if cmd == "dispatch":
         return hc.dispatch(s, a.id, a.revision, paths=a.path)
     if cmd == "confirm-integration":
-        return jobs.confirm_integration(s, a.request, a.checks, a.revision)
+        return jobs.confirm_integration(s, a.request, a.checks, a.revision, run_id=a.run_id)
     if cmd == "review":
         return jobs.review(s, a.id, a.report, a.verdict)
     if cmd == "review-dependency":
@@ -252,7 +257,7 @@ def main():
     group = add("recover").add_mutually_exclusive_group()
     group.add_argument("--apply", action="store_true")
     group.add_argument("--preview", action="store_true")
-    add("release", "id")
+    add("release", "id").add_argument("--expected-turn", type=int)
     add("retry-read", "id", "revision")
     add("forget-missing", "id").add_argument(
         "--confirmed-stopped", action="store_true", required=True
@@ -275,7 +280,10 @@ def main():
     add("dispatch", "id", "revision").add_argument(
         "--path", action="append", help="Lengkapi daftar file tugas lama yang belum punya cakupan."
     )
-    add("confirm-integration", "request", "checks").add_argument("--revision", type=int)
+    p = add("confirm-integration", "request")
+    p.add_argument("checks", nargs="?")
+    p.add_argument("--run-id")
+    p.add_argument("--revision", type=int)
     add("review", "id", "report", "verdict")
     add(
         "review-dependency", "id", "report", "verdict"
@@ -312,6 +320,12 @@ def main():
             value = handle(store, args)
             if value is not None:
                 print(json.dumps(value, ensure_ascii=False))
+                if (
+                    args.cmd == "integration"
+                    and args.action in ("run", "retest")
+                    and value["state"] != "PASS"
+                ):
+                    sys.exit(2)
                 if args.cmd == "sync" and value.get("complete") is False:
                     sys.exit(2)
         finally:

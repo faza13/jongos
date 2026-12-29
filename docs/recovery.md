@@ -4,6 +4,8 @@
 
 - Jika pesan teknis belum terbaca, periksa `runtime_current` dan status peserta. Minta Claudia mengambil `messages` dengan ID permintaan dan nomor event terakhir. Pertanyaan keputusan tetap masuk ke **Inbox**.
 - Jika hasil belum bisa ditinjau, lihat `ork code-review status ID_TUGAS`. Pertahankan sesi pelaksana agar dapat menerima temuan dan periksa slot reviewer. Untuk [workflow](workflow.md), baca `ork workflow status ID_PERMINTAAN` dan alasan pada `blockers` sebelum menjadwalkan lagi.
+- Jika tes gagal atau terputus, periksa `ork integration status ID_PERMINTAAN`. Baca [riwayat perbaikan](tes-gabungan.md#mengizinkan-perbaikan-terbatas) sebelum meminta putaran baru.
+- Jika penerapan sudah berhasil dan ingin dibatalkan, pilih **Lihat diff → Tinjau pemulihan**. [Periksa semua file](diff.md#restaurasi-setelah-penerapan) sebelum mengonfirmasi.
 - Jika penerapan terputus, ikuti [pemulihan file dan cadangan](diff.md#jika-penerapan-terhenti). Jangan menghapus salinan yang masih dibutuhkan. Mulai pemeriksaan disk dengan [pratinjau saja](cleanup.md) lewat `ork cleanup --preview`.
 
 ## Saat pekerjaan tampak berhenti
