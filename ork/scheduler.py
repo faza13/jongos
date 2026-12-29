@@ -7,6 +7,10 @@ from . import hc, limits
 from .store import CapacityFull, need
 
 
+def auto_dispatch(task):
+    return task["priority"] is not None and not task["queue_error"]
+
+
 def schedule(s, task_id, revision, priority=None, pause=False):
     """Authorize one queued task, change its priority, or return it to manual dispatch."""
     need(type(revision) is int and type(pause) is bool, "Revisi atau pilihan jeda tidak valid")
@@ -47,7 +51,7 @@ def schedule(s, task_id, revision, priority=None, pause=False):
            LEFT JOIN schedules q ON q.task_id=t.id AND q.revision=t.revision WHERE t.id=?""",
         task_id,
     )
-    row["auto_dispatch"] = row["priority"] is not None and not row["queue_error"]
+    row["auto_dispatch"] = auto_dispatch(row)
     return row
 
 
@@ -70,6 +74,8 @@ _CANDIDATES = """
 
 
 def has_ready(s):
+    if not s.sql("SELECT 1 FROM schedules WHERE error IS NULL LIMIT 1").fetchone():
+        return False
     return bool(
         limits.current(s)["available_workers"] and s.sql(_CANDIDATES + " LIMIT 1").fetchone()
     )

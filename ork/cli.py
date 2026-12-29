@@ -115,7 +115,7 @@ def handle(s, a):
     if cmd == "idea":
         return dashboard.idea(s, a.text)
     if cmd == "inbox":
-        return dashboard.status(s)["decisions"]
+        return dashboard.decisions(s)
     if cmd == "answer":
         return jobs.answer(s, a.id, a.revision, a.option)
     if cmd == "recover":

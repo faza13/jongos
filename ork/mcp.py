@@ -355,8 +355,6 @@ def rpc(s, sid, actions, msg):
 
 def resume_queue(s, sid):
     """Catch a missed post-commit trigger, only from the verified coordinator."""
-    if not s.sql("SELECT 1 FROM schedules WHERE error IS NULL LIMIT 1").fetchone():
-        return
     if not scheduler.has_ready(s):
         return
     lead = s.lead()

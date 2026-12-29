@@ -8,6 +8,23 @@ Tiga tangkapan layar arsip yang dirujuk [log keputusan](decisions.tsv) disimpan 
 
 Lingkungan uji memakai macOS, Python 3.12.13, Herdr Core 0.1.23, Herdr App 0.1.21 dan Codex CLI 0.180.0. Seluruh koordinator dan worker menggunakan Codex. Tidak ada pembanding model lain. Hasil waktu mencakup dialog izin, jeda pemeriksaan dan periode pengembangan.
 
+## Refactor sesi dan Board
+
+Delapan tes tambahan lulus pada kode awal dan setelah refactor. Jalankan `python3 -B -m unittest tests.test_recovery tests.test_dashboard tests.test_scheduler` untuk memeriksa perilaku yang dipertahankan. [Tes pemulihan](../tests/test_recovery.py) membedakan tindakan operator dan Claudia. [Tes Board](../tests/test_dashboard.py) juga memeriksa tugas yang lebih lama dari 250 baris yang ditampilkan. [Tes Smart Queue](../tests/test_scheduler.py) mencakup prioritas nol, jeda dan pengambilan tugas.
+
+Pada basis data SQLite sementara yang sama, tiga perbandingan menghasilkan JSON yang setara setelah kunci objek diurutkan. Data uji memuat 28 tugas, termasuk dua hasil tulis dalam satu permintaan, satu keputusan terbuka, 24 tugas terjadwal dan satu tugas tulis tanpa cakupan. Pemeriksaan mencakup keluaran CLI `status`, `dashboard`, `inbox` dan `explorer`, tampilan Claudia serta skema alat MCP koordinator. Peluncuran worker disimulasikan.
+
+| Pembacaan | Pernyataan SQL sebelum | Sesudah |
+|---|---:|---:|
+| Board | 56 | 23 |
+| Claudia | 57 | 22 |
+| `ork inbox` | 56 | 1 |
+| Explorer | 2 | 2 |
+
+Angka dihitung melalui `sqlite3.Connection.set_trace_callback` selama satu pembacaan setelah basis data dibuka. Hasil ini mengukur jumlah pernyataan SQL pada data uji tersebut. Waktu respons aplikasi tidak diukur.
+
+**Hasil verifikasi lokal.** Dari salinan berkas yang disiapkan untuk GitHub, 239 tes Python dan 37 tes panel lulus. Ruff dan `herdr-app check herdr/mods/ork-codex` juga lulus. Pemeriksaan akses SQLite menunjukkan bahwa `ork inbox` hanya membaca tabel `decisions`. Tampilan Claudia melewatkan isi laporan, item eksternal dan ringkasan peristiwa. Pada simulasi BE–FE lewat CLI dan MCP, kedua tugas mencapai `done` dan kedua repo Git sumber tetap bersih. ID, PID dan terminal kedua sesi harian serta status dan revisi tugasnya sama sebelum dan sesudah pemeriksaan.
+
 ## Smart Queue dan review dependensi
 
 **ORK-001 dan ORK-002 · 29 Desember 2026, setelah 1.7.0.** Sebelum perbaikan, dua repo Git sementara mereproduksi tiga penolakan dalam satu permintaan. FE menunggu dependensi, BE menunggu konfirmasi tes gabungan dan konfirmasi menunggu laporan FE. [Cara memakai Smart Queue](smart-queue.md).

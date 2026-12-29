@@ -3,7 +3,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import hc, limits
+from . import hc, limits, scheduler
 from .store import clean, uid
 
 
@@ -96,29 +96,29 @@ def explorer(s):
     return data
 
 
-def status(s, live=False):
+def _sessions(s, live):
     workers = []
     lead = None
-    for a in s.rows("SELECT * FROM sessions WHERE active"):
+    sessions = s.rows("""SELECT a.*,t.project,t.job,
+        (SELECT json_object('message_id',st.message_id,'revision',st.revision,
+                            'event_id',st.event_id,'state',d.state)
+         FROM steering st JOIN deliveries d ON d.event_id=st.event_id AND d.target=st.attempt_id
+         WHERE st.attempt_id=a.id ORDER BY st.revision DESC LIMIT 1) AS steering
+        FROM sessions a LEFT JOIN tasks t ON t.id=a.task_id
+        WHERE a.active ORDER BY a.rowid""")
+    for a in sessions:
         row, d = _session(s, a, live)
         valid = row["verified"]
         row["launch_access"] = hc.launch_access(d) if valid else "unknown"
         row["runtime_current"] = hc.current_runtime(d) if valid else None
         if a["task_id"]:
-            task = s.task(a["task_id"])
             row.update(
-                project=task["project"],
-                job=task["job"],
+                project=a["project"],
+                job=a["job"],
                 brief_revision=a["brief_rev"],
                 acknowledged_revision=a["ack"],
             )
-            row["steering"] = s.one(
-                """SELECT st.message_id,st.revision,st.event_id,d.state FROM steering st
-                   JOIN deliveries d ON d.event_id=st.event_id AND d.target=st.attempt_id
-                   WHERE st.attempt_id=? ORDER BY st.revision DESC LIMIT 1""",
-                a["id"],
-                optional=True,
-            )
+            row["steering"] = json.loads(a["steering"]) if a["steering"] else None
             workers.append(row)
         else:
             row["root"] = a["root"]
@@ -132,57 +132,77 @@ def status(s, live=False):
             ):
                 row["refresh_target"] = f"{a['id']}/{d['turn']}"
             lead = row
-    tasks = s.rows("""SELECT t.*,a.terminal,a.display_name,r.id report_id,r.body report,
-        q.priority,q.error queue_error,dr.verdict dependency_verdict FROM tasks t
+    return lead, workers
+
+
+def _integration_groups_by_request(s, request_ids):
+    if not request_ids:
+        return {}
+    rows = s.rows(
+        """SELECT t.request_id,t.project,t.state,g.checkout FROM tasks t
+           LEFT JOIN grants g ON g.task_id=t.id
+           WHERE t.request_id IN (SELECT value FROM json_each(?))
+           AND t.mode='write' AND t.state!='cancelled' ORDER BY t.project,t.id""",
+        json.dumps(sorted(request_ids)),
+    )
+    groups = {}
+    for row in rows:
+        groups.setdefault(row.pop("request_id"), []).append(row)
+    return {
+        request: group
+        for request, group in groups.items()
+        if len(group) > 1 and all(r["state"] in ("review", "done") and r["checkout"] for r in group)
+    }
+
+
+def _tasks(s, include_reports):
+    report = ",r.body AS report" if include_reports else ""
+    tasks = s.rows(f"""SELECT t.*,a.terminal,a.display_name,r.id report_id{report},
+        q.priority,q.error queue_error,dr.verdict dependency_verdict,
+        g.checkout,g.approval,g.paths,g.base_sha
+        FROM tasks t
         LEFT JOIN sessions a ON t.attempt_id=a.id LEFT JOIN reports r ON a.id=r.attempt_id
         LEFT JOIN schedules q ON t.id=q.task_id AND t.revision=q.revision
         LEFT JOIN dependency_reviews dr ON dr.task_id=t.id AND dr.report_id=r.id
+        LEFT JOIN grants g ON g.task_id=t.id
         ORDER BY t.updated_at DESC,t.rowid DESC LIMIT 250""")
-    groups = {}
+    review_requests = {
+        t["request_id"] for t in tasks if t["mode"] == "write" and t["state"] == "review"
+    }
+    groups = _integration_groups_by_request(s, review_requests)
     for task in tasks:
-        task["auto_dispatch"] = task["priority"] is not None and not task["queue_error"]
+        task["auto_dispatch"] = scheduler.auto_dispatch(task)
         verdict = task.pop("dependency_verdict")
         task["dependency_review"] = (
             {"report_id": task["report_id"], "verdict": verdict} if verdict else None
         )
-        if task["mode"] == "write":
-            grant = s.one("SELECT * FROM grants WHERE task_id=?", task["id"], optional=True)
-            task["checkout"] = grant and grant["checkout"]
-            task["approval"] = (
-                grant["approval"]
-                if grant
-                else ("needs_scope" if task["state"] == "queued" else None)
-            )
-            task["paths"] = json.loads(grant["paths"]) if grant else []
-            task["base_sha"] = grant and grant["base_sha"]
-            if task["state"] == "review":
-                request = task["request_id"]
-                if request not in groups:
-                    rows = s.rows(
-                        """SELECT t.project,t.state,g.checkout FROM tasks t
-                        LEFT JOIN grants g ON g.task_id=t.id
-                        WHERE request_id=? AND mode='write' AND state!='cancelled'
-                        ORDER BY project,t.id""",
-                        request,
-                    )
-                    groups[request] = (
-                        rows
-                        if len(rows) > 1
-                        and all(
-                            row["state"] in ("review", "done") and row["checkout"] for row in rows
-                        )
-                        else []
-                    )
-                task["integration_group"] = groups[request]
         task["depends"] = json.loads(task["depends"])
-        if task["report"]:
+        if task.get("report"):
             task["report"] = json.loads(task["report"])
-    decisions = s.rows("SELECT * FROM decisions ORDER BY status='open' DESC,rowid DESC LIMIT 200")
-    for d in decisions:
-        d["options"] = json.loads(d["options"])
+        if task["mode"] != "write":
+            for field in ("checkout", "approval", "paths", "base_sha"):
+                del task[field]
+            continue
+        task["paths"] = json.loads(task["paths"]) if task["paths"] else []
+        if task["approval"] is None and task["state"] == "queued":
+            task["approval"] = "needs_scope"
+        if task["state"] == "review":
+            task["integration_group"] = groups.get(task["request_id"], [])
+    return tasks
+
+
+def decisions(s):
+    rows = s.rows("SELECT * FROM decisions ORDER BY status='open' DESC,rowid DESC LIMIT 200")
+    for row in rows:
+        row["options"] = json.loads(row["options"])
+    return rows
+
+
+def _snapshot(s, live, *, include_reports):
     from .feeds import personal_status
     from .operations import metrics
 
+    lead, workers = _sessions(s, live)
     return {
         "version": 1,
         "metrics": metrics(s),
@@ -194,27 +214,28 @@ def status(s, live=False):
         "revision": s.revision(),
         "projects": s.projects(),
         "workers": workers,
-        "tasks": tasks,
-        "decisions": decisions,
+        "tasks": _tasks(s, include_reports),
+        "decisions": decisions(s),
         "coordinator": lead,
-        "history": s.rows("""SELECT e.*,a.display_name FROM events e
-           LEFT JOIN tasks t ON t.id=e.task_id LEFT JOIN sessions a ON a.id=t.attempt_id
-           ORDER BY e.id DESC LIMIT 120"""),
         "ideas": s.rows("SELECT * FROM ideas ORDER BY rowid DESC LIMIT 50"),
-        "items": s.rows("""WITH ranked AS (
+    }
+
+
+def status(s, live=False):
+    data = _snapshot(s, live, include_reports=True)
+    data["history"] = s.rows("""SELECT e.*,a.display_name FROM events e
+           LEFT JOIN tasks t ON t.id=e.task_id LEFT JOIN sessions a ON a.id=t.attempt_id
+           ORDER BY e.id DESC LIMIT 120""")
+    data["items"] = s.rows("""WITH ranked AS (
             SELECT *, ROW_NUMBER() OVER (PARTITION BY source,url ORDER BY updated_at DESC,scope='@me' DESC) AS n
             FROM items)
             SELECT source,scope,external_id,title,url,updated_at FROM ranked WHERE n=1
             ORDER BY CASE WHEN source='clickup' THEN CAST(updated_at AS REAL)/1000
-            ELSE unixepoch(updated_at) END DESC,source,url"""),
-    }
+            ELSE unixepoch(updated_at) END DESC,source,url""")
+    return data
 
 
 def lead_view(s):
-    data = status(s, True)
+    data = _snapshot(s, True, include_reports=False)
     data["initial_brief"] = s.lead()["brief"]
-    data.pop("items")
-    data.pop("history")
-    for t in data["tasks"]:
-        t.pop("report")
     return data
