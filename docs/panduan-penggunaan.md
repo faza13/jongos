@@ -14,7 +14,7 @@ Panduan ini memakai satu file contoh. Di akhir latihan, kamu bisa melihat lapora
 
 ## 1. Periksa instalasi
 
-Jika `ork` sudah tersedia, jalankan `ork doctor`. Setelah memperbarui kode panel, jalankan ulang `python3 install.py` dari folder sumber untuk menyamakan mod Herdr dengan CLI. Jika **Board** menandai Claudia versi lama, [perbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan). Untuk instalasi pertama, siapkan Python 3.12+, Git, Herdr Core (`hc`), Herdr App dan Codex CLI yang sudah login. Buka Herdr App sekali agar konfigurasi awal terbentuk.
+Jika `ork` sudah tersedia, jalankan `ork doctor`. Setelah memperbarui kode panel, jalankan ulang `python3 install.py` dari folder sumber untuk menyamakan mod Herdr dengan CLI. Jika memakai [QA browser](qa-browser.md), gunakan Python dari lingkungan Playwright yang sama setiap kali menjalankan `install.py`. Jika **Board** menandai Claudia versi lama, [perbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan). Untuk instalasi pertama, siapkan Python 3.12+, Git, Herdr Core (`hc`), Herdr App dan Codex CLI yang sudah login. Buka Herdr App sekali agar konfigurasi awal terbentuk.
 
 Jalankan perintah berikut dari folder sumber Ork yang berisi `install.py`.
 
@@ -105,6 +105,12 @@ Perintah ini menutup terminal worker dan membebaskan satu slot. Riwayat tugas da
 
 | Kebutuhan | Langkah |
 |---|---|
+| Memilih spesialis | Buat profil dengan `ork profile add go 'Periksa kontrak API' --skill architect`. Di **Board → Alur kerja dan templat → Edit**, pilih revisi seperti **go@1** untuk [meninjau instruksi dan skill](pstack.md#profil-worker). |
+| Memantau satu permintaan | Buka **Board → Detail tugas → Linimasa**. [Aktivitas](kolaborasi.md#linimasa-permintaan) mencakup semua proyek dalam permintaan yang sama. |
+| Mengatur anggaran | Jalankan `ork budget set request R1 500000`. **Monitor → Penggunaan Codex** [memperingatkan mulai 400.000 token](monitor.md#anggaran-token). |
+| Menelusuri dampak API | Minta Claudia mencari pemanggil `GET /orders/:id` di alias `api` dan `ui`. Bandingkan [lokasi kode](peta-proyek.md) dengan `ork graph --project api --project ui --endpoint 'GET /orders/:id'`. |
+| Menguji formulir | Minta worker QA menguji URL aplikasi uji lokal dengan data fiktif. Baca hasil langkah dan periksa [tangkapan layar](qa-browser.md). |
+| Menyiapkan PR atau MR | Sesudah review akhir, jalankan `ork delivery draft R1 api` untuk memeriksa branch, pesan commit dan hasil tes. [Commit, push dan publikasi](pengiriman-git.md) masing-masing memerlukan perintah terpisah. |
 | Membagi pekerjaan | Buka **Board → Alur kerja dan templat**, pilih templat, edit setiap tahap, lalu pilih **Pratinjau → Buat tugas**. Saat siap, klik **Jadwalkan tahap baru**. [Contoh BE dan FE paralel](workflow.md). |
 | Bertukar informasi | Minta FE menanyakan kontrak API kepada BE dalam permintaan yang sama. Claudia dapat membaca dan membalas [pesan teknis](kolaborasi.md). |
 | Mengingat keputusan | Buka **Board → Memori proyek**, pilih alias dan jenis catatan. Klik **Simpan draf** lalu **Setujui** setelah isi benar. [Aturan persetujuan](kolaborasi.md#menyimpan-keputusan-proyek). |

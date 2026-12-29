@@ -167,7 +167,9 @@ export default class OrkCodex extends View {
         } else if (action?.args) await this.write(action);
         do {
           this.again = false;
-          const result = await ork([this.explorer ? "explorer" : "dashboard", "--json"]);
+          const args = [this.explorer ? "explorer" : "dashboard", "--json"];
+          if (this.timeline && !this.explorer) args.push("--timeline", this.timeline, "--timeline-limit", String(this.timelineLimit));
+          const result = await ork(args);
           if (result.code !== 0) {
             this.error = "Ork gagal memuat data (kode " + result.code + "). Coba segarkan.";
             return;
@@ -319,6 +321,7 @@ export default class OrkCodex extends View {
       this.checks.blur();
       this.checks.set_value("");
     }
+    this.timeline = null;
     this.detail = detail;
     this.picking = false;
     this.limit = 40;
@@ -675,6 +678,40 @@ export default class OrkCodex extends View {
       .when(!f.history.length, el => el.child(empty(t, "Belum ada aktivitas")));
   }
 
+  activity(t, task) {
+    const active = this.timeline === task.request_id;
+    const ready = !this.busy && !this.error;
+    const box = col(6).child(button(t, "timeline", active ? "Tutup linimasa" : "Linimasa · " + task.request_id,
+      ready && (cx => {
+        if (this.detail?.id !== task.id) return;
+        this.timeline = active ? null : task.request_id;
+        this.timelineLimit = 40;
+        if (!active) this.sync(cx);
+      })));
+    if (!active) return box;
+    const events = (this.data.timeline || []).filter(e => e.request_id === task.request_id);
+    box.child(section(t, "Aktivitas semua proyek · " + task.request_id, events.length));
+    for (const e of [...events].reverse()) {
+      const item = card(t)
+        .child(body("#" + e.id + " · " + stamp(e.at) + " · " + e.worker, t.accent))
+        .child(body([e.project, e.task_id || e.target_task || "Seluruh permintaan", e.phase || label(e.kind)].filter(Boolean).join(" · "), t.muted))
+        .child(body(e.summary, t.foreground));
+      if (e.attempt_id) item.child(body("Sesi · " + e.attempt_id, t.muted));
+      if (e.message) item.child(body(e.message, t.foreground));
+      if (e.files?.length) item.child(body("File · " + e.files.join(", "), t.foreground));
+      if (e.checks?.length) item.child(body("Tes · " + e.checks.join("\n"), t.foreground));
+      box.child(item);
+    }
+    if (events.length >= this.timelineLimit) {
+      if (this.timelineLimit < 200) box.child(button(t,"older-events","Aktivitas sebelumnya",ready && (cx => {
+        this.timelineLimit += 40;
+        this.sync(cx);
+      })));
+      else box.child(body("Baca dari awal dengan ork timeline " + task.request_id + ". Lanjutkan dengan --after ID_EVENT.", t.muted));
+    }
+    return box;
+  }
+
   details(t) {
     const { id, terminal } = this.detail;
     const d = this.data, task = d.byId.get(id);
@@ -686,6 +723,8 @@ export default class OrkCodex extends View {
         .when(!!task.agent, el => el.child(agentLine(t, task.agent)))
         .child(body([task.id, task.phase, stamp(task.updated_at)].filter(Boolean).join("  ·  "), t.muted))
         .when(!!task.attempt_id, el => el.child(body("Percobaan · " + task.attempt_id, t.muted)))
+        .when(!!task.profile, el => el.child(body("Profil · " + task.profile, t.accent)))
+        .when(!!task.request_id, el => el.child(this.activity(t, task)))
         .when(task.approval === "automatic", el => el.child(body("Izin tulis otomatis · " + task.paths.length + " file", t.done)))
         .when(task.approval === "manual", el => el.child(body("Izin tulis manual", t.muted)))
         .when(task.approval === "needs_scope", el => el.child(body("Claudia perlu menentukan file untuk tugas ini.", t.blocked)))

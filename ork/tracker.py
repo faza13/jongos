@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from . import hc, usage
+from . import budgets, hc, usage
 from .store import encode, now
 
 COUNTS = (
@@ -195,7 +195,11 @@ def snapshot(s):
             )
         )
         if counts["total_tokens"] is None:
+            if a["task_id"]:
+                s.sql("INSERT OR IGNORE INTO usage_gaps VALUES(?)", (sid,))
             continue
+        if a["task_id"]:
+            s.sql("DELETE FROM usage_gaps WHERE session_id=?", (sid,))
         totals.append(counts["total_tokens"])
         # A resumed conversation keeps its UUID. A concurrent older poll must not
         # overwrite a newer counter. No task revision or watcher notifications.
@@ -209,6 +213,7 @@ def snapshot(s):
         )
     return {
         "total_tokens": s.one("SELECT SUM(tokens) AS n FROM usage_totals")["n"],
+        "budgets": budgets.usage(s),
         "active_tokens": sum(totals) if totals else None,
         "measured": len(totals),
         "active": len(sessions),

@@ -41,6 +41,10 @@ Untuk beberapa tugas tulis, [jalankan tes otomatis](tes-gabungan.md) lewat `ork 
 - Daftar persetujuan membatasi perubahan yang dapat lolos review. Direktori kerja worker adalah salinan proyek. Codex berjalan dengan Full Access dan secara teknis dapat mengakses file di luar salinan. Aktifkan [review kode otomatis](review.md) sebelum laporan pertama jika diperlukan. Setelah review akhir, buka **Board → Detail tugas → Lihat diff** untuk [menerapkan atau menolak hasil](diff.md). Status `done` sendiri tidak mengubah sumber. Periksa [panduan pembersihan](cleanup.md) sebelum menghapus salinan.
 - Ork menolak hasil bila sumber berubah, ada perbedaan di luar cakupan, atau daftar file laporan tidak cocok. Untuk permintaan dengan beberapa tugas tulis, termasuk campuran Git dan folder, jalankan tes gabungan dan catat hasilnya di Herdr. Ork memeriksa kembali hasil saat review.
 
+## Menyiapkan pengiriman
+
+Untuk proyek Git setelah review akhir, jalankan `ork delivery draft R1 api` dengan ID permintaan dan alias yang benar. Pertahankan salinan sampai pengiriman selesai karena Ork memeriksa bukti lagi. [Panduan pengiriman Git](pengiriman-git.md) menjelaskan cara menyunting draf dan menentukan waktu commit, push serta penerbitan PR atau MR.
+
 ## Git worktree
 
 `ork.worktrees` uses Python 3.12's standard library and the local Git executable.

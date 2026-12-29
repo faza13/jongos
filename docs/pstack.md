@@ -52,3 +52,24 @@ Jalankan `ork doctor`. Pada bagian `pstack`, periksa `available`, direktori `roo
 | `runtime_current=null` | Identitas sesi belum terverifikasi. Ikuti [panduan pemulihan](recovery.md). |
 
 `pstack --doctor` memeriksa instalasi PStack mandiri. Ork memakai file panduannya secara langsung. Tidak ada perubahan pada konfigurasi PStack atau MCP global.
+
+## Profil worker
+
+Simpan instruksi spesialis sekali di terminal kontrol. Gunakan nama singkat tanpa spasi. Setiap profil memuat instruksi dan hingga 12 nama skill. Pilih nama dari katalog PStack yang tersedia di lingkungan worker.
+
+```sh
+ork profile add go 'Periksa kontrak HTTP dan jalankan go test ./...' --skill architect
+ork profile add qa 'Uji alur formulir dengan data fiktif.' --skill principle-test-behavior-not-implementation
+ork profile list
+```
+
+Pada pembuatan pertama, profil Go memiliki `ref` berupa `go@1`. Periksa `instructions` dan `skills` di hasil daftar. Di **Board → Alur kerja dan templat**, buka draf lalu klik **Edit** pada tahap. Pilih **go@1**, periksa instruksi dan skill di bawah kolom profil, lalu **Simpan tahap → Pratinjau**. Kosongkan kolom profil bila tidak diperlukan.
+
+Untuk tugas tunggal, gunakan `ork queue R1 api kontrak 'Cek respons pesanan' --job BE --profile go@1`. Atau minta Claudia menunjukkan daftar `worker_profiles` sebelum memakai revisi pilihanmu di `create_task` atau `plan_workflow`. Worker menerima `assignment.profile` dan membaca panduan yang tersedia lewat `pstack_read`. Laporkan skill yang belum tersedia. Profil tidak menambah izin atau menentukan `job`.
+
+```sh
+ork profile edit go@1 'Periksa pemanggil dan jalankan go test ./...' --skill architect
+ork profile delete go@2
+```
+
+`edit` mengganti instruksi dan seluruh daftar skill. `delete` mengeluarkan profil dari daftar. Tugas yang sudah dibuat dan revisi tahapnya tetap memakai instruksi lama. Draf baru yang menunjuk versi usang harus diperbarui. Jika nama yang sama dibuat lagi, nomornya berlanjut. Profil berlaku untuk semua proyek di lokasi data Ork. Hindari kredensial dan informasi privat proyek.

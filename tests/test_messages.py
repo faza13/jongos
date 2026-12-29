@@ -111,6 +111,17 @@ class Messages(Base):
         self.assertEqual(self.call(self.fe, "send_message", **reply), event)
         self.assertEqual(self.call(self.be, "messages", request_id="R"), [])
         self.assertEqual(self.call(self.lead, "messages", request_id="R")[-1]["target_task"], None)
+        question, answer = self.call(
+            self.lead, "timeline", request_id="R", after=sent["event_id"] - 1
+        )
+        self.assertEqual(
+            (question["task_id"], question["target_task"], question["worker"]),
+            (None, self.fe["task_id"], "Claudia"),
+        )
+        self.assertEqual(
+            (answer["task_id"], answer["target_task"], answer["reply_to"]),
+            (self.fe["task_id"], None, sent["event_id"]),
+        )
         self.assertEqual(
             self.s.rows("SELECT target FROM deliveries WHERE event_id=?", event["event_id"]),
             [{"target": self.lead}],

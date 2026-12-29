@@ -8,6 +8,8 @@
 
 Untuk merencanakan pekerjaan, minta Claudia membuat draf. Buka **Board → Alur kerja dan templat → Draf Claudia** untuk [mengedit tahap, memeriksa konflik dan memperkirakan slot](docs/workflow.md#merencanakan-pekerjaan-dengan-claudia). [Smart Queue](docs/smart-queue.md#kapasitas-reviewer) menyisakan kapasitas reviewer. **Monitor** menawarkan pelepasan sesi siaga dengan konfirmasi.
 
+Sebelum penugasan, tinjau [profil worker](docs/pstack.md#profil-worker) dan [pemanggil endpoint](docs/peta-proyek.md). Ikuti **Board → Detail tugas → Linimasa** untuk melihat [aktivitas satu permintaan](docs/kolaborasi.md#linimasa-permintaan). Pantau [anggaran token](docs/monitor.md#anggaran-token) di **Monitor**. Untuk menguji tampilan, gunakan [QA browser lokal](docs/qa-browser.md). Setelah review, siapkan [draf pengiriman Git](docs/pengiriman-git.md) di terminal kontrol.
+
 ## Mulai dari terminal mana pun
 
 ```sh
@@ -182,6 +184,8 @@ ork doctor
 ork start
 ```
 
+Untuk [QA browser](docs/qa-browser.md#menyiapkan-lingkungan-uji), gunakan Python dari virtualenv Playwright setiap kali memasang ulang. Opsi `-I` pada launcher mengabaikan paket di direktori pengguna.
+
 Launcher di `~/.local/bin/ork` merujuk folder sumber ini. Jika dipindahkan, jalankan ulang instalasi dari lokasi baru. Installer melindungi salinan yang diubah secara manual. CLI menyimpan data di `~/.local/share/ork` dengan SQLite dan WAL. Gunakan lokasi standar untuk panel harian. Direktori uji CLI dan panel harian memiliki registrasi terpisah. Gunakan `ork --home /path/khusus ...` atau `ORK_HOME` untuk uji CLI terpisah. Pilih direktori privat dengan izin 0700.
 
 Data lokal mencakup brief, laporan, keputusan, path, judul dan tautan. Jangan menyertakan kredensial. Gunakan repo tepercaya. Codex CLI tetap memerlukan akses ke layanan model. Pemisahan peran MCP berlaku untuk alat yang disediakan Ork dan tidak menggantikan kontrol akses sistem.
@@ -194,4 +198,4 @@ node --test tests/panel.mjs
 herdr-app check herdr/mods/ork-codex
 ```
 
-Pengujian Python menggunakan repo sementara dan simulasi konektor. Node menguji tampilan, interaksi dan perintah panel dengan antarmuka Herdr yang disimulasikan. Lihat [catatan verifikasi](docs/verification.md) untuk hasil terpisah pada terminal nyata.
+Pengujian Python menggunakan repo sementara dan simulasi konektor. Jalankan tes dari lingkungan Playwright agar tes browser lokal ikut berjalan. Node menguji tampilan, interaksi dan perintah panel dengan antarmuka Herdr yang disimulasikan. Lihat [catatan verifikasi](docs/verification.md) untuk hasil terpisah pada terminal nyata.

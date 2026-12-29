@@ -69,3 +69,49 @@ class Roles(Base):
                 {"method": "tools/call", "params": {"name": "assignment"}},
             )
         self.assertTrue(result["isError"])
+
+    def test_project_graph_requires_aliases_and_pages_impacted_callers(self):
+        from unittest.mock import patch
+
+        from ork import hc
+
+        with patch("ork.hc.launch", side_effect=lambda s, a: a):
+            actions = tools(self.s, hc.start(self.s, self.home, "Periksa kontrak")["id"])
+        graph = actions["project_graph"][1]
+        with self.assertRaises(ValueError):
+            graph([])
+        (self.api / "routes.go").write_text('router.GET("/orders/:id", show)')
+        (self.ui / "client.ts").write_text('fetch("/orders/42")\n' * 51)
+        first = graph(["api", "ui"], "GET /orders/:id")
+        self.assertEqual(first["next_offset"], 50)
+        last = graph(["api", "ui"], "GET /orders/:id", first["next_offset"])
+        self.assertIsNone(last["next_offset"])
+        edges = first["edges"] + last["edges"]
+        self.assertEqual(len(edges), 52)
+        self.assertEqual(edges[0]["kind"], "defines")
+        self.assertEqual(
+            (edges[-1]["kind"], edges[-1]["path"], edges[-1]["line"]), ("calls", "client.ts", 51)
+        )
+        self.assertNotIn("browser_qa", actions)
+        self.assertNotIn("delivery", actions)
+
+    def test_browser_qa_requires_current_ack_and_uses_bound_task(self):
+        from unittest.mock import patch
+
+        task = self.task("qa", job="QA")
+        sid = self.s.reserve(task["id"], 1)["id"]
+        actions = tools(self.s, sid)
+        self.assertNotIn("timeline", actions)
+        self.assertNotIn("project_graph", actions)
+        plan = {"url": "http://localhost:9876/", "steps": [{"action": "layout"}]}
+        test = actions["browser_qa"][1]
+        with self.assertRaises(ValueError):
+            test(**plan)
+        actions["ack"][1](1)
+        with patch.dict("sys.modules", {"playwright": None}):
+            report = test(**plan)
+        self.assertEqual(report["state"], "FAIL")
+        self.assertEqual(report["task_id"], task["id"])
+        self.s.sql("UPDATE sessions SET brief_rev=2 WHERE id=?", (sid,))
+        with self.assertRaises(ValueError):
+            test(**plan)

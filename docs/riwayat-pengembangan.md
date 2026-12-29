@@ -6,6 +6,17 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Enam prioritas sedang
+
+- **ORK-023.** [Profil worker](pstack.md#profil-worker) menyimpan instruksi dan skill yang dapat ditinjau. Ork mengikat revisi yang dipilih supaya suntingan berikutnya tidak mengubah tugas berjalan atau tugas perbaikan.
+- **ORK-018.** [Linimasa](kolaborasi.md#linimasa-permintaan) menggabungkan aktivitas lintas proyek sesuai urutan event. ID sesi membedakan percobaan dengan nama worker yang sama. Pesan menampilkan pengirim aslinya.
+- **ORK-022.** [Monitor](monitor.md#anggaran-token) memperingatkan saat pemakaian mendekati anggaran permintaan, proyek atau sesi. Sesi tanpa sampel terbaru ditandai agar total parsial tidak disalahartikan.
+- **ORK-019.** [Peta proyek](peta-proyek.md) menelusuri deklarasi dan pemanggil endpoint beserta referensi basis data. Claudia menunjukkan bukti file dan baris serta batas pembacaan sumber.
+- **ORK-020.** [QA browser](qa-browser.md) menjalankan rencana formulir pada aplikasi uji lokal. Laporan dan PNG disimpan di folder data privat agar hasil dapat ditinjau tanpa menambah file di proyek.
+- **ORK-021.** [Pengiriman Git](pengiriman-git.md) menyiapkan draf setelah review. Commit memakai indeks sementara agar perubahan pengguna tetap terpisah. Push dan publikasi PR atau MR menunggu perintah masing-masing.
+
+Perbarui panel dan [lanjutkan Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) agar sesi memakai alat baru. Sesi worker lama dapat menyelesaikan penugasan sebelumnya. Lihat [hasil uji dan batas verifikasi](verification.md#enam-prioritas-sedang).
+
 ### Enam prioritas tinggi
 
 - **ORK-014.** [Pratinjau workflow](workflow.md#memeriksa-konflik-file) menunjukkan jalur dan penulis yang bertabrakan sebelum salinan dibuat. Reservasi memeriksa penulis aktif lagi agar dua peluncuran bersamaan tidak mengambil file yang sama.

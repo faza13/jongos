@@ -6,9 +6,12 @@ import subprocess
 import sys
 
 from . import (
+    budgets,
     changes,
     cleanup,
     dashboard,
+    delivery,
+    graph,
     guidance,
     hc,
     integration,
@@ -16,15 +19,24 @@ from . import (
     limits,
     mcp,
     memory,
+    profiles,
+    qa,
     reviews,
     scheduler,
+    timeline,
     workflow,
 )
 from .store import Store, clean, need
 
 MODULES = {
+    "graph": graph,
+    "qa": qa,
+    "delivery": delivery,
+    "budget": budgets,
     "integration": integration,
     "memory": memory,
+    "profile": profiles,
+    "timeline": timeline,
     "code-review": reviews,
     "diff": changes,
     "cleanup": cleanup,
@@ -136,6 +148,8 @@ def handle(s, a):
         data = dashboard.status(s, True)
         if cmd == "dashboard":
             data["notify_dir"] = str(s.notify)
+            if getattr(a, "timeline", None):
+                data["timeline"] = timeline.read(s, a.timeline, latest=a.timeline_limit)
         return data
     if cmd == "idea":
         return dashboard.idea(s, a.text)
@@ -162,6 +176,7 @@ def handle(s, a):
             depends_on=a.depends_on,
             job=a.job,
             paths=a.path,
+            profile=a.profile,
         )
     if cmd == "schedule":
         return scheduler.schedule(s, a.id, a.revision, a.priority, a.pause)
@@ -226,7 +241,11 @@ def main():
     add("monitor")
     add("usage")
     for cmd in ("dashboard", "explorer", "status", "inbox"):
-        add(cmd).add_argument("--json", action="store_true")
+        p = add(cmd)
+        p.add_argument("--json", action="store_true")
+        if cmd == "dashboard":
+            p.add_argument("--timeline")
+            p.add_argument("--timeline-limit", type=int, default=40)
     add("mcp", "sid")
     projects = add("project").add_subparsers(dest="action", required=True)
     projects.add_parser("list")
@@ -269,6 +288,7 @@ def main():
         action="append",
         help="File relatif untuk izin tulis otomatis. Ulangi untuk setiap file.",
     )
+    p.add_argument("--profile", help="Nama dan revisi dari ork profile list, misalnya go@1")
     p.add_argument("--job", help="Kode pekerjaan worker, misalnya FE, BE, QA, DOCS")
     p.add_argument("--depends-on", action="append", help="ID tugas prasyarat. Bisa diulang.")
     p = add("schedule", "id", "revision")
@@ -325,6 +345,8 @@ def main():
                     and args.action in ("run", "retest")
                     and value["state"] != "PASS"
                 ):
+                    sys.exit(2)
+                if args.cmd == "qa" and value["state"] != "PASS":
                     sys.exit(2)
                 if args.cmd == "sync" and value.get("complete") is False:
                     sys.exit(2)

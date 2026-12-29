@@ -259,7 +259,7 @@ def assignment(s, task):
     return {"code_review": info}
 
 
-def finish(s, task, report):
+def finish(s, task, report, detail):
     """Validate the independent read. Findings reopen the original writer, never its grant."""
     if report["outcome"] == "BLOCKED":
         return False
@@ -287,7 +287,7 @@ def finish(s, task, report):
         "UPDATE code_review_rounds SET review_report_id=? WHERE review_task_id=?",
         (report["report_id"], task["id"]),
     )
-    s.change(task["id"], "done", report["summary"][:600], "lead")
+    s.change(task["id"], "done", report["summary"][:600], "lead", detail=detail)
     if passed:
         s.event(tid, "code_review_pass", f"Review kode lulus · {report['report_id']}", "lead")
         return True

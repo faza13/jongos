@@ -7,6 +7,8 @@
 - Jika tes gagal atau terputus, periksa `ork integration status ID_PERMINTAAN`. Baca [riwayat perbaikan](tes-gabungan.md#mengizinkan-perbaikan-terbatas) sebelum meminta putaran baru.
 - Jika penerapan sudah berhasil dan ingin dibatalkan, pilih **Lihat diff → Tinjau pemulihan**. [Periksa semua file](diff.md#restaurasi-setelah-penerapan) sebelum mengonfirmasi.
 - Jika penerapan terputus, ikuti [pemulihan file dan cadangan](diff.md#jika-penerapan-terhenti). Jangan menghapus salinan yang masih dibutuhkan. Mulai pemeriksaan disk dengan [pratinjau saja](cleanup.md) lewat `ork cleanup --preview`.
+- Jika worker dicoba ulang, buka **Board → Detail tugas → Linimasa**. Bandingkan ID sesi pada setiap aktivitas. Nama tampilan dapat dipakai ulang.
+- Jika pengiriman Git terputus, jalankan `ork delivery show R1 api` dengan ID permintaan dan alias proyek yang benar. [Periksa keadaan remote](pengiriman-git.md#jika-pengiriman-terputus) sebelum mengulang perintah.
 
 ## Saat pekerjaan tampak berhenti
 

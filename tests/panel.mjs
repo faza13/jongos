@@ -928,12 +928,12 @@ test('Workflow template can be edited and previewed before queue and start', asy
   const calls=[]
   view.sync=(_,action)=>calls.push(action)
   const field=()=>{let value='';return {value:()=>value,set_value:v=>{value=v}}}
-  view.flowFields=Object.fromEntries(['request','project','job','brief','depends_on','paths','priority'].map(k=>[k,field()]))
+  view.flowFields=Object.fromEntries(['request','project','job','profile','brief','depends_on','paths','priority'].map(k=>[k,field()]))
   const click=id=>{assert.ok(clicks.has(id),id);clicks.get(id)(null,{notify(){}});render()}
   render()
   click('open-flow')
   assert.deepEqual(calls[0].args,['workflow','templates'])
-  calls[0].result({templates:[{id:'feature',name:'Implementasi fitur'}]})
+  calls[0].result({templates:[{id:'feature',name:'Implementasi fitur'}],profiles:[{ref:'dba@2',instructions:'Periksa indeks',skills:['architect']}]})
   view.flowFields.request.set_value('R1')
   render()
   click('template-feature')
@@ -941,6 +941,8 @@ test('Workflow template can be edited and previewed before queue and start', asy
   calls[1].result({request_id:'R1',stages:[{id:'be',project:'api',job:'BE',brief:'Kerjakan',depends_on:[]}]})
   render()
   click('edit-be')
+  click('pick-dba@2')
+  assert.ok(texts.includes('Periksa indeks') && texts.includes('Skill · architect'))
   view.flowFields.job.set_value('DATA')
   view.flowFields.paths.set_value('a.txt, b.txt')
   render()
@@ -950,6 +952,7 @@ test('Workflow template can be edited and previewed before queue and start', asy
   assert.deepEqual(args.slice(0,3),['workflow','preview','--draft-json'])
   const draft=JSON.parse(args[3])
   assert.equal(draft.stages[0].job,'DATA')
+  assert.equal(draft.stages[0].profile,'dba@2')
   assert.deepEqual(draft.stages[0].paths,['a.txt','b.txt'])
   const data={request_id:'R1',levels:[['be']],stages:[{...draft.stages[0],blocked_by:[],blockers:[],state:'draft'}]}
   calls[2].result({...data,conflicts:['Konflik file a.txt']})
@@ -1070,17 +1073,64 @@ test('Editing a planned stage keeps an exact filename containing a comma',async 
   const calls=[]
   view.sync=(_,action)=>calls.push(action)
   const field=()=>{let value='';return {value:()=>value,set_value:v=>{value=v}}}
-  view.flowFields=Object.fromEntries(['request','project','job','brief','depends_on','paths','priority','test_plan'].map(k=>[k,field()]))
+  view.flowFields=Object.fromEntries(['request','project','job','profile','brief','depends_on','paths','priority','test_plan'].map(k=>[k,field()]))
   const click=id=>{clicks.get(id)(null,{notify(){}});render()}
   render()
   click('open-flow')
   click('plan-R')
   calls[1].result({request_id:'R',test_plan:'cek',stages:[
-    {id:'be',project:'api',job:'BE',brief:'Isi',depends_on:[],paths:['a,b.txt']}]})
+    {id:'be',project:'api',job:'BE',brief:'Isi',profile:'go@1',depends_on:[],paths:['a,b.txt']}]})
   render()
   click('edit-be')
   view.flowFields.brief.set_value('Ubah')
   click('save-stage')
   click('preview-flow')
   assert.deepEqual(JSON.parse(calls[2].args[3]).stages[0].paths,['a,b.txt'])
+  assert.equal(JSON.parse(calls[2].args[3]).stages[0].profile,'go@1')
+})
+
+test('Task timeline follows the request across projects, refreshes and closes', async t => {
+  const task = {...named.tasks[0], request_id:'R1', profile:'go@1'}
+  const data = {...JSON.parse(panel()),...named, tasks:[task]}
+  const {view,render} = await createPanel('Board',data)
+  const previous = exec
+  t.after(()=>{exec=previous})
+  const calls=[]
+  const evt={id:7,attempt_id:'previous',request_id:'R1',worker:'Bea [QA]',task_id:'other',project:'ui',at:new Date().toISOString(),
+    summary:'Uji kirim',kind:'running',files:['form.vue'],checks:['form · PASS']}
+  exec=async (_,args)=>{
+    calls.push(args)
+    return {code:0,stdout:JSON.stringify({...data,timeline:[{...evt,summary:'Terbaru '+calls.length}, {...evt,id:8,request_id:'R2',summary:'Tidak terkait'}]})}
+  }
+  let pending
+  const cx={spawn(fn){pending=fn(cx)},notify(){}}
+  view.detail = {id:task.id}
+  render()
+  assert.ok(texts.includes('Profil · go@1'))
+  clicks.get('timeline')(null,cx)
+  await pending
+  render()
+  assert.deepEqual(calls[0],['dashboard','--json','--timeline','R1','--timeline-limit','40'])
+  assert.ok(texts.includes('Sesi · previous'))
+  assert.ok(texts.includes('Terbaru 1') && texts.includes('File · form.vue') && texts.includes('Tes · form · PASS'))
+  assert.ok(texts.some(x=>x.includes('Bea [QA]')) && !texts.includes('Tidak terkait'))
+  view.sync(cx)
+  await pending
+  render()
+  assert.ok(texts.includes('Terbaru 2'))
+  clicks.get('timeline')(null,cx)
+  render()
+  assert.ok(!texts.includes('Terbaru 2'))
+})
+
+test('Monitor warns at the token threshold and distinguishes partial counts',async ()=>{
+  const {view,render}=await createPanel('Monitor',{limits})
+  view.usage={sessions:[],measured:0,active:0,budgets:[
+    {scope:'project',key:'api',limit:1000,tokens:800,unmeasured:1,sessions:2,state:'warning'},
+    {scope:'request',key:'R1',limit:300,tokens:410,unmeasured:0,sessions:1,state:'reached'},
+    {scope:'worker',key:'a1',display_name:'Bea',limit:900,tokens:null,unmeasured:1,sessions:1,state:'unknown'}]}
+  render()
+  assert.ok(texts.includes('Mendekati batas · 800 dari 1.000 token · 1/2 sesi belum terukur'))
+  assert.ok(texts.includes('Batas tercapai · 410 dari 300 token'))
+  assert.ok(texts.includes('Worker · Bea · a1') && texts.some(x=>x.startsWith('Belum terukur dari 900')))
 })

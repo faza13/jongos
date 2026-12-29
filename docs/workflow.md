@@ -52,6 +52,7 @@ Edit `R1.json`. Tentukan proyek dan pekerjaan worker lewat `project` dan `job`. 
 
 - Gunakan `request_id` baru untuk setiap workflow. Beri setiap tahap `id` unik dalam permintaan itu.
 - Isi `depends_on` dengan ID tahap langsung. Gunakan `[]` untuk tahap awal. Urutan baris boleh berbeda dari urutan eksekusi.
+- Pilih [profil worker](pstack.md#profil-worker) saat mengedit tahap atau tambahkan `"profile":"go@1"` pada JSON. Periksa revisinya dengan `ork profile list`. Jika profil berubah sebelum **Buat tugas**, pilih revisi baru dan ulangi pratinjau. Revisi tugas yang sudah dibuat mempertahankan profil semula.
 - Tambahkan `paths` hanya jika worker perlu mengubah file. Cantumkan setiap nama file relatif secara tepat. Ork menolak daftar kosong, direktori, glob, symlink, `..` dan metadata Git. Tanpa `paths`, tahap memakai mode `read`.
 - Jika perlu, atur `priority` dengan bilangan bulat 0 sampai 100. Nilai awal 50. Angka lebih besar mendapat giliran lebih dahulu saat prasyarat siap.
 - Hanya dependensi langsung yang bisa memberikan referensi salinan hasil tulis melalui `dependency_results`. Karena itu, `review` juga merujuk `be` dan `fe`. Laporan tugas baca tidak otomatis masuk ke instruksi worker berikutnya.

@@ -185,6 +185,19 @@ class Store:
         self.sql(
             "CREATE INDEX IF NOT EXISTS project_notes_by_alias ON project_notes(project,approved)"
         )
+        self.sql("""CREATE TABLE IF NOT EXISTS event_context(
+            event_id INTEGER PRIMARY KEY REFERENCES events, request_id TEXT NOT NULL,
+            attempt_id TEXT REFERENCES sessions, detail TEXT)""")
+        self.sql(
+            "CREATE INDEX IF NOT EXISTS events_by_request ON event_context(request_id,event_id)"
+        )
+        self.sql("""CREATE TABLE IF NOT EXISTS worker_profiles(
+            ref TEXT PRIMARY KEY,name TEXT NOT NULL,body TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1)""")
+        self.sql(
+            "CREATE UNIQUE INDEX IF NOT EXISTS active_profile ON worker_profiles(name) WHERE active"
+        )
+        self.sql("""CREATE TABLE IF NOT EXISTS task_profiles(
+            task_id TEXT PRIMARY KEY REFERENCES tasks, ref TEXT NOT NULL REFERENCES worker_profiles)""")
         self.sql("""CREATE TABLE IF NOT EXISTS messages(
             event_id INTEGER PRIMARY KEY REFERENCES events, request_id TEXT NOT NULL,
             sender TEXT NOT NULL REFERENCES sessions, message_id TEXT NOT NULL,
@@ -201,6 +214,11 @@ class Store:
         self.sql("""CREATE TABLE IF NOT EXISTS usage_totals(
             thread TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions,
             tokens INTEGER NOT NULL, counts TEXT NOT NULL, sampled_at TEXT NOT NULL)""")
+        self.sql("""CREATE TABLE IF NOT EXISTS usage_gaps(
+            session_id TEXT PRIMARY KEY REFERENCES sessions)""")
+        self.sql("""CREATE TABLE IF NOT EXISTS token_budgets(
+            scope TEXT NOT NULL,key TEXT NOT NULL,tokens INTEGER NOT NULL CHECK(tokens>0),
+            PRIMARY KEY(scope,key))""")
         self.sql("""CREATE TABLE IF NOT EXISTS dependency_reviews(
             task_id TEXT PRIMARY KEY REFERENCES tasks, report_id TEXT NOT NULL REFERENCES reports,
             digest TEXT NOT NULL, verdict TEXT NOT NULL)""")
@@ -278,11 +296,22 @@ class Store:
     def revision(self):
         return self.sql("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
 
-    def event(self, tid, kind, summary, target=None):
+    def event(self, tid, kind, summary, target=None, *, request_id=None, detail=None):
         eid = self.sql(
             "INSERT INTO events(task_id,kind,summary,at) VALUES(?,?,?,?)",
             (tid, kind, summary[:600], now()),
         ).lastrowid
+        if tid:
+            self.sql(
+                """INSERT INTO event_context
+                     SELECT ?,request_id,attempt_id,? FROM tasks WHERE id=?""",
+                (eid, encode(detail) if detail else None, tid),
+            )
+        elif request_id:
+            self.sql(
+                "INSERT INTO event_context VALUES(?,?,NULL,?)",
+                (eid, request_id, encode(detail) if detail else None),
+            )
         if target == "lead":
             lead = self.lead()
             target = lead and lead["id"]
@@ -418,7 +447,12 @@ class Store:
         depends_on=None,
         job=None,
         paths=None,
+        profile=None,
+        *,
+        previous_task=None,
     ):
+        from . import profiles
+
         key = (slug(request_id), slug(project), slug(slice_id))
         details = (clean(brief), mode, encode(depends_on or []), job_for(job, slice_id))
         need(mode in ("read", "write"), "Jenis tugas tidak valid")
@@ -434,6 +468,10 @@ class Store:
                 optional=True,
             )
             if existing:
+                need(
+                    (profiles.assigned(self, existing["id"]) or {}).get("ref") == profile,
+                    "Profil tugas berbeda. Gunakan ID bagian baru.",
+                )
                 need(
                     (existing["title"], existing["mode"], existing["depends"], existing["job"])
                     == details,
@@ -463,6 +501,15 @@ class Store:
                 "INSERT INTO tasks(id,request_id,project,slice_id,title,mode,depends,job,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
                 (tid, *key, *details, now()),
             )
+            if profile is not None:
+                if previous_task is None:
+                    profiles.selected(self, profile)
+                else:
+                    need(
+                        (profiles.assigned(self, previous_task) or {}).get("ref") == profile,
+                        "Profil tugas revisi berubah.",
+                    )
+                self.sql("INSERT INTO task_profiles VALUES(?,?)", (tid, profile))
             self.event(tid, "queued", brief)
             task = self.task(tid)
             if paths is not None:
@@ -472,14 +519,14 @@ class Store:
                 return {**task, **grant, "paths": paths}
             return task
 
-    def change(self, tid, state, summary, target=None, *, event_kind=None):
+    def change(self, tid, state, summary, target=None, *, event_kind=None, detail=None):
         if state in ("starting", "cancelled"):
             self.sql("DELETE FROM schedules WHERE task_id=?", (tid,))
         self.sql(
             "UPDATE tasks SET state=?,summary=?,updated_at=?,revision=revision+1 WHERE id=?",
             (state, summary, now(), tid),
         )
-        return self.event(tid, event_kind or state, summary, target)
+        return self.event(tid, event_kind or state, summary, target, detail=detail)
 
     def _check_ready(self, task, revision):
         from .jobs import dependency_results

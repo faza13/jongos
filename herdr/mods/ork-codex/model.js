@@ -16,7 +16,12 @@ const states = {
 const tags = {
   auto_grant: "Izin tulis otomatis", grant: "Izin tulis manual", registry: "Daftar proyek",
   scheduled: "Dijadwalkan", unscheduled: "Jadwal dilepas", queue_error: "Kendala antrean",
-  dependency_review: "Review dependensi",
+  dependency_review: "Review dependensi", browser_qa:"QA browser", message:"Pesan",
+  integration:"Konfirmasi tes gabungan", integration_start:"Tes dimulai", integration_result:"Hasil tes",
+  integration_repair:"Perbaikan", budget:"Anggaran", profile:"Profil worker", workflow_plan:"Draf alur",
+  delivery_draft:"Draf Git", delivery_committed:"Commit lokal", delivery_pushing:"Mengirim branch",
+  delivery_pushed:"Branch terkirim", delivery_publishing:"Menerbitkan", delivery_published:"Terbit",
+  delivery_uncertain:"Periksa publikasi",
   blocked: "Terhambat", waiting: "Menunggu", failed: "Gagal", issues: "Kendala", paused: "Dijeda",
   running: "Berjalan", working: "Bekerja", active: "Aktif", assigned: "Ditugaskan", starting: "Memulai",
   review: "Ditinjau", reviewing: "Meninjau", verifying: "Verifikasi", testing: "Pengujian",
@@ -63,6 +68,9 @@ export function dashboard(json, minimumRevision = 0) {
   if (!record(d) || !Number.isSafeInteger(d.revision) || d.revision < minimumRevision ||
       !["projects", "workers", "tasks", "decisions", "history", "items", "ideas"].every(k => records(d[k])) ||
       !(d.coordinator == null || record(d.coordinator)) ||
+      !(d.timeline == null || records(d.timeline) && d.timeline.every(e => validId(e.request_id) &&
+        Number.isSafeInteger(e.id) && text(e.worker) && Array.isArray(e.files) && e.files.every(text) &&
+        Array.isArray(e.checks) && e.checks.every(text))) ||
       !d.tasks.every(t => validId(t.id) && validReport(t.report) &&
         (t.depends == null || Array.isArray(t.depends) && t.depends.every(validId)) &&
         (t.auto_dispatch == null || typeof t.auto_dispatch === "boolean") &&

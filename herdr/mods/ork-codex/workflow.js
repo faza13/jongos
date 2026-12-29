@@ -3,7 +3,7 @@ import { row, col, line, body, card, scroll, button, section, status } from "./u
 
 const labels = {
   test_plan: "Rencana tes", request: "ID permintaan", project: "Alias proyek", job: "Kode worker",
-  brief: "Instruksi", depends_on: "Tahap sebelumnya, pisahkan dengan koma",
+  profile: "Profil opsional, misalnya go@1", brief: "Instruksi", depends_on: "Tahap sebelumnya, pisahkan dengan koma",
   paths: "File tulis, pisahkan dengan koma atau gunakan larik JSON", priority: "Prioritas 0–100"
 };
 
@@ -28,7 +28,7 @@ function run(view, cx, args, receive) {
 export function openWorkflow(view, cx) {
   view.flow = {};
   view.flowFields.request.set_value("");
-  run(view, cx, ["templates"], data => {view.flow.templates = data.templates;});
+  run(view, cx, ["templates"], data => {view.flow.templates = data.templates; view.flow.profiles = data.profiles;});
 }
 
 function edit(view, stage) {
@@ -48,6 +48,14 @@ function editor(t, view, flow) {
   for (const key of Object.keys(fields)) {
     if (key === "request" || key === "test_plan") continue;
     box.child(line(labels[key], t.muted, 11)).child(row().child(view.input(t,fields[key])));
+    if (key === "profile") {
+      for (const p of flow.profiles || []) {
+        box.child(button(t,"pick-" + p.ref,p.ref,() => {fields.profile.set_value(p.ref);}));
+      }
+      const selected = flow.profiles?.find(p => p.ref === fields.profile.value().trim());
+      if (selected) box.child(body(selected.instructions,t.foreground))
+        .child(body("Skill · " + (selected.skills.join(", ") || "Tanpa tambahan"),t.muted));
+    }
   }
   const value = key => fields[key].value().trim();
   const list = key => value(key).split(",").map(v => v.trim()).filter(Boolean);
@@ -65,6 +73,7 @@ function editor(t, view, flow) {
       .child(button(t, "save-stage", "Simpan tahap", valid && (() => {
         const revised = {id:stage.id, project:value("project"), job:value("job"),
           brief:value("brief"), priority:Number(value("priority")), depends_on:list("depends_on")};
+        if (value("profile")) revised.profile = value("profile");
         if (paths.length) revised.paths = paths;
         const stages = flow.draft.stages, index = stages.indexOf(stage);
         if (index === -1) stages.push(revised);
@@ -88,6 +97,7 @@ function draftView(t, view, flow, ready) {
           draft.stages = draft.stages.filter(s => s !== stage);
         }))))
       .child(body(stage.brief,t.foreground))
+      .when(!!stage.profile, el => el.child(body("Profil · " + stage.profile, t.accent)))
       .child(body(stage.project + " · " + (stage.paths ? "Tulis " + stage.paths.join(", ") : "Baca"),t.muted))
       .child(body(stage.depends_on.length ? "Setelah " + stage.depends_on.join(", ") : "Tahap awal",t.muted)));
   }
@@ -121,6 +131,7 @@ function levels(t, data) {
         .child(row().child(line(id + " · " + stage.job + " · " + stage.project, t.foreground).flex_1().font_semibold())
           .child(status(t,stage.state)))
         .child(body(stage.brief,t.foreground))
+      .when(!!stage.profile, el => el.child(body("Profil · " + stage.profile, t.accent)))
         .child(body((stage.paths ? "Tulis " + stage.paths.join(", ") : "Baca") + " · Prioritas " + stage.priority,t.muted));
       if (stage.depends_on.length) node.child(body("Setelah " + stage.depends_on.join(", "), t.accent));
       if (stage.task_id) node.child(body(stage.task_id, t.muted));

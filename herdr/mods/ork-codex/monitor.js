@@ -172,6 +172,19 @@ function usageCard(t, view) {
   const box = card(t).gap(9);
   if (view.usageError) box.child(body("Gagal memperbarui penggunaan. Segarkan untuk mencoba lagi.", t.blocked));
   if (!data) return box.child(line(view.readingUsage ? "Memuat penggunaan…" : "Belum ada data Codex.", t.muted));
+  if (data.budgets?.length) {
+    box.child(section(t,"Anggaran token",data.budgets.length));
+    for (const item of data.budgets) {
+      const scope = {project:"Proyek",request:"Permintaan",worker:"Worker"}[item.scope];
+      const title = [scope,item.display_name,item.key].filter(Boolean).join(" · ");
+      const warning = item.state === "reached" ? "Batas tercapai" : item.state === "warning" ? "Mendekati batas" : "";
+      const missing = item.unmeasured ? item.unmeasured + "/" + item.sessions + " sesi belum terukur" : "";
+      const usage = (item.tokens == null ? "Belum terukur" : tokens(item.tokens)) + " dari " + tokens(item.limit) + " token";
+      box.child(col(3).child(body(title,t.foreground).font_semibold())
+        .child(body([warning,usage,missing].filter(Boolean).join(" · "), warning || missing ? t.blocked : t.muted)));
+    }
+    box.child(body("Peringatan mulai 80%. Worker tetap berjalan.", t.muted));
+  }
   if (quota) {
     for (const [key, fallback] of [["primary", "Utama"], ["secondary", "Kedua"]]) {
       const q = quota[key];
@@ -195,6 +208,7 @@ function usageCard(t, view) {
       .child(row().child(line(session.display_name, t.foreground).font_medium().flex_1())
         .child(line(tokens(session.total_tokens), t.accent).font_semibold()))
       .when(!!session.task_id, el => el.child(workerStats(t, session)))
+      .when(!!session.task_id && !!session.session_id, el => el.child(body("ID sesi · " + session.session_id, t.muted)))
       .child(body(session.total_tokens == null ? "Belum terukur" :
         "Masuk " + tokens(session.input_tokens) + " · Keluar " + tokens(session.output_tokens) +
         " · Cache " + tokens(session.cached_input_tokens) + " · " + stamp(session.timestamp), t.muted)));

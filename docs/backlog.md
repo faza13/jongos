@@ -2,22 +2,11 @@
 
 [Indeks dokumentasi](README.md) · [Riwayat pengembangan](riwayat-pengembangan.md) · [Hasil verifikasi](verification.md)
 
-Per 29 Desember 2026, **16 fitur sudah diimplementasikan** dan **10 usulan belum dijadwalkan**. Lihat [hasil dan batas pengujian](verification.md#enam-prioritas-tinggi) untuk enam fitur terbaru.
+Per 29 Desember 2026, **22 fitur sudah diimplementasikan** dan **4 usulan belum dijadwalkan**. Lihat [hasil dan batas pengujian](verification.md#enam-prioritas-sedang) untuk enam fitur terbaru.
 
 ## Usulan fitur
 
-ORK-018 hingga ORK-027 berstatus **Diusulkan**. Nomor dan ID mengikuti daftar awal agar rujukan lama tetap berlaku.
-
-### Prioritas sedang · 7–12
-
-| No. | ID | Fitur | Kriteria selesai |
-|---|---|---|---|
-| 7 | ORK-018 | Agent Live Timeline | Pengguna dapat mengikuti urutan aktivitas seluruh worker dalam satu permintaan, termasuk file yang dikerjakan, tes, diskusi dan kendala. Setiap entri menunjukkan waktu, worker dan tugas asal. |
-| 8 | ORK-019 | Project Knowledge Graph | Ork memetakan hubungan antar-repo, layanan, endpoint dan basis data. Saat sebuah endpoint berubah, Claudia dapat menunjukkan pemanggil yang terdampak beserta rujukan ke kode sumber. |
-| 9 | ORK-020 | Browser QA Agent | Worker membuka aplikasi di lingkungan uji, mencoba alur formulir dan memeriksa tampilan. Laporan memuat langkah, hasil yang diharapkan, hasil aktual dan tangkapan layar. |
-| 10 | ORK-021 | Git Delivery Center | Ork menyiapkan branch, pesan commit dan draf PR/MR yang memuat perubahan serta hasil tes. Pengguna dapat menyunting draf dan menentukan kapan melakukan push atau menerbitkan PR/MR. |
-| 11 | ORK-022 | Token Budget Management | Pengguna dapat menetapkan anggaran token per permintaan, proyek atau worker. [Monitor](monitor.md) memperingatkan sebelum batas tercapai dan menandai penggunaan yang belum terukur. |
-| 12 | ORK-023 | Reusable Worker Profiles | Pengguna dapat menyimpan dan memakai ulang profil spesialis seperti Go Backend, Laravel, Nuxt, DBA, QA dan UI Designer. Setiap profil memuat instruksi dan daftar skill yang dapat ditinjau sebelum penugasan. |
+ORK-024 hingga ORK-027 berstatus **Diusulkan**. Nomor dan ID mengikuti daftar awal agar rujukan lama tetap berlaku.
 
 ### Pengembangan lanjutan · 13–16
 
@@ -27,6 +16,17 @@ ORK-018 hingga ORK-027 berstatus **Diusulkan**. Nomor dan ID mengikuti daftar aw
 | 14 | ORK-025 | Desktop Notifications | macOS memberi tahu pengguna saat tugas selesai, gagal, terhambat atau membutuhkan keputusan. Notifikasi menyebut proyek dan tugas serta membuka detail yang sesuai di Ork. |
 | 15 | ORK-026 | Session Handoff | Worker pengganti menerima ringkasan konteks, progres, keputusan, file terkait dan langkah tersisa. Ia dapat melanjutkan tugas dari hasil terakhir dengan cakupan izin yang sama. |
 | 16 | ORK-027 | Multi-Model Support | Pengguna dapat memilih model yang tersedia secara terpisah untuk perencana, pelaksana, reviewer dan QA. Detail tugas mencatat model yang benar-benar digunakan oleh setiap peran. |
+
+## Enam prioritas sedang yang sudah tersedia
+
+| No. | ID | Fitur dan panduan | Kriteria selesai |
+|---|---|---|---|
+| 7 | ORK-018 | [Agent Live Timeline](kolaborasi.md#linimasa-permintaan) | Pengguna dapat mengikuti urutan aktivitas seluruh worker dalam satu permintaan, termasuk file yang dikerjakan, tes, diskusi dan kendala. Setiap entri menunjukkan waktu, worker dan tugas asal. |
+| 8 | ORK-019 | [Project Knowledge Graph](peta-proyek.md) | Ork memetakan hubungan antar-repo, layanan, endpoint dan basis data. Saat sebuah endpoint berubah, Claudia dapat menunjukkan kandidat pemanggil yang terdampak beserta rujukan ke kode sumber. |
+| 9 | ORK-020 | [Browser QA Agent](qa-browser.md) | Worker QA membuka aplikasi uji lokal lewat Playwright, mencoba alur formulir dan memeriksa tampilan. Laporan memuat langkah, hasil yang diharapkan, hasil aktual dan tangkapan layar. |
+| 10 | ORK-021 | [Git Delivery Center](pengiriman-git.md) | Ork menyiapkan branch, pesan commit dan draf PR/MR yang memuat perubahan serta hasil tes. Pengguna dapat menyunting draf dan menentukan kapan melakukan push atau menerbitkan PR/MR. |
+| 11 | ORK-022 | [Token Budget Management](monitor.md#anggaran-token) | Pengguna dapat menetapkan anggaran token per permintaan, proyek atau worker. [Monitor](monitor.md) memperingatkan mulai 80% dan menandai penggunaan yang belum terukur. |
+| 12 | ORK-023 | [Reusable Worker Profiles](pstack.md#profil-worker) | Pengguna dapat menyimpan dan memakai ulang profil spesialis seperti Go Backend, Laravel, Nuxt, DBA, QA dan UI Designer. Setiap profil memuat instruksi dan daftar skill yang dapat ditinjau sebelum penugasan. |
 
 ## Enam prioritas tinggi yang sudah tersedia
 

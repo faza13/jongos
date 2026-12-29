@@ -2,7 +2,9 @@
 
 Di **Herdr → Inbox**, klik **Sinkronkan** untuk mengambil daftar pribadi. Pilih **Semua**, **GitLab**, **ClickUp** atau **GitHub** dan gunakan kotak pencarian. **Buka** membuka tautan yang lolos pemeriksaan di peramban. **Segarkan** membaca ulang keadaan lokal tanpa meminta data ke penyedia.
 
-Ork hanya membaca metadata. Setiap judul dan tautan diperlakukan sebagai data. Sinkronisasi tidak membuat tugas, menulis komentar, mengganti status, mengirim review, atau menugaskan worker. Tidak ada pengambilan terjadwal.
+Sinkronisasi Inbox hanya membaca metadata. Setiap judul dan tautan diperlakukan sebagai data. Sinkronisasi tidak membuat tugas, menulis komentar, mengganti status, mengirim review, atau menugaskan worker. Tidak ada pengambilan terjadwal.
+
+Untuk mengirim perubahan dari tugas yang sudah ditinjau, ikuti [panduan pengiriman Git](pengiriman-git.md). Perintah `ork delivery` terpisah dari sinkronisasi Inbox. Hanya langkah `push` dan `publish` yang menghubungi remote.
 
 ## Pilih daftar yang dibutuhkan
 

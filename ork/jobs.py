@@ -44,6 +44,7 @@ class Agent:
     def assignment(self):
         from .memory import approved
         from .messages import peers
+        from .profiles import assigned
 
         a, t = self.context()
         grant = self.s.one("SELECT paths FROM grants WHERE task_id=?", t["id"], optional=True)
@@ -51,6 +52,7 @@ class Agent:
             "task_id": t["id"],
             "request_id": t["request_id"],
             "peers": peers(self.s, t),
+            "profile": assigned(self.s, t["id"]),
             "project_memory": approved(self.s, t["project"]),
             "attempt_id": a["id"],
             "project": t["project"],
@@ -87,11 +89,30 @@ class Agent:
                     self.s.change(t["id"], "running", "Worker menerima tugas")
         return {"ack": revision}
 
-    def progress(self, phase, summary):
+    def progress(self, phase, summary, files=None, checks=None):
+        files = [] if files is None else files
+        checks = [] if checks is None else checks
+        for items in (files, checks):
+            need(
+                isinstance(items, list) and len(items) <= 30,
+                "Gunakan daftar berisi maksimal 30 entri.",
+            )
+            for item in items:
+                clean(item, 500)
+        for path in files:
+            need(
+                not Path(path).is_absolute() and ".." not in Path(path).parts,
+                "Gunakan path relatif proyek.",
+            )
         with self.s.tx():
             _, t = self.context("running")
             self.s.sql("UPDATE tasks SET phase=? WHERE id=?", (clean(phase, 64), t["id"]))
-            self.s.change(t["id"], "running", clean(summary, 500))
+            self.s.change(
+                t["id"],
+                "running",
+                clean(summary, 500),
+                detail={"phase": phase, "files": files, "checks": checks},
+            )
         return {"ok": True}
 
     def request_decision(self, question, options, recommendation):
@@ -189,10 +210,18 @@ class Agent:
                 review = reviews.target(self.s, t) if outcome == "ISSUES" and evidence else None
                 _validate_evidence(Path(a["root"]), evidence, review=review)
             self.s.sql("INSERT INTO reports VALUES(?,?,?)", (report_id, self.sid, body))
-            if reviews.finish(self.s, t, report):
+            detail = {
+                "files": changed_files,
+                "checks": [f"{c['name']} · {c['result']}" for c in checks],
+            }
+            if reviews.finish(self.s, t, report, detail):
                 return {"recorded": report_id}
             self.s.change(
-                t["id"], "blocked" if outcome == "BLOCKED" else "review", summary[:600], "lead"
+                t["id"],
+                "blocked" if outcome == "BLOCKED" else "review",
+                summary[:600],
+                "lead",
+                detail=detail,
             )
             queued = reviews.enqueue(self.s, t, report)
         if queued:
@@ -499,5 +528,5 @@ def confirm_integration(s, request_id, checks, revision=None, *, run_id=None):
                 "INSERT OR REPLACE INTO integrations VALUES (?,?,?,?)",
                 (request_id, digest, checks, now()),
             )
-            s.event(None, "integration", request_id + " · " + checks, "lead")
+            s.event(None, "integration", request_id + " · " + checks, "lead", request_id=request_id)
     return {"request_id": request_id, "digest": digest}

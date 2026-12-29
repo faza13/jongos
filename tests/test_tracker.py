@@ -219,3 +219,67 @@ class Tracker(unittest.TestCase):
         self.assertIsNone(two["rss_bytes"])
         self.assertIsNone(two["duration_seconds"])
         self.assertEqual(two["task_count"], 1)
+
+    def test_token_budgets_cover_known_unknown_and_released_workers(self):
+        from ork import budgets
+
+        leader = self.attach(11)
+        worker = self.attach(12, worker=True)
+        sid = self.s.one("SELECT id FROM sessions WHERE terminal='t12'")["id"]
+        self.attach(13, worker=True)
+        for path, count in ((leader, 9999), (worker, 80)):
+            with path.open("a") as f:
+                f.write(event({"total_tokens": count}))
+        for scope, key in (("project", "project"), ("worker", sid), ("request", "r")):
+            budgets.set_limit(self.s, scope, key, 100)
+
+        def read():
+            return {b["scope"]: b for b in tracker.snapshot(self.s)["budgets"]}
+
+        first = read()
+        self.assertEqual(first, read())
+        for name, b in first.items():
+            self.assertEqual((b["state"], b["tokens"]), ("warning", 80))
+            self.assertEqual(b["unmeasured"], 0 if name == "worker" else 1)
+        self.files.pop(12)
+        self.assertEqual(read()["worker"]["unmeasured"], 1)
+        self.assertEqual(read()["request"]["tokens"], 80)
+        self.files[12] = [worker]
+        with worker.open("a") as f:
+            f.write(event({"total_tokens": 111}))
+        self.assertEqual(read()["worker"]["state"], "reached")
+        self.s.sql("UPDATE sessions SET active=0 WHERE id=?", (sid,))
+        self.assertEqual(read()["project"]["tokens"], 111)
+        self.assertEqual(read()["worker"]["unmeasured"], 0)
+        budgets.remove(self.s, "project", "project")
+        self.assertNotIn("project", read())
+
+    def test_released_worker_keeps_last_missing_sample_warning(self):
+        from ork import budgets
+
+        log = self.attach(15, worker=True)
+        with log.open("a") as f:
+            f.write(event({"total_tokens": 22}))
+        budgets.set_limit(self.s, "request", "r", 100)
+        self.assertEqual(tracker.snapshot(self.s)["budgets"][0]["unmeasured"], 0)
+        self.files.clear()
+        tracker.snapshot(self.s)
+        self.s.sql("UPDATE sessions SET active=0")
+        b = tracker.snapshot(self.s)["budgets"][0]
+        self.assertEqual((b["tokens"], b["unmeasured"]), (22, 1))
+
+    def test_budget_unknown_and_zero_are_distinct(self):
+        from ork import budgets
+
+        budgets.set_limit(self.s, "request", "r", 500)
+        self.assertIsNone(tracker.snapshot(self.s)["budgets"][0]["tokens"])
+        log = self.attach(14, worker=True)
+        self.assertEqual(tracker.snapshot(self.s)["budgets"][0]["unmeasured"], 1)
+        with log.open("a") as f:
+            f.write(event({"total_tokens": 0}))
+        b = tracker.snapshot(self.s)["budgets"][0]
+        self.assertEqual((b["tokens"], b["state"], b["unmeasured"]), (0, "ok", 0))
+        with self.assertRaises(ValueError):
+            budgets.set_limit(self.s, "worker", "wrong", 42)
+        with self.assertRaises(ValueError):
+            budgets.set_limit(self.s, "request", "r", 0)

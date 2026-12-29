@@ -9,7 +9,7 @@ from contextlib import nullcontext
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
-from . import conflicts, jobs, limits, scheduler, worktrees
+from . import conflicts, jobs, limits, profiles, scheduler, worktrees
 from .identity import job_for
 from .store import clean, encode, need, scoped_paths, slug, uid
 
@@ -133,9 +133,9 @@ def _read(file, text=None):
     for index, stage in enumerate(stages, 1):
         need(
             isinstance(stage, dict)
-            and required <= stage.keys() <= required | {"priority", "paths"},
+            and required <= stage.keys() <= required | {"priority", "paths", "profile"},
             f"Tahap {index} wajib berisi id, project, job, brief dan depends_on. "
-            "Hanya paths dan priority yang opsional.",
+            "Kolom paths, profile dan priority bersifat opsional.",
         )
         key = slug(stage["id"])
         need(key not in ids, f"Gunakan ID tahap unik. ID {key} berulang.")
@@ -179,8 +179,10 @@ def _levels(draft):
     return levels
 
 
-def _preflight(s, stages):
+def _preflight(s, stages, *, revision=False):
     for stage in stages:
+        if "profile" in stage and not revision:
+            profiles.selected(s, stage["profile"])
         alias = stage["project"]
         try:
             root = Path(s.project(alias)["root"])
@@ -245,7 +247,7 @@ def _ordered(draft):
 
 def _materialize(s, flow, stages, replacements=None):
     request, tasks = flow["draft"]["request_id"], flow["tasks"]
-    _preflight(s, stages)
+    _preflight(s, stages, revision=bool(replacements))
     problems = _conflicts(s, stages)
     need(not problems, " ".join(problems))
     for st in stages:
@@ -259,6 +261,8 @@ def _materialize(s, flow, stages, replacements=None):
             depends_on=[tasks[p] for p in st["depends_on"]],
             job=st["job"],
             paths=st.get("paths"),
+            profile=st.get("profile"),
+            previous_task=tasks[key] if replacements else None,
         )
         if replacements:
             enrolled = s.sql(
@@ -286,7 +290,7 @@ def plan(s, request_id, stages, test_plan):
         old = s.one("SELECT value FROM metadata WHERE key=?", key, optional=True)
         if not old or old["value"] != encode(draft):
             s.sql("INSERT OR REPLACE INTO metadata VALUES(?,?)", (key, encode(draft)))
-            s.event(None, "workflow_plan", f"Draf Claudia · {request_id}")
+            s.event(None, "workflow_plan", f"Draf Claudia · {request_id}", request_id=request_id)
     return view
 
 
@@ -563,7 +567,10 @@ def handle(s, a):
             plan_revision=hashlib.sha256(plan["value"].encode()).hexdigest(),
         )
     if a.action == "templates":
-        return {"templates": [{"id": k, "name": name} for k, (name, _) in TEMPLATES.items()]}
+        return {
+            "templates": [{"id": k, "name": name} for k, (name, _) in TEMPLATES.items()],
+            "profiles": profiles.list_profiles(s),
+        }
     if a.action == "template":
         return {
             "request_id": slug(a.request),

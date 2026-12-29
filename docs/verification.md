@@ -8,6 +8,32 @@ Tiga tangkapan layar arsip yang dirujuk [log keputusan](decisions.tsv) disimpan 
 
 Lingkungan uji memakai macOS, Python 3.12.13, Herdr Core 0.1.23, Herdr App 0.1.21 dan Codex CLI 0.180.0. Seluruh koordinator dan worker menggunakan Codex. Tidak ada pembanding model lain. Hasil waktu mencakup dialog izin, jeda pemeriksaan dan periode pengembangan.
 
+## Enam prioritas sedang
+
+Pada 29 Desember 2026, pengujian memakai dua proyek sementara, direktori data terpisah, Python 3.12.13 dan Playwright 1.66.1. Jalankan tes Python dari [lingkungan QA](qa-browser.md#menyiapkan-lingkungan-uji) agar pengujian browser ikut berjalan.
+
+| Fitur | Bukti langsung | Batas pemeriksaan |
+|---|---|---|
+| [Profil](pstack.md#profil-worker) | Launcher menyimpan `qa@1`. Penugasan mengembalikan isi yang sama. [Tes profil](../tests/test_profiles.py) menolak referensi usang dan mempertahankan profil lama pada tugas yang sudah dibuat. | Penugasan melalui fungsi MCP lokal. Worker Codex baru tidak diluncurkan. |
+| [Linimasa](kolaborasi.md#linimasa-permintaan) | CLI, dashboard dan alat Claudia mengembalikan 18 event yang sama untuk satu permintaan. [Tes pesan](../tests/test_messages.py) dan [tes percobaan ulang](../tests/test_timeline.py) membedakan pengirim, penerima dan sesi. | Aktivitas berasal dari laporan dan event Ork. Klik serta pembaruan langsung di panel disimulasikan dengan Node. |
+| [Anggaran](monitor.md#anggaran-token) | Ketiga cakupan tersimpan dan ditampilkan sebagai belum terukur sebelum pembacaan. [Tes tracker](../tests/test_tracker.py) memeriksa 80%, batas tercapai, pengulangan sampel, pelepasan dan nilai nol. | Angka tes berasal dari log sintetis. Tidak ada pengujian tagihan. |
+| [Peta proyek](peta-proyek.md) | Pada dua repo Git uji, CLI dan alat Claudia menemukan rute Go di `router.go:1` dan pemanggil di `client.ts:1`. [Tes peta](../tests/test_graph.py) juga mencakup Laravel, Vue dan referensi basis data. | Kecocokan statis perlu dikonfirmasi, terutama untuk URL dinamis. |
+| [QA browser](qa-browser.md) | Browser lokal membuka formulir 390 × 844, mengirim data fiktif dan menghasilkan dua PNG per percobaan. Gambar sebelum pengiriman diperiksa. Ekspektasi sengaja diubah menjadi “Gagal”. Laporan berisi hasil aktual “Tersimpan” dan CLI keluar dengan kode 2. | [Tes browser](../tests/test_qa.py) memakai server loopback dan memeriksa pemblokiran permintaan ke port lain. Tidak ada akses aplikasi produksi. |
+| [Pengiriman Git](pengiriman-git.md) | Launcher membuat draf, mengubah judul dan branch, membuat commit dan mengirim ke repo bare lokal. SHA cocok dan sumber tetap bersih. [Tes pengiriman](../tests/test_delivery.py) memeriksa penolakan oleh hook, revisi usang, perubahan di indeks dan tujuan remote. | Permintaan penerbitan GitHub dan GitLab disimulasikan. Tidak ada PR atau MR nyata. |
+
+Perintah berikut lulus dari root proyek. Seluruh 376 tes Python berjalan, termasuk tes browser. [Simulasi panel](../tests/panel.mjs) meluluskan 48 tes. Pemeriksaan mod Herdr memvalidasi berkas sumber serta salinan yang dipasang. Interaksi panel baru belum diperiksa secara visual di Herdr. [Log keputusan](decisions.tsv) mencatat temuan review dan pemeriksaan ulang.
+
+```sh
+"$HOME/.local/share/ork/qa-venv/bin/python" -B -m unittest discover -s tests -v
+node --test tests/panel.mjs
+uvx --offline ruff check .
+uvx --offline ruff format --check .
+herdr-app check herdr/mods/ork-codex
+herdr-app check "$HOME/.config/herdr-app/mods/ork-codex"
+git diff --check
+shasum -a 256 -c SHA256SUMS
+```
+
 ## Enam prioritas tinggi
 
 Perubahan ORK-014, ORK-017, ORK-013, ORK-015, ORK-012 dan ORK-016 diperiksa pada 29 Desember 2026. Sebelum perubahan, 306 tes Python dan 42 tes panel lulus. Setelah perbaikan dari review, `python3 -B -m unittest discover -s tests -v` meluluskan 330 tes dan `node --test tests/panel.mjs` meluluskan 46 tes. Pemeriksaan `uvx --offline ruff check .`, `uvx --offline ruff format --check .` dan `git diff --check` lulus. [Catatan keputusan](decisions.tsv) memuat urutan pekerjaan dan temuan dari review kode.

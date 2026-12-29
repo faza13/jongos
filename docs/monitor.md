@@ -82,3 +82,21 @@ Angka token bukan tagihan. Ork tidak memperkirakan biaya. Sesi yang selesai di a
 Ork memeriksa identitas terminal Codex melalui Herdr Core, mencocokkan PID dengan satu file percakapan terbuka lewat `lsof`, lalu memeriksa ID percakapan dan direktori kerjanya. Hanya total dari percakapan Ork yang cocok masuk ke `usage_totals`. Tabel ini menyimpan ID percakapan, ID sesi Ork, angka token dan waktu. Isi percakapan, jalur log dan kuota tidak disalin ke tabel tersebut.
 
 Untuk kuota, Ork mengambil catatan `token_count` berwaktu terbaru yang ditemukan pada sesi Ork aktif dan sampel log lokal di `$CODEX_HOME/sessions` atau `~/.codex/sessions`. Pencarian mencakup direktori utama dan tujuh tanggal lokal terakhir, maksimal 512 entri tiap direktori dan delapan file terbaru berdasarkan waktu perubahan. Pembacaan penghitung dibatasi pada 512 KiB terakhir per file. Log yang belum lengkap, format yang berubah atau catatan di luar rentang ini bisa membuat data tidak tersedia. Kolom `quota.timestamp` menunjukkan waktu catatan yang ditemukan.
+
+## Anggaran token
+
+Tetapkan anggaran dari terminal kontrol. Gunakan ID permintaan, alias proyek atau `session_id` worker dari `ork usage`. Contoh berikut memakai ID sesi contoh. Ganti dengan ID yang tertera di **Monitor → Token Ork → ID sesi**.
+
+```sh
+ork budget set request R1 500000
+ork budget set project api 1000000
+ork budget set worker a0123456789abcdef 100000
+ork budget list
+ork budget remove request R1
+```
+
+Pilih **Monitor → Penggunaan Codex → Anggaran token**. Klik **Segarkan** untuk mengambil sampel terbaru. Ork menampilkan **Mendekati batas** mulai 80% dan **Batas tercapai** mulai 100%. Peringatan tidak menghentikan sesi. Jalankan `set` lagi untuk mengganti angka. `remove` menghapus batas dan mempertahankan riwayat.
+
+Satu sesi dapat masuk ke tiga anggaran terpisah. Anggaran permintaan mencakup semua proyek pada ID itu. Anggaran proyek mencakup seluruh permintaan di alias itu. Anggaran worker berlaku untuk satu ID sesi, termasuk setelah dilepas. Semua angka kumulatif sejak awal pencatatan di lokasi data Ork. Anggaran tidak mencakup Claudia. Total umum Monitor tetap mencakup Claudia.
+
+**Belum terukur** berarti belum ada sampel yang cocok atau sampel terakhir tidak tersedia, termasuk bila sesi dilepas sesudah pembacaan gagal. Ork tetap menghitung nilai tertinggi yang sudah tercatat per percakapan. Bila ada sesi tanpa pengukuran terbaru, angka ini bisa lebih rendah dari pemakaian sebenarnya. Nol berarti ada sampel bernilai nol. Permintaan yang belum dijalankan dapat diberi anggaran lebih dulu.

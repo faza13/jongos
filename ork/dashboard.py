@@ -167,13 +167,14 @@ def _tasks(s, include_reports):
     report = ",r.body AS report" if include_reports else ""
     tasks = s.rows(f"""SELECT t.*,a.terminal,a.display_name,r.id report_id{report},
         q.priority,q.error queue_error,dr.verdict dependency_verdict,
-        g.checkout,g.approval,g.paths,g.base_sha,
+        g.checkout,g.approval,g.paths,g.base_sha,tp.ref profile,
         cr.task_id review_enabled,rr.round review_round,rr.review_task_id,rt.state reviewer_state
         FROM tasks t
         LEFT JOIN sessions a ON t.attempt_id=a.id LEFT JOIN reports r ON a.id=r.attempt_id
         LEFT JOIN schedules q ON t.id=q.task_id AND t.revision=q.revision
         LEFT JOIN dependency_reviews dr ON dr.task_id=t.id AND dr.report_id=r.id
         LEFT JOIN grants g ON g.task_id=t.id
+        LEFT JOIN task_profiles tp ON tp.task_id=t.id
         LEFT JOIN code_review_requests cr ON cr.task_id=t.id
         LEFT JOIN code_review_rounds rr ON rr.task_id=cr.task_id
             AND rr.round=(SELECT max(round) FROM code_review_rounds WHERE task_id=cr.task_id)

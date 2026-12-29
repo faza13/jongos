@@ -39,3 +39,19 @@ ork memory delete api ID REVISI
 ```
 
 Batas satu catatan adalah 2.000 karakter. Jumlah seluruh catatan yang disetujui per proyek maksimal 12.000 karakter. Bila revisi berubah, pilih **Muat ulang** dan periksa catatan terbaru. Ork mencatat aksi, alias dan ID di riwayat. Perubahan berlaku pada pembacaan penugasan berikutnya. Isi yang sudah masuk ke percakapan lama dapat tetap tersimpan di sana.
+
+## Linimasa permintaan
+
+Di **Board → Detail tugas**, pilih **Linimasa** diikuti ID permintaan. Ork menampilkan 40 aktivitas terbaru lintas proyek dalam permintaan tersebut. Aktivitas terbaru muncul paling atas. Pilih **Aktivitas sebelumnya** untuk menambah 40 entri hingga 200. Saat panel diperbarui, daftar mengikuti kejadian baru. **Tutup linimasa** mengembalikan tampilan detail biasa.
+
+Setiap baris menampilkan nomor event, waktu lokal, worker, ID sesi, proyek dan tugas asal bila ada. Bila nama worker dipakai ulang, bandingkan ID sesi. Pesan mengikuti pengirim. Peristiwa tingkat permintaan seperti tes gabungan ditandai **Seluruh permintaan**. Aktivitas sistem dan tugas sebelum worker ditetapkan memakai label Ork. Event lama bisa tidak memiliki rekaman sesi asal.
+
+Worker mengirim `progress` saat mencapai tahap penting. Kolom `files` dan `checks` mencatat file dan tes yang dilaporkan. Isi setiap daftar maksimal 30 entri. Contoh argumen MCP berikut mengirim progres tanpa mengubah izin file.
+
+```json
+{"phase":"Tes","summary":"Kontrak pesanan cocok","files":["orders.go"],"checks":["go test ./... · PASS"]}
+```
+
+Periksa laporan dan diff untuk bukti akhir. Ork tidak merekam setiap perintah terminal. Diskusi, permintaan keputusan, hasil tes dan kendala berasal dari event yang tercatat.
+
+Untuk membaca dari awal, jalankan `ork timeline R1`. CLI mengembalikan maksimal 50 event dari yang terlama. Bila ID terakhir 85, lanjutkan dengan `ork timeline R1 --after 85`. Ulangi dengan ID terbaru untuk melihat aktivitas berikutnya. Claudia memakai `timeline(request_id, after)`. Worker hanya menerima pesan sesuai [aturan percakapan](#menanyakan-kontrak-api).

@@ -1,0 +1,299 @@
+"""Uji browser dari rencana eksplisit pada satu origin loopback."""
+
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+
+from . import workflow
+from .store import clean, need, slug
+
+MAX_PLAN = 32 * 1024
+LOCAL = re.compile(
+    r"(https?)://(127\.0\.0\.1|localhost|\[::1\])(?::([1-9]\d{0,4}))?(?=[/?#]|$)", re.ASCII
+)
+SELECTOR = re.compile(
+    r"""(?:[a-zA-Z][\w-]*)?(?:[.#][a-zA-Z_][\w-]*|\[[\w-]+=(?:[\w-]+|"[\w-]+"|'[\w-]+')\])?""",
+    re.ASCII,
+)
+DEFAULT_VIEWPORT = {"width": 1280, "height": 800}
+ACTIONS = {
+    "fill": ({"selector", "value"}, "Isian sesuai rencana"),
+    "select": ({"selector", "value"}, "Opsi terpilih"),
+    "check": ({"selector"}, "Pilihan dicentang"),
+    "click": ({"selector"}, "Klik berhasil"),
+    "expect_visible": ({"selector"}, "Elemen terlihat"),
+    "expect_text": ({"selector", "text"}, "Teks sesuai rencana"),
+    "expect_in_viewport": ({"selector"}, "Seluruh elemen berada dalam area tampilan"),
+    "layout": (set(), "Halaman tidak melampaui lebar tampilan"),
+    "screenshot": (set(), "Tangkapan layar tersimpan"),
+}
+
+
+def add_commands(commands):
+    parser = commands.add_parser("qa", help="Uji formulir dan tampilan aplikasi lokal")
+    parser.add_argument("task_id", metavar="TASK")
+    parser.add_argument("plan", metavar="PLAN.json", help="Rencana uji browser lokal")
+
+
+def handle(s, a):
+    path = Path(a.plan)
+    need(path.is_file(), "Pilih file JSON rencana QA")
+    with path.open("rb") as file:
+        data = file.read(MAX_PLAN + 1)
+    need(len(data) <= MAX_PLAN, "Rencana QA melebihi 32 KiB")
+    try:
+        plan = json.loads(data.decode("utf-8"), object_pairs_hook=workflow._unique_keys)
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        raise ValueError("Periksa sintaks dan pengodean UTF-8 pada JSON rencana QA") from None
+    return run(s, a.task_id, plan)
+
+
+def _origin(url):
+    match = LOCAL.match(url)
+    if not match or re.search(r"[\s\\\x00-\x1f\x7f]", url):
+        return None
+    scheme, host, port = match.groups()
+    port = int(port or (443 if scheme == "https" else 80))
+    if port <= 65535:
+        return f"{scheme}://{host}:{port}"
+
+
+def _validate(plan):
+    need(
+        isinstance(plan, dict)
+        and {"url", "steps"} <= plan.keys() <= {"url", "steps", "timeout_ms", "viewport"},
+        "Isi url dan steps. Opsi yang tersedia hanya timeout_ms dan viewport.",
+    )
+    clean(plan["url"], 2048)
+    origin = _origin(plan["url"])
+    need(origin, "Gunakan HTTP(S) di 127.0.0.1, localhost atau [::1] tanpa kredensial")
+    timeout = plan.get("timeout_ms", 3000)
+    need(type(timeout) is int and 100 <= timeout <= 5000, "Isi timeout_ms antara 100 dan 5000")
+    viewport = plan.get("viewport", DEFAULT_VIEWPORT)
+    need(
+        isinstance(viewport, dict)
+        and viewport.keys() == DEFAULT_VIEWPORT.keys()
+        and all(type(n) is int and 320 <= n <= 1920 for n in viewport.values()),
+        "Isi width dan height antara 320 dan 1920 piksel",
+    )
+    steps = plan["steps"]
+    need(isinstance(steps, list) and 1 <= len(steps) <= 24, "Isi 1 sampai 24 langkah QA")
+    for i, step in enumerate(steps, 1):
+        action = step.get("action") if isinstance(step, dict) else None
+        need(isinstance(action, str) and action in ACTIONS, f"Aksi QA langkah {i} tidak dikenal")
+        fields, _ = ACTIONS[action]
+        need(step.keys() == fields | {"action"}, f"Periksa kolom langkah {i} untuk {action}")
+        if "selector" in fields:
+            selector = step["selector"]
+            need(
+                isinstance(selector, str)
+                and 0 < len(selector) <= 200
+                and SELECTOR.fullmatch(selector),
+                f"Gunakan selector CSS sederhana pada langkah {i}",
+            )
+        if "value" in fields:
+            clean(step["value"], 1024)
+        if "text" in fields:
+            clean(step["text"], 300)
+    need(sum(st["action"] == "screenshot" for st in steps) <= 3, "Maksimal 3 aksi screenshot")
+    size = len(json.dumps(plan, ensure_ascii=False, separators=(",", ":")).encode())
+    need(size <= MAX_PLAN, "Rencana QA melebihi 32 KiB")
+    return origin, timeout, viewport.copy()
+
+
+def _save(path, data):
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+        file.write(data)
+
+
+def _launch(chromium, origin):
+    from playwright.sync_api import Error
+
+    # Playwright hanya merutekan permintaan pertama dalam rantai pengalihan.
+    # Batasi juga koneksi langsung Chrome ke origin ini, termasuk untuk loopback.
+    args = [
+        "--proxy-server=http://blocked.invalid:1",
+        f"--proxy-bypass-list=<-loopback>;{origin}",
+        (
+            "--host-resolver-rules=MAP localhost 127.0.0.1, EXCLUDE 127.0.0.1, "
+            "EXCLUDE [::1], MAP * ~NOTFOUND"
+        ),
+        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+        "--disable-quic",
+    ]
+    try:
+        return chromium.launch(headless=True, args=args, timeout=10000)
+    except Error:
+        return chromium.launch(channel="chrome", headless=True, args=args, timeout=10000)
+
+
+def _perform(page, step, report, expect):
+    action = step["action"]
+    if action == "open":
+        response = page.goto(step["url"], wait_until="load")
+        if response is None:
+            return False, "Tidak ada respons HTTP"
+        return response.ok, f"HTTP {response.status}"
+    if action == "screenshot":
+        path = Path(report["report_path"]).with_name(f"layar-{len(report['screenshots']) + 1}.png")
+        data = page.screenshot(animations="disabled", full_page=False)
+        if len(data) > 16 * 1024 * 1024:
+            return False, "Tangkapan layar melebihi 16 MiB"
+        try:
+            _save(path, data)
+        except OSError:
+            return False, "Tangkapan layar gagal disimpan"
+        report["screenshots"].append(str(path))
+        return True, str(path)
+    if action == "layout":
+        width, available = page.locator("html").evaluate("el => [el.scrollWidth, el.clientWidth]")
+        return width <= available, f"Lebar halaman {width} px, area tersedia {available} px"
+
+    element = page.locator("css=" + step["selector"])
+    if action == "fill":
+        element.fill(step["value"])
+        ok = element.input_value() == step["value"]
+        return ok, "Isian sesuai" if ok else "Isian berbeda"
+    if action == "select":
+        values = element.select_option(value=step["value"])
+        ok = step["value"] in values
+        return ok, "Opsi terpilih" if ok else "Opsi tidak terpilih"
+    if action == "check":
+        element.check()
+        return True, "Pilihan dicentang"
+    if action == "click":
+        element.click()
+        return True, "Klik berhasil"
+    element.wait_for(state="visible")
+    if action == "expect_visible":
+        return True, "Elemen terlihat"
+    if action == "expect_text":
+        try:
+            expect(element).to_have_text(
+                step["text"], use_inner_text=True, timeout=report["timeout_ms"]
+            )
+            ok = True
+        except AssertionError:
+            ok = False
+        text = element.evaluate("el => el.innerText.slice(0, 602)")
+        return ok, text[:300] + ("…" if len(text) > 300 else "")
+    box = element.bounding_box()
+    if not box:
+        return False, "Ukuran elemen tidak tersedia"
+    x, y, width, height = (box[k] for k in ("x", "y", "width", "height"))
+    viewport = report["viewport"]
+    inside = 0 <= x <= viewport["width"] - width and 0 <= y <= viewport["height"] - height
+    return inside, f"x={x:g}, y={y:g}, lebar={width:g}, tinggi={height:g} px"
+
+
+def _exercise(context, plan, report, api):
+    origin = report["origin"]
+    timeout = report["timeout_ms"]
+
+    def inspect(request):
+        if _origin(request.url) != origin:
+            report["blocked"] = True
+
+    def route_request(route):
+        if _origin(route.request.url) == origin:
+            route.continue_()
+        else:
+            report["blocked"] = True
+            route.abort("blockedbyclient")
+
+    def block_socket(socket):
+        report["blocked"] = True
+        socket.close()
+
+    context.set_default_timeout(timeout)
+    context.on("request", inspect)
+    context.route("**/*", route_request)
+    context.route_web_socket("**/*", block_socket)
+    page = context.new_page()
+
+    def record(step):
+        action = step["action"]
+        expected = "HTTP 2xx" if action == "open" else ACTIONS[action][1]
+        result = {"action": action, "expected": step.get("text", expected)}
+        if "selector" in step:
+            result["selector"] = step["selector"]
+        try:
+            ok, actual = _perform(page, step, report, api.expect)
+        except api.TimeoutError:
+            ok, actual = False, f"Batas waktu {timeout} ms tercapai"
+        except api.Error:
+            ok, actual = False, "Browser gagal menjalankan aksi. Periksa halaman dan selector."
+        result.update(state="PASS" if ok else "FAIL", actual=actual)
+        report["steps"].append(result)
+        return ok
+
+    steps = [{"action": "open", "url": plan["url"]}, *plan["steps"]]
+    if steps[-1]["action"] != "layout":
+        steps.append({"action": "layout"})
+    for step in steps:
+        if not record(step) or report["blocked"]:
+            break
+    record({"action": "screenshot"})
+
+
+def _browse(plan, report):
+    try:
+        from playwright import sync_api as api
+    except ImportError:
+        return "Pasang Playwright Python di lingkungan Ork untuk menjalankan QA."
+    if not hasattr(api.BrowserContext, "route_web_socket"):
+        return "Gunakan Playwright Python dengan dukungan route_web_socket."
+    try:
+        with (
+            api.sync_playwright() as playwright,
+            _launch(playwright.chromium, report["origin"]) as browser,
+            browser.new_context(
+                viewport=report["viewport"], service_workers="block", accept_downloads=False
+            ) as context,
+        ):
+            _exercise(context, plan, report, api)
+    except (api.Error, OSError):
+        return "Periksa instalasi Playwright, Chromium atau Google Chrome lokal."
+
+
+def run(s, task_id: str, plan: dict) -> dict:
+    task = s.task(slug(task_id))
+    origin, timeout, viewport = _validate(plan)
+    directory = Path(tempfile.mkdtemp(prefix=f"qa-{task['id']}-", dir=s.home))
+    path = directory / "report.json"
+    report = {
+        "task_id": task["id"],
+        "origin": origin,
+        "timeout_ms": timeout,
+        "viewport": viewport,
+        "steps": [],
+        "blocked": False,
+        "screenshots": [],
+        "report_path": str(path),
+    }
+    failure = _browse(plan, report)
+    if failure:
+        report["steps"].append(
+            {"action": "browser", "expected": "Browser siap", "actual": failure, "state": "FAIL"}
+        )
+    if report["blocked"]:
+        report["steps"].append(
+            {
+                "action": "network",
+                "expected": f"Hanya HTTP(S) di {origin}",
+                "actual": "Permintaan di luar origin atau WebSocket diblokir",
+                "state": "FAIL",
+            }
+        )
+    report["state"] = "PASS" if all(st["state"] == "PASS" for st in report["steps"]) else "FAIL"
+    _save(path, json.dumps(report, indent=2).encode())
+    with s.tx():
+        s.event(
+            task_id,
+            "browser_qa",
+            f"QA browser · {report['state']} · {path}",
+            detail={"checks": [f"{step['action']} · {step['state']}" for step in report["steps"]]},
+        )
+    return report

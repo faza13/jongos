@@ -15,6 +15,12 @@ Ork menjalankan beberapa agen Codex di Herdr. **Claudia** adalah koordinator yan
 | Memeriksa ruang dan menghapus salinan yang aman | [Pembersihan salinan](cleanup.md) |
 | Menjalankan BE lalu FE, mengatur prioritas atau menjeda jadwal | [Smart Queue dan review dependensi](smart-queue.md) |
 | Mengatur jumlah worker dan peringatan, melihat kuota Codex dan token | [Monitor, kapasitas dan penggunaan](monitor.md) |
+| Menyimpan instruksi spesialis dan meninjau skill sebelum penugasan | [Profil worker](pstack.md#profil-worker) |
+| Melihat aktivitas worker lintas proyek untuk satu permintaan | [Linimasa permintaan](kolaborasi.md#linimasa-permintaan) |
+| Menerima peringatan penggunaan per permintaan, proyek atau worker | [Anggaran token](monitor.md#anggaran-token) |
+| Menemukan pemanggil endpoint dengan rujukan file dan baris | [Peta proyek](peta-proyek.md) |
+| Menguji formulir lokal dan memeriksa tangkapan layar | [QA browser](qa-browser.md) |
+| Meninjau branch, commit dan draf PR atau MR | [Pengiriman Git](pengiriman-git.md) |
 | Memahami pemilihan skill untuk Claudia dan worker | [PStack melalui MCP Ork](pstack.md) |
 | Memahami izin per file, worktree Git, salinan folder dan tes gabungan | [Perubahan lokal](local-write.md) |
 | Mengambil daftar PR, MR atau tugas pribadi | [Sinkronisasi GitHub, GitLab dan ClickUp](connectors.md) |

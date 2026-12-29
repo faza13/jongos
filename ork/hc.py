@@ -10,7 +10,7 @@ from pathlib import Path
 from .identity import COORDINATOR
 from .store import need, slug, uid
 
-RUNTIME = "workflow-planner-v2"
+RUNTIME = "worker-tools-v3"
 ROOT = Path(__file__).resolve().parents[1]
 HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
 CODEX = shutil.which("codex") or str(Path.home() / ".local/bin/codex")

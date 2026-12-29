@@ -224,7 +224,9 @@ def run(s, request_id, plan, *, timeout=300, max_repairs=0, parent=None, backgro
                 "INSERT INTO integration_runs VALUES(?,?,?)",
                 (result["id"], request_id, encode(result)),
             )
-            s.event(None, "integration_start", f"{request_id} · {result['id']}")
+            s.event(
+                None, "integration_start", f"{request_id} · {result['id']}", request_id=request_id
+            )
         if background:
             started = json.loads(encode(result))
             Thread(target=_background, args=(s.home, folder, result, plan), daemon=False).start()
@@ -269,7 +271,14 @@ def _finish(s, folder, result, plan):
                 if max_repairs
                 else " · Berhenti. Batas perbaikan tercapai."
             )
-        s.event(None, "integration_result", summary, "lead")
+        s.event(
+            None,
+            "integration_result",
+            summary,
+            "lead",
+            request_id=request_id,
+            detail={"checks": [f"{c['project']} · {c['state']}" for c in result["checks"]]},
+        )
     return result
 
 
