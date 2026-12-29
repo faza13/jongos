@@ -68,6 +68,9 @@ export const checking = () => false, home = () => '/mock', theme = () => ({}), s
 export const watchFolder = assert.fail, window = assert.fail
 export let run = assert.fail, layout = assert.fail, props = () => ({})
 export const InputState = {}, ScrollHandle = {}, Input = {new: element}
+export const Textarea = {new: element}, TextareaState = {new: ({value=""}) => ({
+  value: () => value, set_value(v) { value = v }, on() {}, focus() {}, blur() {}, release() {},
+})}
 export const div = element, svg = element, h_flex = element, v_flex = element
 export let agents = () => [], focused = () => null
 export let exec
@@ -443,6 +446,227 @@ test('Inbox sync requires a click, runs once while busy and always reloads local
   }
 })
 
+const migration = {
+  ...decision, revision:4, question:'Bagaimana menangani akun tanpa email?',
+  context:'Ada 15 akun tanpa email di data lama.',
+  recommendation:'2', recommendation_reason:'Semua akun tetap tersedia.',
+  impact:'Validasi formulir perlu disesuaikan.',
+  options:[
+    {id:'1',label:'Tunda impor',explanation:'Pisahkan akun yang belum lengkap.',example:'Akun Rani masuk daftar koreksi.'},
+    {id:'2',label:'Izinkan email kosong',explanation:'Impor akun tanpa mengisi email.',example:'Dani bisa masuk dengan nama pengguna.'},
+  ],
+}
+
+test('Inbox and task detail show every explanation and example before sending only decision and option IDs with revision', async t => {
+  const {view,render} = await createPanel('Inbox',{decisions:[migration]})
+  const calls = [], old = exec
+  t.after(() => { exec = old })
+  let pending
+  const cx = {notify(){}, spawn(fn){pending=fn(cx)}}
+  exec = (_,args) => {
+    calls.push(args)
+    return {code:0,stdout:JSON.stringify({...JSON.parse(panel(3)),decisions:[{...migration,status:'answered',answer:'1',revision:5}]})}
+  }
+  view.width = 300
+  for (const detail of [false,true]) {
+    if (detail) clicks.get('related-d')(null,cx)
+    render()
+    assert.equal(!!view.detail,detail)
+    for (const text of [migration.question,'Konteks · '+migration.context,'Alasan rekomendasi · '+migration.recommendation_reason,
+      'Dampak · '+migration.impact,...migration.options.flatMap(o=>[o.label,'Penjelasan · '+o.explanation,'Contoh · '+o.example])]) {
+      assert.ok(texts.includes(text),text)
+    }
+    assert.equal(texts.filter(s=>s==='Saran').length,1)
+    assert.equal(texts[texts.indexOf('Saran')-1],migration.options[1].label)
+    assert.ok(!clicks.has('answer-d'))
+  }
+  clicks.get('option-d-0')(null,cx)
+  render()
+  assert.deepEqual(calls,[])
+  const send = clicks.get('answer-d')
+  send(null,cx)
+  await pending
+  send(null,cx)
+  assert.deepEqual(calls,[['answer','d','4','1'],['dashboard','--json']])
+  clicks.get('back')(null,cx)
+  render()
+  assert.ok(texts.includes('Sudah dijawab') && texts.includes('Jawaban · Tunda impor'))
+  assert.ok(texts.includes('Saran · Izinkan email kosong'))
+  assert.ok(texts.includes('Penjelasan · '+migration.options[0].explanation))
+  assert.ok(texts.includes('Contoh · '+migration.options[0].example))
+  assert.ok(!texts.includes('Contoh · '+migration.options[1].example))
+  assert.ok(!clicks.has('option-d-0') && !clicks.has('answer-d'))
+})
+
+test('Decision search includes context, reasons, impact and visible examples, and stale descriptions invalidate selection', async () => {
+  const answered = {...migration,id:'closed',status:'forwarded',answer:'1'}
+  const {view} = await createPanel('Inbox',{decisions:[migration,answered]})
+  for (const query of ['15 AKUN','semua akun','validasi','pisahkan','Rani','Izinkan email kosong']) {
+    const f = filterData(view.data,'ui',query,'gitlab')
+    assert.deepEqual(f.open,[migration])
+    assert.deepEqual(f.answered,[answered])
+    assert.deepEqual(filterData(view.data,'api',query).open,[])
+  }
+  assert.deepEqual(filterData(view.data,'','Dani').answered,[])
+  assert.equal(canAnswer(view.data,migration,migration.options[0]),true)
+  assert.equal(canAnswer(view.data,{...migration,impact:'Berubah'},migration.options[0]),false)
+  assert.equal(canAnswer(view.data,migration,{...migration.options[0],example:'Berubah'}),false)
+  assert.throws(()=>dashboard(JSON.stringify({...JSON.parse(panel()),decisions:[{...migration,impact:{}}]})),/Invalid dashboard/)
+})
+
+const leadQuestion = {...migration,id:'lead',task_id:null,owner_name:'Claudia',owner_role:'coordinator',
+  project:null,phase:'waiting_user',messages:[]}
+const asked = {...leadQuestion,revision:5,phase:'waiting_agent',
+  messages:[{id:1,role:'user',body:'--Apa risikonya?',at:'2026-11-01T15:00:00Z'}]}
+const explained = {...asked,revision:6,phase:'discussing',messages:[
+  ...asked.messages,{id:2,role:'agent',body:'Pemulihan akun perlu verifikasi.',at:'2026-11-01T15:01:00Z'}]}
+
+test('Claudia discussion preserves one thread, sends a question once and requires explicit final confirmation', async t => {
+  const old = exec
+  t.after(() => { exec = old })
+  const {view,render} = await createPanel('Inbox',{decisions:[leadQuestion]})
+  let pending, snapshot = asked
+  const calls = []
+  const cx = {notify(){}, spawn(fn){pending=fn(cx)}}
+  exec = (_,args) => {
+    calls.push(args)
+    return {code:0,stdout:JSON.stringify(args[0] === 'dashboard'
+      ? {...JSON.parse(panel(snapshot.revision)),decisions:[snapshot]} : {id:'lead',revision:snapshot.revision})}
+  }
+  view.project = 'ui'
+  render()
+  assert.ok(texts.includes('Claudia') && !clicks.has('related-lead'))
+  clicks.get('ask-lead')(null,cx)
+  render()
+  assert.ok(!clicks.has('send-ask-lead') && !clicks.has('answer-lead'))
+  view.choice.field.set_value(asked.messages[0].body)
+  render()
+  const send = clicks.get('send-ask-lead')
+  send(null,cx)
+  send(null,cx)
+  await pending
+  render()
+  assert.deepEqual(calls,[['ask','lead','4','--',asked.messages[0].body],['dashboard','--json']])
+  assert.ok(texts.includes('Menunggu agen') && texts.includes(asked.messages[0].body))
+  assert.ok(!clicks.has('ask-lead') && clicks.has('custom-lead'))
+  clicks.get('option-lead-0')(null,cx)
+  render()
+  const stale = clicks.get('answer-lead')
+  snapshot = explained
+  view.sync(cx)
+  await pending
+  stale(null,cx)
+  render()
+  assert.ok(clicks.has('ask-lead') && !clicks.has('answer-lead'))
+  assert.ok(texts.indexOf(explained.messages[1].body) > texts.indexOf(asked.messages[0].body))
+  assert.deepEqual(filterData(view.data,'api','verifikasi').open,[explained])
+  clicks.get('custom-lead')(null,cx)
+  const custom_answer = '--Pisahkan dulu.\nPeriksa alamat besok.'
+  view.choice.field.set_value(custom_answer)
+  render()
+  assert.ok(!clicks.has('send-ask-lead') && texts.includes('Konfirmasi & lanjutkan'))
+  assert.equal(calls.length,3)
+  snapshot = {...explained,revision:7,status:'forwarded',phase:'resumed',answer:null,custom_answer}
+  const confirm = clicks.get('answer-lead')
+  confirm(null,cx)
+  await pending
+  confirm(null,cx)
+  render()
+  assert.deepEqual(calls.slice(3),[['answer','lead','6','--text='+custom_answer],['dashboard','--json']])
+  assert.ok(texts.includes('Dilanjutkan') && texts.includes('Jawaban · '+custom_answer))
+  assert.ok(!clicks.has('answer-lead') && !clicks.has('ask-lead'))
+  assert.deepEqual(filterData(view.data,'','besok').answered,[snapshot])
+  clicks.get('fold-inbox-answered')(null,cx)
+  render()
+  assert.ok(!texts.includes(explained.messages[1].body))
+})
+
+test('Board decision alerts count only threads requiring a user response', async () => {
+  const {view,render} = await createPanel('Board',{decisions:[asked]})
+  render()
+  assert.ok(!clicks.has('review'))
+  view.data = dashboard(JSON.stringify({...JSON.parse(panel()),decisions:[explained]}))
+  render()
+  assert.ok(clicks.has('review') && texts.includes('1 keputusan menunggu jawaban'))
+})
+
+test('Worker drafts survive refresh and folding but stale, edited and cancelled actions never submit', async t => {
+  const old = exec
+  t.after(() => { exec = old })
+  let q = {...explained,id:'worker',task_id:'job',owner_name:'Gemma Triay',owner_role:'worker',project:'ui'}
+  const {view,render} = await createPanel('Inbox',{decisions:[q,leadQuestion]})
+  let pending
+  const calls = []
+  const cx = {notify(){}, spawn(fn){pending=fn(cx)}}
+  exec = (_,args) => {
+    calls.push(args)
+    if (args[0] !== 'dashboard') return {code:1,stderr:'Tunggu balasan agen.'}
+    return {code:0,stdout:JSON.stringify({...JSON.parse(panel(8)),decisions:[q,leadQuestion]})}
+  }
+  const click = key => { clicks.get(key)(null,cx); render() }
+  render()
+  click('ask-worker')
+  for (const invalid of ['  ','token=redacted','a'.repeat(2001)]) {
+    view.choice.field.set_value(invalid)
+    render()
+    assert.ok(!clicks.has('send-ask-worker'))
+  }
+  view.choice.field.set_value('Ada cara lain?')
+  render()
+  const edited = clicks.get('send-ask-worker')
+  view.choice.field.set_value('Contohnya?')
+  edited(null,cx)
+  render()
+  const folded = clicks.get('send-ask-worker')
+  click('fold-inbox-open')
+  folded(null,cx)
+  assert.ok(!clicks.has('ask-worker'))
+  click('fold-inbox-open')
+  click('ask-lead')
+  assert.equal(view.choice.field.value(),'')
+  click('custom-worker')
+  assert.equal(view.choice.field.value(),'')
+  click('cancel-decision-worker')
+  click('ask-worker')
+  assert.equal(view.choice.field.value(),'Contohnya?')
+  assert.deepEqual(calls,[])
+  click('send-ask-worker')
+  await pending
+  render()
+  assert.deepEqual(calls,[['ask','worker','6','--','Contohnya?'],['dashboard','--json']])
+  assert.equal(view.choice.field.value(),'Contohnya?')
+  const cancelled = clicks.get('send-ask-worker')
+  q = {...q,revision:7,status:'cancelled',phase:'cancelled'}
+  view.sync(cx)
+  await pending
+  cancelled(null,cx)
+  render()
+  assert.ok(texts.includes('Dibatalkan') && texts.includes(explained.messages[1].body))
+  assert.ok(!clicks.has('ask-worker') && !clicks.has('custom-worker') && !view.choice)
+  assert.equal(view.threadDrafts.size,0)
+  assert.equal(calls.length,3)
+})
+
+test('Legacy questions retain label and free-text suggestions without empty context fields', async () => {
+  const {render} = await createPanel('Inbox',{decisions:[
+    {...decision,recommendation:'Ya'}, {...decision,id:'d2',recommendation:'Tinjau dulu'},
+  ]})
+  render()
+  assert.ok(texts.includes('Saran') && texts.includes('Saran · Tinjau dulu'))
+  assert.ok(!texts.some(s=>/^(Konteks|Penjelasan|Contoh|Alasan rekomendasi|Dampak) ·/.test(s)))
+  assert.ok(clicks.has('option-d-0') && clicks.has('option-d2-0'))
+})
+
+test('Numeric recommendations keep the legacy first match but use option IDs for new decisions', async () => {
+  const options = [{id:'1',label:'2'}, {id:'2',label:'4'}]
+  const {render} = await createPanel('Inbox',{decisions:[
+    {...decision,options,recommendation:'2',context:null},
+    {...migration,id:'new',options:migration.options.map((o,i)=>({...o,...options[i]}))},
+  ]})
+  render()
+  assert.deepEqual(texts.flatMap((s,i)=>s==='Saran' ? [texts[i-1]] : []), ['2','4'])
+})
+
 test('open only provider links after validation', () => {
   for (const [source, url] of [['gitlab','https://gitlab.com/org/team/app/-/merge_requests/22'],
       ['github','https://github.com/dev/team/pull/31'],['clickup','https://app.clickup.com/t/abc']]) {
@@ -597,6 +821,129 @@ test('Only confirm can refresh the specific idle legacy coordinator', async () =
   assert.deepEqual(calls, [['start','--refresh','--refresh-target',target],['dashboard','--json']])
   assert.match(view.message, /sudah diperbarui/)
   assert.ok(!clicks.has('upgrade') && !clicks.has('upgrade-resume'))
+})
+
+const oldWorker = {...named.workers[0], session_id:'a0123456789abcdef', status:'idle',
+  runtime_current:false, refresh_target:'opaque/identity/3'}
+const workerBoard = {projects, workers:[oldWorker], decisions:[],
+  tasks:[{...named.tasks[0], state:'review', attempt_id:oldWorker.session_id}],
+  limits:{active_workers:1,available_workers:1,max_workers:2,version:0}}
+
+test('Board and worker details resume only the selected worker and show its new terminal', async t => {
+  const {view, render} = await createPanel('Board', workerBoard)
+  const id = oldWorker.session_id
+  const calls = []
+  let pending
+  const cx = {notify() {}, spawn(fn) { pending = fn(cx) }}
+  const click = key => { clicks.get(key)(null,cx); render() }
+  const saved = exec
+  t.after(() => { exec = saved })
+  exec = (path,args,options) => {
+    calls.push([path,args,options.timeout])
+    if (args[0] === 'refresh-worker') return {code:0,stdout:JSON.stringify({action:'refreshed',terminal:'t9'})}
+    return {code:0,stdout:JSON.stringify({...JSON.parse(panel(3)), ...workerBoard,
+      workers:[{...oldWorker,terminal:'t9', runtime_current:true, refresh_target:null}],
+      tasks:[{...workerBoard.tasks[0], terminal:'t9'}]})}
+  }
+  render()
+  assert.ok(texts.includes('Perbarui worker') && !clicks.has('upgrade-resume-' + id))
+  click('upgrade-' + id)
+  assert.ok(texts.some(s => s.includes('Simpan draf') && s.includes(martina) && s.includes('percakapan')))
+  click('upgrade-cancel-' + id)
+  assert.deepEqual(calls,[])
+  click('worker-0')
+  click('upgrade-' + id)
+  const confirm = clicks.get('upgrade-resume-' + id)
+  confirm(null,cx)
+  confirm(null,cx)
+  await pending
+  render()
+  assert.deepEqual(calls,[
+    ['/mock/.local/bin/ork',['refresh-worker',id,'--refresh-target',oldWorker.refresh_target],180000],
+    ['/mock/.local/bin/ork',['dashboard','--json'],30000],
+  ])
+  assert.ok(!clicks.has('upgrade-' + id) && clicks.has('focus-t9') && !clicks.has('focus-t4'))
+  assert.ok(texts.includes('Ditinjau') && view.message.includes(martina) && view.message.includes('sudah diperbarui'))
+})
+
+test('Worker refresh rejects busy, unverified, replaced and stale sessions even with a captured click', async () => {
+  const {view,render} = await createPanel('Board',workerBoard)
+  const id = oldWorker.session_id, cx = {notify() {}}
+  view.sync = assert.fail
+  const current = view.data.workers[0]
+  for (const change of [{terminal:'t9'}, {session_id:'a123456789abcdef0'}, {task_id:'other'}, {project:'api'},
+    {refresh_target:'next'}, {refresh_pending:true}, {status:'working'}, {status:'blocked'},
+    {verified:false}, {runtime_current:true}, {refresh_target:null}, {refresh_target:123}]) {
+    view.select('Board')
+    view.data.workers[0] = {...current}
+    render()
+    clicks.get('upgrade-' + id)(null,cx)
+    render()
+    const confirm = clicks.get('upgrade-resume-' + id)
+    Object.assign(view.data.workers[0],change)
+    confirm(null,cx)
+    render()
+    assert.ok(!clicks.has('upgrade-resume-' + id))
+    if (change.verified === false || change.status || change.runtime_current || 'refresh_target' in change && change.refresh_target !== 'next')
+      assert.ok(!clicks.has('upgrade-' + id))
+  }
+  view.select('Board')
+  view.data.workers[0] = current
+  render()
+  clicks.get('upgrade-' + id)(null,cx)
+  render()
+  const confirm = clicks.get('upgrade-resume-' + id)
+  const task = view.data.byId.get(current.task_id)
+  task.attempt_id = 'new'
+  confirm(null,cx)
+  task.attempt_id = id
+  view.error = 'Snapshot lama'
+  confirm(null,cx)
+  view.error = ''
+  view.select('Monitor')
+  confirm(null,cx)
+})
+
+test('Monitor offers a guarded recovery for the pending worker and no release or false success', async () => {
+  const id = oldWorker.session_id
+  const recovering = {...oldWorker, refresh_pending:true, refresh_target:'recovery-token', runtime_current:null,
+    verified:false, status:'unknown', terminal:null, release_turn:3}
+  const {view,render} = await createPanel('Monitor',{...workerBoard,workers:[recovering]})
+  const calls = []
+  view.sync = (_,action) => calls.push(action)
+  const click = key => { clicks.get(key)(null,{notify(){}});render() }
+  render()
+  assert.ok(texts.includes('Lanjutkan pembaruan') && !clicks.has('offer-' + id))
+  view.data.workers[0].status = null
+  render()
+  assert.ok(clicks.has('upgrade-' + id) && !clicks.has('offer-' + id))
+  click('upgrade-' + id)
+  assert.equal(calls.length,0)
+  click('upgrade-resume-' + id)
+  assert.deepEqual(calls[0].args,['refresh-worker',id,'--refresh-target','recovery-token'])
+  calls[0].result({action:'resumed',notice:'Menunggu konfirmasi worker.'})
+  assert.equal(view.message,'Menunggu konfirmasi worker.')
+  view.data.workers[0].refresh_target = null
+  render()
+  assert.ok(!clicks.has('upgrade-' + id) && texts.some(s => s.includes('belum selesai')))
+  view.data.workers[0] = {...oldWorker,release_turn:3}
+  render()
+  assert.ok(clicks.has('offer-' + id) && texts.includes('Perbarui worker'))
+  click('upgrade-' + id)
+  const stale = clicks.get('upgrade-resume-' + id)
+  click('offer-' + id)
+  stale(null,{notify(){}})
+  assert.equal(calls.length,1)
+})
+
+test('Worker waiting for MCP registration gets instructions without a second update or release', async () => {
+  const w = {...oldWorker, awaiting_registration:true, runtime_current:true, refresh_target:null, release_turn:1}
+  for (const tab of ['Board','Monitor']) {
+    const {render} = await createPanel(tab,{...workerBoard, workers:[w]})
+    render()
+    assert.ok(texts.some(s => s.includes('Menunggu sambungan MCP')))
+    assert.ok(!clicks.has('offer-' + w.session_id) && !clicks.has('upgrade-' + w.session_id))
+  }
 })
 
 test('Old writes ask Claudia for file scope and busy sessions cannot refresh', async () => {
@@ -1073,6 +1420,35 @@ test('Monitor offers only verified idle sessions and confirms the selected turn'
   assert.deepEqual(calls,[['release','a1','--expected-turn','4']])
 })
 
+test('Monitor release pins the exact terminal across same-turn resumes and legacy snapshots',async ()=>{
+  const worker = {...oldWorker, runtime_current:true, release_turn:3}
+  const {view,render} = await createPanel('Monitor',{...workerBoard,workers:[worker]})
+  const id = worker.session_id, calls = [], cx = {notify() {}}
+  view.sync = (_,action) => calls.push(action.args)
+  const offer = () => {
+    render()
+    clicks.get('offer-' + id)(null,cx)
+    render()
+    return clicks.get('confirm-release')
+  }
+  const current = view.data.workers[0]
+  for (const change of [{terminal:'t9'}, {release_target:'first'}, {release_target:'next'}, {release_target:undefined}]) {
+    const stale = offer()
+    Object.assign(current,change)
+    stale(null,cx)
+    render()
+    assert.deepEqual(calls,[])
+    assert.ok(!clicks.has('confirm-release'))
+  }
+  const staleOffer = clicks.get('offer-' + id)
+  current.release_target = 'new/terminal/3'
+  staleOffer(null,cx)
+  render()
+  assert.ok(!clicks.has('confirm-release'))
+  offer()(null,cx)
+  assert.deepEqual(calls,[['release',id,'--expected-turn','3','--expected-target','new/terminal/3']])
+})
+
 test('Editing a planned stage keeps an exact filename containing a comma',async ()=>{
   const {view,render}=await createPanel('Board',{projects:[{alias:'api'}],plans:['R']})
   const calls=[]
@@ -1331,4 +1707,136 @@ test('Task detail opens verification history on demand and compares two runs', a
   render()
   for (const text of ['Aktual · Tersimpan','Aktual · Belum tersimpan','old · STALE']) assert.ok(texts.includes(text),text)
   assert.equal(calls.length,1)
+})
+
+test('Explorer folds preserve project choices through refresh and rail mode, and count only user turns', async t => {
+  const {view, data, calls, actions, render, press} = await leftPanel(t)
+  const toggle = async id => { await press(id); render() }
+  render()
+  await toggle('project-proyek')
+  await toggle('fold-explorer-projects')
+  assert.ok(clicks.has('agent-c1') && !clicks.has('project-proyek'))
+  assert.ok(labels.includes('Buka Proyek, 2'))
+  await toggle('fold-explorer-lead')
+  assert.ok(!clicks.has('agent-c1'))
+  await toggle('fold-explorer')
+  assert.ok(!clicks.has('fold-explorer-lead'))
+  assert.equal(calls.length, 1)
+  data.revision++
+  data.decisions[0].phase = 'waiting_agent'
+  data.decisions.push({task_id:null, status:'open', phase:'waiting_user'})
+  await toggle('refresh-agents')
+  assert.ok(texts.includes('PUTUSAN 1') && !clicks.has('fold-explorer-projects'))
+  view.width = 90
+  render()
+  assert.ok(clicks.has('agent-a2') && clicks.has('agent-c1'))
+  view.width = 288
+  render()
+  await toggle('fold-explorer')
+  assert.ok(!clicks.has('agent-c1') && !clicks.has('project-proyek'))
+  await toggle('fold-explorer-projects')
+  assert.ok(clicks.has('agent-a4') && !clicks.has('agent-a2'))
+  await toggle('project-proyek')
+  assert.ok(texts.includes('DISKUSI') && !texts.includes('PUTUSAN'))
+  await toggle('fold-explorer-lead')
+  assert.ok(texts.includes('PUTUSAN'))
+  assert.equal(calls.length, 2)
+  assert.deepEqual(actions, [])
+})
+
+test('Board, Kanban, task details and history keep separate folds without syncing or changing filters', async () => {
+  const {view, render} = await createPanel('Board', named)
+  view.sync = assert.fail
+  const click = id => { assert.ok(clicks.has(id), id); clicks.get(id)(null, {notify(){}}); render() }
+  render()
+  click('fold-board-lead')
+  assert.ok(!clicks.has('open-flow') && clicks.has('worker-0'))
+  click('fold-board-agents')
+  assert.ok(!clicks.has('worker-0') && clicks.has('task-job'))
+  click('fold-board-tasks')
+  assert.ok(!clicks.has('task-job') && labels.includes('Buka Tugas, 2'))
+  view.select('Kanban')
+  render()
+  click('fold-lane-attention')
+  assert.ok(!clicks.has('task-job') && clicks.has('task-tests'))
+  click('task-tests')
+  click('fold-detail-agents')
+  click('fold-detail-history')
+  assert.ok(!texts.includes('Hasil'))
+  view.select('History')
+  render()
+  assert.ok(texts.includes('Hasil'))
+  click('fold-history-events')
+  assert.ok(!texts.includes('Hasil'))
+  view.select('Board')
+  render()
+  assert.ok(!clicks.has('worker-0') && !clicks.has('task-job'))
+  click('fold-board-tasks')
+  assert.ok(clicks.has('task-job') && clicks.has('task-tests'))
+  assert.equal(view.project, '')
+})
+
+test('Folding workers cancels pending update and release buttons including stale callbacks', async () => {
+  const id = oldWorker.session_id
+  const {view, render} = await createPanel('Board', {...workerBoard, workers:[{...oldWorker,release_turn:2}]})
+  const cx = {notify(){}}
+  view.sync = assert.fail
+  const click = key => { assert.ok(clicks.has(key), key); clicks.get(key)(null, cx); render() }
+  render()
+  click('upgrade-' + id)
+  const upgrade = clicks.get('upgrade-resume-' + id)
+  click('fold-board-agents')
+  assert.ok(!clicks.has('upgrade-resume-' + id))
+  upgrade(null,cx)
+  click('fold-board-agents')
+  assert.ok(clicks.has('upgrade-' + id))
+  view.select('Monitor')
+  render()
+  click('offer-' + id)
+  const release = clicks.get('confirm-release')
+  click('fold-monitor-workers')
+  assert.ok(!clicks.has('confirm-release') && !clicks.has('edit-limits'))
+  assert.ok(labels.includes('Buka Worker aktif, 1 / 2'))
+  release(null,cx)
+  click('fold-monitor-workers')
+  assert.ok(clicks.has('offer-' + id))
+  click('fold-monitor-settings')
+  assert.ok(!clicks.has('preview-cleanup'))
+  click('fold-monitor-system')
+  assert.ok(!texts.includes('CPU keseluruhan'))
+  click('fold-monitor-usage')
+  assert.ok(!texts.includes('Belum ada data Codex.'))
+})
+
+test('Explorer counts only open user turns while a final answer awaits worker acknowledgement', async t => {
+  const {data, press, render} = await leftPanel(t)
+  async function refresh(decisions, count) {
+    data.decisions = decisions
+    data.revision++
+    await press('refresh-agents')
+    render()
+    assert.ok(texts.includes('PUTUSAN ' + count))
+  }
+  render()
+  assert.ok(labels.some(s => s.startsWith('Martina [FE], PUTUSAN,')))
+  assert.equal(data.tasks.find(task => task.id === 'tt3').state, 'needs_decision')
+  await refresh([], 0)
+  assert.ok(!texts.includes('PUTUSAN'))
+  const global = {task_id:null, status:'open'}
+  const agentTurn = {...global, id:'a', phase:'waiting_agent'}
+  const userTurn = {...global, id:'b', phase:'waiting_user'}
+  const followUp = {...global, id:'c', phase:'discussing'}
+  await refresh([agentTurn, userTurn, followUp], 2)
+  assert.ok(labels.some(s => s.startsWith('Claudia, PUTUSAN,')))
+  assert.ok(!labels.some(s => s.startsWith('Martina [FE], PUTUSAN,')))
+  await press('fold-explorer-lead')
+  render()
+  await refresh([agentTurn, userTurn], 1)
+  assert.ok(!clicks.has('agent-c1') && !texts.includes('PUTUSAN'))
+  await press('fold-explorer-lead')
+  render()
+  await refresh([agentTurn], 0)
+  assert.ok(labels.some(s => s.startsWith('Claudia, DISKUSI,')))
+  await refresh([agentTurn, {...userTurn, id:'new', task_id:'tt3'}], 1)
+  assert.ok(labels.some(s => s.startsWith('Martina [FE], PUTUSAN,')))
 })

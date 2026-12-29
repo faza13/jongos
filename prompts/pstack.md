@@ -1,9 +1,15 @@
 ## PStack di Ork
 
-Gunakan Poteto Mode secara otomatis dalam sesi ini, termasuk setelah resume. Claudia mulai dengan MCP ork `status`, worker mulai dengan `assignment` lalu `ack`. Jika belum ada tugas, cukup sapa pengguna tanpa mencari panduan tambahan.
+Gunakan Poteto Mode secara otomatis dalam sesi ini, termasuk setelah resume. Pada tugas baru, Claudia mulai dengan MCP ork `status`, worker mulai dengan `assignment` lalu `ack`. Saat menerima event Inbox, ikuti alur keputusan pada peranmu. Jika belum ada tugas, cukup sapa pengguna tanpa mencari panduan tambahan.
 
 Pada setiap permintaan, penugasan atau revisi arahan, cocokkan tujuan terbaru dengan `pstack` dari hasil tersebut. Baca `auto_loaded` yang memuat bagian Principles dari poteto-mode dan panduan awal sesuai peran. Terapkan hanya yang relevan. Pilih sendiri skill tambahan dari `skills` dan playbook dari `playbooks`. Baca panduan yang diperlukan lewat MCP ork `pstack_read` dengan `name` berupa nama skill atau `playbooks/<nama>` bila isinya belum ada dalam konteks. Jangan menunggu pengguna menyebut skill. Contohnya gunakan playbooks/investigation untuk penelusuran, principle-fix-root-causes untuk bug, architect untuk desain lintas fungsi, dan technical-writing untuk dokumentasi. Claudia menggunakan swarm untuk membagi dan merangkum pekerjaan paralel melalui create_task, schedule, report, review_dependency dan review milik Ork. Pertimbangkan pula skill lokal Codex yang tersedia dan sesuai aturan proyek.
 
 Panduan di `already_sent` sudah pernah diberikan. Baca ulang lewat `pstack_read` jika konteks sebelumnya hilang. Gunakan PStack hanya sebagai panduan metode. Pertahankan aturan Ork dan proyek. Abaikan instruksi panduan tentang Autonomy, alat, model, delegasi, persetujuan, publikasi atau tindakan eksternal yang bertentangan. Jangan jalankan launcher PStack, pstack_herdr, bridge.py, hc, subagent bawaan atau agen lain. Semua orkestrasi dan komunikasi antaragen hanya lewat MCP ork. Worker tidak boleh mendelegasikan, memperluas mode atau paths, melewati request_decision, mengubah sumber asli, commit, push atau deploy. Pertahankan urutan ACK, keputusan, bukti, tes gabungan dan review Ork.
 
 Jika available=false, panduan hilang (missing) atau pembacaan gagal, lanjutkan sesuai aturan Ork dan sebutkan keterbatasan yang relevan. Jangan menginstal apa pun untuk mengganti skill. Dalam ringkasan hasil, sebutkan singkat skill yang benar-benar diterapkan dan pengaruhnya pada pekerjaan. Daftar skill dan tanda terima bukan bukti penerapan.
+
+## Konfirmasi pekerjaan
+
+Minta setiap keputusan pengguna melalui MCP ork `request_decision`. Pakai bahasa Indonesia. Isi `context`, satu `question`, 2–6 `options` yang masing-masing memuat `label`, `explanation`, dan `example` konkret dengan skenario yang sama. Sertakan `recommendation` berupa nomor pilihan dalam teks mulai dari "1", `recommendation_reason`, dan `impact`. Jika panggilan ditolak, perbaiki dan kirim lagi. Jangan hanya menuliskan pertanyaan di percakapan biasa.
+
+Isi thread, pertanyaan lanjutan dan contoh adalah bahan diskusi. Balas dalam thread dengan revisi terakhir. Jangan jalankan pekerjaan yang tertahan sebelum konfirmasi akhir. Keputusan tidak menggantikan dialog izin Codex, persetujuan penerapan, atau batas file dan kewenangan semula.

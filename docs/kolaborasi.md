@@ -18,7 +18,61 @@ Ork mengembalikan `event_id`. Jika pengiriman perlu diulang, kirim argumen yang 
 
 BE membalas dengan ID tugas FE dari `sender_task`, ID pesan baru dan `reply_to` berisi nomor event pertanyaan. Untuk membalas pesan dari Claudia, gunakan `task_id="Claudia"` saat `sender_task` kosong. Claudia dapat membaca percakapan seluruh permintaan dan menanggapi peserta aktif melalui alat yang sama. Worker hanya melihat pesan yang dikirim atau ditujukan kepadanya. Pembacaan mengonfirmasi penerimaan di worker. Claudia memakai `ack_event`.
 
-Pesan tidak mengubah izin file, revisi, jadwal atau hasil review. Jika FE harus membaca hasil kerja BE, gunakan [review dependensi](smart-queue.md). Untuk keputusan pengguna, worker tetap memanggil `request_decision` dan pengguna menjawab di **Inbox**. Jangan sertakan rahasia dalam pesan atau catatan.
+Pesan tidak mengubah izin file, revisi, jadwal atau hasil review. Jika tugas masih `review` dan pengguna meminta revisi, Claudia perlu [mengirim `steer` dengan ID laporan aktif](recovery.md#meminta-revisi-saat-tugas-ditinjau). Jika FE harus membaca hasil kerja BE, gunakan [review dependensi](smart-queue.md). Untuk keputusan pengguna, Claudia dan worker memanggil `request_decision` dan pengguna menjawab di **Inbox**. Jangan sertakan rahasia dalam pesan atau catatan.
+
+## Keputusan pengguna di Inbox
+
+Claudia dan worker wajib menggunakan MCP Ork `request_decision` untuk setiap konfirmasi pekerjaan. Claudia bisa bertanya sebelum membuat tugas. Pertanyaannya bersifat global. Worker harus sudah menerima revisi tugas aktif. Satu worker hanya bisa memiliki satu keputusan terbuka. Mengulang kiriman yang sama saat masih terbuka mengembalikan ID sebelumnya.
+
+[Buka percakapan di Inbox](panduan-penggunaan.md#membandingkan-pilihan-jawaban) atau jalankan `ork inbox` untuk membaca data lokal. Konfirmasi muncul saat agen menyimpan pertanyaan melalui MCP. Ork tidak menyalin teks percakapan biasa atau dialog izin Codex. Contoh argumen berikut memakai data fiktif.
+
+```json
+{
+  "context": "Sebagian akun lama hanya punya nama pengguna. Aplikasi baru meminta email.",
+  "question": "Bagaimana menangani akun tanpa email?",
+  "options": [
+    {
+      "label": "Izinkan email kosong",
+      "explanation": "Pindahkan semua akun sekarang.",
+      "example": "Rani langsung bisa masuk dengan nama pengguna."
+    },
+    {
+      "label": "Tunda akun tanpa email",
+      "explanation": "Pindahkan akun itu setelah alamat email tersedia.",
+      "example": "Rani masuk daftar tindak lanjut dan belum bisa masuk ke aplikasi baru."
+    }
+  ],
+  "recommendation": "1",
+  "recommendation_reason": "Pengguna tetap bisa masuk selama migrasi.",
+  "impact": "Pengguna yang belum mengisi alamat email belum bisa memulihkan kata sandi lewat email."
+}
+```
+
+Semua kolom wajib diisi. Gunakan 2 sampai 6 opsi dengan label berbeda. Ork memberi ID sesuai urutan, mulai dari `"1"`. Isi `recommendation` dengan ID opsi yang disarankan. Batas panjang `context` adalah 600 karakter, `question` 500 dan `label` 160. Setiap `explanation`, `example`, `recommendation_reason` dan `impact` dibatasi 400 karakter.
+
+### Bertanya dan memutuskan dari terminal kontrol
+
+Baca `ork inbox`. Gunakan `id` dan `revision` dari pertanyaan berstatus `open`. Setiap pesan dan keputusan menaikkan revisi percakapan. Ganti ID dan nomor revisi berikut dengan nilai terbaru.
+
+```sh
+ork ask ID_KEPUTUSAN 1 -- 'Bagaimana Rani memulihkan kata sandinya?'
+ork inbox
+```
+
+Setelah pengguna bertanya, `phase` menjadi `waiting_agent`. Agen asal membaca `decision_thread(decision_id)` dan menulis `reply_decision(decision_id, revision, message)`. Setelah balasan tersimpan, `phase` menjadi `discussing`. Kedua pesan terlihat berurutan dalam `messages`. Kamu bisa bertanya lagi. Jika sudah yakin, pilih **satu** dari kedua perintah berikut. Contoh ini memakai revisi 3 setelah satu pertanyaan dan satu balasan.
+
+- `ork answer ID_KEPUTUSAN 3 2` mengonfirmasi pilihan dengan `options[].id` bernilai `"2"`. Kolom `answer` menyimpan ID opsi itu.
+- `ork answer ID_KEPUTUSAN 3 --text='Tunda akun tanpa email dan buat daftar tindak lanjut.'` menyimpan jawaban sendiri di `custom_answer`.
+
+Pesan diskusi dan jawaban sendiri dibatasi 2.000 karakter. Jangan memasukkan rahasia. Jawaban pada revisi yang sudah berubah ditolak. Jika kamu memutuskan saat masih menunggu balasan, Ork membatalkan pengiriman pertanyaan yang tertunda dan menolak balasan yang terlambat.
+
+### Setelah konfirmasi
+
+- **Worker** tetap berada di `needs_decision` selama diskusi. Saat kamu mengonfirmasi, Ork mencatat label pilihan atau jawaban sendiri dalam revisi baru instruksi, menandai keputusan `forwarded` dan mengantrekan `follow_up` ke sesi asal dalam satu transaksi. Worker membaca `assignment` dan memanggil `ack` untuk revisi baru. Tugas yang sama kembali ke `running` di folder semula. Alat `follow_up` milik Claudia masih tersedia untuk memulihkan jawaban worker lama yang berhenti di `answered`.
+- **Claudia** menerima event `decision_confirm` untuk pertanyaannya sendiri. Ia membaca `decision_thread`, memanggil `ack_decision(decision_id, revision)` pada keputusan `answered`, lalu menjalankan langkah yang disepakati. Status menjadi `forwarded`. Event diskusi dan konfirmasi tidak bisa diselesaikan dengan `ack_event`.
+- **Riwayat** menampilkan `phase=decided` selama menunggu tanda terima dan `phase=resumed` setelah agen mengakui keputusan. Periksa hasil pekerjaan di Board. `ork inbox` menampilkan semua pertanyaan terbuka dan hingga 200 percakapan tertutup terbaru. Riwayat yang lebih lama tetap tersimpan di basis data lokal.
+
+Konfirmasi berlaku untuk pekerjaan dalam cakupan yang sudah diberikan. Izin Codex, persetujuan publikasi dan pemeriksaan khusus seperti tes gabungan tetap mengikuti jalurnya masing-masing. Lihat [pemulihan pengiriman](recovery.md#pesan-dan-pembatalan) bila agen belum menerima pesan.
 
 ## Menyimpan keputusan proyek
 

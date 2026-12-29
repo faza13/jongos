@@ -32,6 +32,36 @@ export function section(t, title, count) {
     .child(div().h(1).flex_1().bg(t.border));
 }
 
+// Collapse only the body. The heading (including live counts) survives dashboard refreshes.
+export function foldHeader(view, t, key, title, count, onClose) {
+  const folded = view.folded ??= new Set();
+  const closed = folded.has(key);
+  const hint = (closed ? "Buka " : "Lipat ") + title;
+  const heading = row(6).h(28).flex_none().px(4).rounded(5)
+    .child(icon(closed ? "chevron-right" : "chevron-down", t.muted, 12))
+    .child(line(title, t.foreground, 12).font_semibold().flex_1())
+    .when(count != null, el => el.child(line(count, t.muted, 11)))
+    .tooltip(hint).accessibility_label(hint + (count == null ? "" : ", " + count));
+  return click(heading, t, "fold-" + key, () => {
+    if (view.closed || folded.has(key) !== closed) return;
+    if (closed) folded.delete(key);
+    else {
+      folded.add(key);
+      onClose?.();
+    }
+  });
+}
+
+export function fold(view, t, key, title, count, render, onClose) {
+  const group = col(5).child(foldHeader(view, t, key, title, count, onClose));
+  if (!view.folded.has(key)) {
+    const content = col(7);
+    render(content);
+    group.child(content);
+  }
+  return group;
+}
+
 export function empty(t, title, hint = "") {
   return col(4).px(10).py(15).items_center()
     .child(line(title, t.muted).font_medium())

@@ -3,8 +3,8 @@ import json
 from collections import deque
 from pathlib import Path
 
-from . import reviews
-from .store import clean, encode, git, need, now, slug, uid
+from . import inbox, reviews
+from .store import clean, encode, git, need, now, slug
 
 
 def _validate_evidence(root, evidence, *, review=None):
@@ -50,6 +50,12 @@ class Agent:
 
         a, t = self.context()
         grant = self.s.one("SELECT paths FROM grants WHERE task_id=?", t["id"], optional=True)
+        pending = t["state"] == "needs_decision" and self.s.one(
+            "SELECT id FROM decisions WHERE attempt_id=? AND task_id=? AND status='open'",
+            self.sid,
+            t["id"],
+            optional=True,
+        )
         return {
             "task_id": t["id"],
             "request_id": t["request_id"],
@@ -68,6 +74,7 @@ class Agent:
             "revision": a["brief_rev"],
             "brief": a["brief"],
             "state": t["state"],
+            **({"inbox_decision_id": pending["id"]} if pending else {}),
             "paths": json.loads(grant["paths"]) if grant else [],
             "dependency_results": dependency_results(self.s, t),
             **reviews.assignment(self.s, t),
@@ -77,11 +84,16 @@ class Agent:
     def ack(self, revision):
         with self.s.tx():
             a, t = self.context("starting", "needs_decision", "running")
-            need(revision == a["brief_rev"], "Revisi tidak cocok")
+            need(type(revision) is int and revision == a["brief_rev"], "Revisi tidak cocok")
+            need(
+                t["state"] != "needs_decision" or a["ack"] != revision,
+                "Tunggu keputusan akhir di Inbox sebelum melanjutkan tugas.",
+            )
             if a["ack"] != revision:
                 self.s.sql("UPDATE sessions SET ack=? WHERE id=?", (revision, self.sid))
                 self.s.sql(
-                    """UPDATE deliveries SET state='acked' WHERE target=?
+                    """UPDATE deliveries SET state='acked' WHERE target=? AND state!='cancelled'
+                    AND NOT EXISTS (SELECT 1 FROM decision_messages m WHERE m.event_id=deliveries.event_id)
                     AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.event_id=deliveries.event_id)""",
                     (self.sid,),
                 )
@@ -120,39 +132,8 @@ class Agent:
             )
         return {"ok": True}
 
-    def request_decision(self, question, options, recommendation):
-        need(isinstance(options, list) and 2 <= len(options) <= 6, "Gunakan 2 sampai 6 opsi")
-        opts = [{"id": str(i), "label": clean(label, 160)} for i, label in enumerate(options, 1)]
-        with self.s.tx():
-            a, t = self.context("running", "needs_decision")
-            need(
-                a["ack"] == a["brief_rev"], "Baca assignment dan ack revisi terbaru terlebih dulu."
-            )
-            d = self.s.one(
-                "SELECT * FROM decisions WHERE attempt_id=? AND status='open'",
-                self.sid,
-                optional=True,
-            )
-            if d:
-                need(
-                    d["question"] == question and d["options"] == encode(opts),
-                    "Jawab keputusan sebelumnya",
-                )
-                return d
-            did = uid("d")
-            self.s.sql(
-                "INSERT INTO decisions(id,attempt_id,task_id,question,options,recommendation) VALUES(?,?,?,?,?,?)",
-                (
-                    did,
-                    self.sid,
-                    t["id"],
-                    clean(question, 500),
-                    encode(opts),
-                    clean(recommendation, 300),
-                ),
-            )
-            self.s.change(t["id"], "needs_decision", question, "lead")
-        return {"id": did, "status": "open"}
+    def request_decision(self, question, options, recommendation, **details):
+        return inbox.request(self.s, self.sid, question, options, recommendation, **details)
 
     def submit_report(
         self, report_id, outcome, summary, base_sha, evidence, checks, gaps, changed_files
@@ -480,49 +461,12 @@ def review(s, task_id, report_id, verdict):
     return s.task(task_id)
 
 
-def answer(s, did, revision, option):
-    with s.tx():
-        d = s.one("SELECT * FROM decisions WHERE id=?", did)
-        t = s.task(d["task_id"])
-        need(
-            t["attempt_id"] == d["attempt_id"] and t["state"] == "needs_decision",
-            "Keputusan bukan untuk tugas aktif",
-        )
-        need(
-            d["status"] == "open"
-            and d["revision"] == revision
-            and option in [x["id"] for x in json.loads(d["options"])],
-            "Jawaban usang atau tidak valid",
-        )
-        s.sql(
-            "UPDATE decisions SET answer=?,status='answered',revision=revision+1 WHERE id=?",
-            (option, did),
-        )
-        s.event(t["id"], "answer", did, "lead")
-    return {"answer": option, "id": did}
+def answer(s, did, revision, option=None, *, text=None):
+    return inbox.answer(s, did, revision, option, text=text)
 
 
 def follow_up(s, task_id, attempt_id, decision_id):
-    with s.tx():
-        a = s.binding(attempt_id)
-        d = s.one(
-            "SELECT * FROM decisions WHERE id=? AND attempt_id=? AND task_id=?",
-            decision_id,
-            attempt_id,
-            task_id,
-        )
-        need(
-            s.task(task_id)["attempt_id"] == attempt_id
-            and d["status"] == "answered"
-            and s.task(task_id)["state"] == "needs_decision",
-            "Keputusan sudah dikirim atau belum dijawab",
-        )
-        selected = next(x["label"] for x in json.loads(d["options"]) if x["id"] == d["answer"])
-        brief = a["brief"] + "\nKeputusan untuk " + d["question"] + " = " + selected
-        s.sql("UPDATE sessions SET brief=?,brief_rev=brief_rev+1 WHERE id=?", (brief, attempt_id))
-        s.sql("UPDATE decisions SET status='forwarded' WHERE id=?", (decision_id,))
-        eid = s.event(task_id, "follow_up", decision_id, attempt_id)
-    return {"event_id": eid, "revision": a["brief_rev"] + 1}
+    return inbox.follow_up(s, task_id, attempt_id, decision_id)
 
 
 def write_group(s, request_id):

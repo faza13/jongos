@@ -84,7 +84,17 @@ class Messages(Base):
         with self.assertRaises(ValueError):
             self.ask(message="token=abc123", message_id="unsafe")
         self.call(
-            self.be, "request_decision", question="Pilih?", options=["A", "B"], recommendation="A"
+            self.be,
+            "request_decision",
+            context="API dan UI memakai kode status berbeda.",
+            question="Pilih kode status?",
+            options=[
+                {"label": "A", "explanation": "Ikuti API.", "example": "UI membaca A."},
+                {"label": "B", "explanation": "Ikuti UI.", "example": "API mengirim B."},
+            ],
+            recommendation="1",
+            recommendation_reason="Klien lama sudah membaca A.",
+            impact="UI perlu menyesuaikan kode status.",
         )
         with self.assertRaises(ValueError):
             self.ask(message_id="answer", message="B")

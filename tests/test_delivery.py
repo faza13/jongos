@@ -17,7 +17,7 @@ class Delivery(Base):
         self.a = self.s.reserve(self.task()["id"], 1)
         self.sid = self.a["id"]
         self.s.sql("UPDATE sessions SET registered=1,terminal='t99' WHERE id=?", (self.sid,))
-        self.s.event(self.a["task_id"], "follow_up", "d1", self.sid)
+        self.s.event(self.a["task_id"], "assignment", "Baca penugasan", self.sid)
 
     def state(self):
         return self.s.one("SELECT state FROM deliveries")["state"]

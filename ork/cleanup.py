@@ -39,7 +39,7 @@ def _protections(s, sessions):
     busy.update(
         row["task_id"]
         for row in s.rows(
-            "SELECT task_id FROM schedules UNION SELECT task_id FROM decisions WHERE status='open'"
+            "SELECT task_id FROM schedules UNION SELECT task_id FROM decisions WHERE task_id IS NOT NULL AND status='open'"
         )
     )
     invalid = "Riwayat tugas tidak lengkap. Periksa sesi, antrean dan dependensi dahulu."

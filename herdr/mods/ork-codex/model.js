@@ -18,6 +18,10 @@ const tags = {
   handoff:"Serah terima", recurring:"Jadwal berkala", recurring_skipped:"Periode dilewati", model:"Model Codex",
   scheduled: "Dijadwalkan", unscheduled: "Jadwal dilepas", queue_error: "Kendala antrean",
   dependency_review: "Review dependensi", browser_qa:"QA browser", message:"Pesan",
+  decision_ask: "Pertanyaan lanjutan", decision_reply: "Balasan agen",
+  decision_confirm: "Keputusan untuk Claudia", decision_ack: "Dilanjutkan",
+  answer: "Jawaban pengguna", follow_up: "Keputusan untuk worker",
+  waiting_agent: "Menunggu agen", discussing: "Berdiskusi", decided: "Diputuskan", resumed: "Dilanjutkan",
   integration:"Konfirmasi tes gabungan", integration_start:"Tes dimulai", integration_result:"Hasil tes",
   integration_repair:"Perbaikan", budget:"Anggaran", profile:"Profil worker", workflow_plan:"Draf alur",
   delivery_draft:"Draf Git", delivery_committed:"Commit lokal", delivery_pushing:"Mengirim branch",
@@ -56,6 +60,16 @@ const record = v => v && typeof v === "object" && !Array.isArray(v);
 const records = v => Array.isArray(v) && v.every(record);
 const validId = v => Number.isSafeInteger(v) || (typeof v === "string" && v.trim() && !/[\x00-\x1f\x7f]/.test(v));
 const validReport = r => !r || (records(r.evidence) && records(r.checks) && Array.isArray(r.gaps));
+const optionalText = value => value == null || typeof value === "string";
+const validDecision = q => validId(q.id) && Number.isSafeInteger(q.revision) && text(q.question) &&
+  [q.context, q.recommendation, q.recommendation_reason, q.impact,
+    q.owner_name, q.project, q.custom_answer].every(optionalText) &&
+  (q.owner_role == null || ["coordinator", "worker"].includes(q.owner_role)) &&
+  (q.phase == null || ["waiting_user", "waiting_agent", "discussing", "decided", "resumed", "cancelled"].includes(q.phase)) &&
+  (q.messages == null || records(q.messages) && q.messages.every(m =>
+    validId(m.id) && ["user", "agent"].includes(m.role) && text(m.body) && optionalText(m.at))) &&
+  records(q.options) && q.options.every(o => validId(o.id) && text(o.label) &&
+    optionalText(o.explanation) && optionalText(o.example));
 export const verified = w => w?.verified === true && typeof w.terminal === "string" && !!validId(w.terminal);
 
 export function time(value) {
@@ -85,8 +99,7 @@ export function dashboard(json, minimumRevision = 0) {
         (!(t.auto_dispatch || t.queue_error) || Number.isInteger(t.priority) && t.priority >= 0 && t.priority <= 100) &&
         (t.dependency_review == null || validId(t.dependency_review.report_id) && text(t.dependency_review.verdict)) &&
         (t.paths == null ? t.approval !== "automatic" : Array.isArray(t.paths) && t.paths.every(p => typeof p === "string"))) ||
-      !d.decisions.every(q => validId(q.id) && Number.isSafeInteger(q.revision) &&
-        records(q.options) && q.options.every(o => validId(o.id)))) {
+      !d.decisions.every(validDecision)) {
     throw new Error("Invalid dashboard");
   }
   d.byId = new Map(d.tasks.map(t => [t.id, t]));
@@ -116,15 +129,45 @@ export function verifiedTarget(d, target) {
     d.byId.get(target.task_id)?.attempt_id === target.attempt_id;
 }
 
+// A pending replacement can be between terminals. Only the backend can issue
+// a recovery target for that state. Never reuse an earlier confirmation.
+export function workerRefreshKey(d, w) {
+  const {session_id, task_id, project, terminal, refresh_target} = w;
+  const pending = w.refresh_pending === true;
+  const task = d.byId.get(task_id);
+  if (typeof session_id !== "string" || !/^a[0-9a-f]{16}$/.test(session_id) || !validId(task_id) ||
+      !text(refresh_target) || !validId(refresh_target) ||
+      (task && (task.attempt_id !== session_id || task.project !== project)) ||
+      (!pending && (w.runtime_current !== false || !verified(w) || !["idle", "done"].includes(w.status) ||
+        (task?.terminal && task.terminal !== terminal)))) return null;
+  return JSON.stringify([session_id, task_id, project, terminal, refresh_target, pending]);
+}
+
+export function decisionKey(q) {
+  return JSON.stringify([q.id, q.revision, q.status, q.task_id, q.attempt_id, q.owner_role,
+    q.owner_name, q.project, q.phase, q.context, q.question, q.recommendation,
+    q.recommendation_reason, q.impact, q.options, q.messages]);
+}
+
 export function canAnswer(d, question, option) {
-  return d.open.some(q => q.id === question.id && q.revision === question.revision &&
-    q.task_id === question.task_id && q.options.some(o => o.id === option.id && o.label === option.label));
+  return d.open.some(q => q.id === question.id && decisionKey(q) === decisionKey(question) &&
+    q.options.some(o => o.id === option.id && o.label === option.label &&
+      o.explanation === option.explanation && o.example === option.example));
+}
+
+const credential = /-----BEGIN [^-]*PRIVATE KEY|(?:password|kata sandi|token|secret|api[_ -]?key)\s*[:=]|bearer\s+\S+|(?:sk-|gh[pousr]_|github_pat_|glpat-|xox[baprs]-)\S{8,}|AKIA[A-Z0-9]{16}/i;
+
+export function threadProblem(raw) {
+  if ([...raw].length > 2000) return "Maksimal 2.000 karakter.";
+  if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(raw)) return "Gunakan teks biasa.";
+  if (credential.test(raw)) return "Hapus kredensial atau token dari pesan.";
+  return "";
 }
 
 export function ideaProblem(raw) {
   if ([...raw].length > 1000) return "Maksimal 1.000 karakter.";
   if (/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(raw)) return "Gunakan satu baris teks biasa.";
-  if (/-----BEGIN [^-]*PRIVATE KEY|(?:password|kata sandi|token|secret|api[_ -]?key)\s*[:=]|bearer\s+\S+|(?:sk-|gh[pousr]_|github_pat_|glpat-|xox[baprs]-)\S{8,}|AKIA[A-Z0-9]{16}/i.test(raw)) {
+  if (credential.test(raw)) {
     return "Hapus kredensial atau token dari ide.";
   }
   return "";
@@ -166,6 +209,17 @@ export function filterData(d, project, query, source = "") {
   const taskMatch = (t, ...fields) => (!project || t?.project === project) &&
     match(t?.id, t?.request_id, t?.title, t?.summary, t?.project, t?.phase, t?.state, t && label(t.state),
       t?.terminal, t?.agent, t?.job, ...fields);
+  const decisionMatch = q => {
+    const task = d.byId.get(q.task_id);
+    const fields = [q.id, q.task_id, q.question, q.answer, q.custom_answer, q.owner_name, q.project,
+      q.phase && label(q.phase), q.context, q.recommendation, q.recommendation_reason, q.impact,
+      q.recommendation_reason && q.options.find(o => o.id === q.recommendation)?.label,
+      ...(q.messages || []).map(m => m.body),
+      ...q.options.filter(o => q.status === "open" || o.id === q.answer)
+        .flatMap(o => [o.label, o.explanation, o.example])];
+    if (!task && !q.project && q.owner_role === "coordinator") return match("Koordinator global", ...fields);
+    return taskMatch(task ?? {project:q.project}, ...fields);
+  };
   const global = (list, sourceKey) => project ? [] : list.filter(entry =>
     (!sourceKey || key(entry.source) === sourceKey) && match(...Object.values(entry)));
   return {
@@ -175,8 +229,9 @@ export function filterData(d, project, query, source = "") {
       return (!project || w.project === project) &&
         match(w.task_id, w.project, w.terminal, w.status, label(w.status), task?.title, agentName(w, task), task?.job);
     }),
-    open: d.open.filter(q => taskMatch(d.byId.get(q.task_id), q.question, q.task_id, q.options.map(o => o.label))),
-    answered: d.decisions.filter(q => ["answered", "forwarded"].includes(q.status) && taskMatch(d.byId.get(q.task_id), q.question, q.answer)),
+    open: d.open.filter(decisionMatch),
+    answered: d.decisions.filter(q => ["answered", "forwarded"].includes(q.status) && decisionMatch(q)),
+    cancelled: d.decisions.filter(q => q.status === "cancelled" && decisionMatch(q)),
     history: d.history.filter(e => taskMatch(d.byId.get(e.task_id), e.task_id, e.kind, e.summary, agentName(e))),
     ideas: global(d.ideas),
     items: global(d.items, source),

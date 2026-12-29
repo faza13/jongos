@@ -145,12 +145,13 @@ def start(s, override=None, brief="", *, refresh=False, target=None):
             hc.flags(s, previous)
             hc.role_prompt("coordinator")
             resumed = hc.saved_thread(s, previous)
-            hc.release(s, previous["id"], expected_turn=turn)
-            # Keep the original conversation recoverable if launch or focus fails.
+            # Keep the original conversation recoverable even if Core stops the
+            # process but its response never reaches us.
             s.sql(
                 "INSERT OR REPLACE INTO metadata VALUES('resume_pending',?)",
                 (json.dumps([str(folder), resumed]),),
             )
+            hc.release(s, previous["id"], expected_turn=turn)
             previous = None
         elif not previous:
             pending = s.one("SELECT value FROM metadata WHERE key='resume_pending'", optional=True)
@@ -169,8 +170,9 @@ def start(s, override=None, brief="", *, refresh=False, target=None):
         notices = []
         if not result["runtime_current"]:
             notices.append(
-                "Claudia memakai sesi lama. Perbarui untuk memakai verifikasi tugas, "
-                "katalog proyek dan panduan PStack terbaru. "
+                "Claudia memakai sesi lama. Perbarui untuk meminta revisi saat ditinjau, "
+                "memuat konteks keputusan Inbox, melanjutkan pekerjaan setelah konfirmasi, "
+                "verifikasi tugas, katalog proyek dan panduan PStack terbaru. "
                 "Simpan draf dan jalankan ork start --refresh saat idle untuk melanjutkan percakapan, "
                 "atau /exit lalu ork start untuk sesi baru."
             )

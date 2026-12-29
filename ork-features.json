@@ -12,9 +12,9 @@
       "limits": ["Simulasi panel tanpa akun eksternal"],
       "scenarios": ["inbox.manual-sync"],
       "sources": [
-        {"path": "herdr/mods/ork-codex/main.js", "line": 255},
-        {"path": "docs/panduan-penggunaan.md", "line": 198},
-        {"path": "tests/panel.mjs", "line": 395, "test": "Inbox sync requires a click, runs once while busy and always reloads locally"}
+        {"path": "herdr/mods/ork-codex/main.js", "line": 260},
+        {"path": "docs/panduan-penggunaan.md", "line": 253},
+        {"path": "tests/panel.mjs", "line": 398, "test": "Inbox sync requires a click, runs once while busy and always reloads locally"}
       ]
     },
     {
@@ -66,7 +66,7 @@
       "scenarios": ["handoff.same-scope"],
       "sources": [
         {"path": "ork/handoff.py", "line": 96},
-        {"path": "docs/serah-terima.md", "line": 15},
+        {"path": "docs/serah-terima.md", "line": 17},
         {"path": "tests/test_handoff.py", "line": 27, "test": "test_operator_transfers_scoped_checkout_into_an_acknowledged_new_session"},
         {"path": "tests/test_handoff.py", "line": 115, "test": "test_folder_pin_includes_changed_bytes_next_steps_and_scope"}
       ]

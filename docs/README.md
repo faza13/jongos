@@ -12,6 +12,8 @@ Ork menjalankan beberapa agen Codex di Herdr. **Claudia** adalah koordinator yan
 | Memeriksa arsitektur, mutu hasil agen, pola berulang dan kapasitas worker | [Mutu dan kapasitas](mutu.md) |
 | Menelusuri fitur yang sudah selesai dan panduan terkait | [Riwayat backlog Ork](backlog.md#empat-fitur-lanjutan-yang-sudah-tersedia) |
 | Memasang Ork dan mencoba tugas pertama | [Panduan penggunaan dari awal sampai review](panduan-penggunaan.md) |
+| Bertanya kepada Claudia atau worker sebelum mengonfirmasi pekerjaan | [Diskusi dan keputusan di Inbox](panduan-penggunaan.md#membandingkan-pilihan-jawaban) · [Status percakapan](panduan-penggunaan.md#memeriksa-status-percakapan) · [CLI dan MCP](kolaborasi.md#keputusan-pengguna-di-inbox) |
+| Mengatur bagian yang terlihat di Explorer dan panel Ork | [Melipat bagian sidebar](panduan-penggunaan.md#melipat-bagian-sidebar) |
 | Melanjutkan tugas terhambat dari salinan terakhir | [Serah terima tugas worker](serah-terima.md) |
 | Membuka tugas dari pemberitahuan di macOS | [Notifikasi tugas](notifikasi.md) |
 | Menjadwalkan audit dan laporan rutin | [Jadwal berkala](jadwal-berkala.md) |
@@ -33,6 +35,8 @@ Ork menjalankan beberapa agen Codex di Herdr. **Claudia** adalah koordinator yan
 | Memahami pemilihan skill untuk Claudia dan worker | [PStack melalui MCP Ork](pstack.md) |
 | Memahami izin per file, worktree Git, salinan folder dan tes gabungan | [Perubahan lokal](local-write.md) |
 | Mengambil daftar PR, MR atau tugas pribadi | [Sinkronisasi GitHub, GitLab dan ClickUp](connectors.md) |
+| Memperbarui satu worker tanpa kehilangan progres atau percakapan | [Perbarui worker](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) |
+| Meminta revisi pada worker yang sudah melapor | [Arahan saat tugas ditinjau](recovery.md#meminta-revisi-saat-tugas-ditinjau) |
 | Melanjutkan tugas macet, memperbarui Claudia atau memeriksa sesi yang hilang | [Pemulihan sesi](recovery.md) |
 | Menelusuri bukti uji dan alasan perubahan | [Verifikasi per versi](verification.md) · [Log keputusan](decisions.tsv) |
 | Memperbarui dokumentasi saat mengubah fitur | [Aturan kerja Ork](../AGENTS.md) |

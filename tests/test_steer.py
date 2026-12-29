@@ -1,7 +1,8 @@
 import subprocess
+from pathlib import Path
 from unittest.mock import patch
 
-from ork import dashboard, hc, jobs, mcp
+from ork import dashboard, hc, jobs, mcp, reviews, testplan, verify
 from tests.test_store import Base
 
 
@@ -11,7 +12,10 @@ class Steering(Base):
         with patch("ork.hc.launch", side_effect=lambda _s, a: a):
             lead = hc.start(self.s, self.home, "")
         self.actions = mcp.tools(self.s, lead["id"])
-        task = self.task(mode="write", paths=["states.json"])
+        self.setup_worker(self.task(mode="write", paths=["states.json"]))
+
+    def setup_worker(self, task):
+        self.tid = task["id"]
         worker = self.s.reserve(task["id"], 1)
         self.sid = worker["id"]
         self.s.sql(
@@ -47,7 +51,7 @@ class Steering(Base):
             self.assertEqual(args, ("t99",))
             return self.terminal
         self.assertEqual(cmd, "send")
-        self.assertEqual(args[:-1], ("--json", "--if", "working", "t99"))
+        self.assertEqual(args[:-1], ("--json", "--if", self.terminal["status"]["state"], "t99"))
         self.sends.append(args[-1])
         if isinstance(self.response, Exception):
             raise self.response
@@ -219,3 +223,182 @@ class Steering(Base):
             self.assertFalse(hc.deliver(self.s, self.sid))
         self.assertEqual(self.steer()["state"], "sent")
         self.assertEqual(self.agent.assignment()["revision"], 2)
+
+    def submit(self, rid="first", files=None):
+        return self.agent.submit_report(
+            rid,
+            "PASS",
+            "Periksa status",
+            self.s.binding(self.sid)["base_sha"],
+            [],
+            [{"name": "unit", "result": "PASS"}],
+            [],
+            files or [],
+        )
+
+    def test_revise_keeps_session_scope_progress_and_archived_report(self):
+        self.assertNotIn("report_id", self.actions["steer"][0]["inputSchema"]["required"])
+        self.agent.progress("uji", "Pemeriksaan awal")
+        path = Path(self.terminal["cwd"]) / "states.json"
+        path.write_text("[]")
+        self.submit(files=["states.json"])
+        before = self.s.task(self.tid)
+        original = self.agent.assignment()
+        report = self.actions["report"][1]
+        first = report(self.tid)
+        self.assertEqual(first["report_id"], "first")
+        with self.assertRaisesRegex(ValueError, "steer"):
+            self.actions["send_message"][1](
+                task_id=self.tid, message_id="revise", message="Rapikan kode."
+            )
+        with self.assertRaisesRegex(ValueError, "report_id"):
+            self.steer()
+        with self.assertRaisesRegex(ValueError, "report_id"):
+            self.steer(report_id="stale")
+        self.assertEqual(before, self.s.task(self.tid))
+        self.assertFalse(self.sends)
+        (self.api / "unrelated.txt").write_text("Catatan pengguna")
+        self.terminal.update(turn=2, status={"app": "codex", "state": "idle"})
+        receipt = self.steer(report_id="first")
+        self.assertEqual(receipt["report_id"], "first")
+        self.assertEqual(receipt["state"], "sent")
+        self.assertEqual(receipt, self.steer(report_id="first"))
+        self.assertEqual(len(self.sends), 1)
+        self.assertEqual(path.read_text(), "[]")
+        self.assertEqual(self.s.binding(self.sid)["root"], str(path.parent))
+        self.assertEqual(self.s.task(self.tid)["revision"], before["revision"] + 1)
+        after = self.agent.assignment()
+        for key in ("request_id", "attempt_id", "task_id", "paths", "mode", "base_sha"):
+            self.assertEqual(after[key], original[key])
+        self.assertEqual(after["state"], "running")
+        self.assertIn("report_id baru", after["brief"])
+        with self.assertRaises(ValueError):
+            self.submit("second")
+        with self.assertRaises(ValueError):
+            self.steer()
+        with self.assertRaises(ValueError):
+            self.steer(report_id="other")
+        with self.assertRaisesRegex(ValueError, "Belum ada"):
+            report(self.tid)
+        self.assertEqual(report(self.tid, "first"), first)
+        with self.assertRaises(ValueError):
+            report(self.task("other")["id"], "first")
+        self.assertIsNone(dashboard.status(self.s)["tasks"][0]["report_id"])
+        self.agent.ack(2)
+        self.assertEqual(self.steer(report_id="first")["state"], "acked")
+        with self.assertRaises(ValueError):
+            self.submit("first")
+        path.write_text('["ok"]')
+        self.submit("second", files=["states.json"])
+        self.assertEqual(report(self.tid)["report_id"], "second")
+        self.assertEqual(report(self.tid, "first"), first)
+        with self.assertRaises(ValueError):
+            self.steer(report_id="first", message_id="m2")
+        with self.assertRaises(ValueError):
+            jobs.review(self.s, self.tid, "first", "Laporan usang")
+        self.assertEqual(jobs.review(self.s, self.tid, "second", "Lulus")["state"], "done")
+        self.assertEqual(self.steer(report_id="first")["state"], "acked")
+        self.assertEqual(len(self.sends), 1)
+        self.assertEqual((self.api / "unrelated.txt").read_text(), "Catatan pengguna")
+        self.assertTrue(self.s.one("SELECT id FROM events WHERE summary LIKE '%Pemeriksaan awal%'"))
+
+    def test_revise_read_keeps_source_snapshot_and_uses_latest_report(self):
+        self.setup_worker(self.task("read"))
+        self.submit()
+        self.steer(report_id="first")
+        self.agent.ack(2)
+        self.submit("second")
+        with self.assertRaises(ValueError):
+            jobs.review(self.s, self.tid, "first", "Laporan usang")
+        self.assertEqual(jobs.review(self.s, self.tid, "second", "Lulus")["state"], "done")
+
+    def test_revise_rejects_changed_checkout_refresh_and_conflicts(self):
+        self.submit()
+        path = Path(self.terminal["cwd"]) / "states.json"
+        original = path.read_bytes()
+        path.write_text("[]")
+        with self.assertRaisesRegex(ValueError, "berubah"):
+            self.steer(report_id="first")
+        path.write_bytes(original)
+        key = "worker_refresh:" + self.sid
+        self.s.sql("INSERT INTO metadata VALUES(?,?)", (key, "{}"))
+        with self.assertRaisesRegex(ValueError, "pembaruan"):
+            self.steer(report_id="first")
+        self.s.sql("DELETE FROM metadata WHERE key=?", (key,))
+        other = self.s.create("R2", "api", "other", "Cek", mode="write", paths=["states.json"])
+        self.s.reserve(other["id"], 1)
+        with self.assertRaisesRegex(ValueError, "Konflik"):
+            self.steer(report_id="first")
+        self.assertEqual(self.actions["report"][1](self.tid)["report_id"], "first")
+        self.assertFalse(self.sends)
+
+    def test_revise_rejects_pinned_dependency(self):
+        self.submit()
+        self.task("child", depends_on=[self.tid])
+        jobs.review_dependency(self.s, self.tid, "first", "Lulus")
+        with self.assertRaisesRegex(ValueError, "dependensi"):
+            self.steer(report_id="first")
+        self.assertEqual(self.s.task(self.tid)["state"], "review")
+        self.assertFalse(self.sends)
+
+    def test_revise_rejects_independent_review(self):
+        reviews.enable(self.s, self.tid, self.s.task(self.tid)["revision"])
+        with patch("ork.scheduler.drain"):
+            self.submit()
+        with self.assertRaisesRegex(ValueError, "review kode"):
+            self.steer(report_id="first")
+        self.assertFalse(self.sends)
+
+    def test_revise_rejects_separate_qa_or_integration(self):
+        self.submit()
+        partner = self.task("qa", job="QA")
+        self.s.sql("INSERT INTO verification_qa VALUES(?,?,NULL)", (partner["id"], self.tid))
+        with self.assertRaisesRegex(ValueError, "QA"):
+            self.steer(report_id="first")
+        self.s.sql("DELETE FROM verification_qa")
+        self.s.sql(
+            """INSERT INTO integration_runs VALUES('run','R1','{"tasks":[{"report_id":"first"}]}')"""
+        )
+        with self.assertRaisesRegex(ValueError, "gabungan"):
+            self.steer(report_id="first")
+        self.assertFalse(self.sends)
+
+    def test_revise_invalidates_old_verification_even_without_file_changes(self):
+        testplan.approve(
+            self.s,
+            "ui",
+            [
+                {
+                    "id": "visual",
+                    "kind": "manual",
+                    "expected": "Terbaca",
+                    "reason": "UI",
+                    "required": True,
+                }
+            ],
+        )
+        self.setup_worker(self.task("ui", project="ui", mode="write", paths=["states.json"]))
+        verify.manual(self.s, self.tid, "visual", "PASS", "Tampilan terbaca")
+        self.submit()
+        self.steer(report_id="first")
+        self.agent.ack(2)
+        with self.assertRaisesRegex(ValueError, "STALE"):
+            self.submit("new")
+        verify.manual(self.s, self.tid, "visual", "PASS", "Tetap terbaca")
+        self.submit("new")
+
+    def test_revise_rolls_back_on_active_check_or_oversized_brief(self):
+        self.submit()
+        self.s.sql(
+            """INSERT INTO verification_runs VALUES ('run',?,'visual','{"state":"RUNNING"}')""",
+            (self.tid,),
+        )
+        with self.assertRaisesRegex(ValueError, "verifikasi"):
+            self.steer(report_id="first")
+        self.s.sql("DELETE FROM verification_runs")
+        self.s.sql("UPDATE sessions SET brief=? WHERE id=?", ("a" * 31995, self.sid))
+        with self.assertRaisesRegex(ValueError, "panjang"):
+            self.steer(report_id="first")
+        self.assertEqual(self.actions["report"][1](self.tid)["report_id"], "first")
+        self.assertEqual(self.s.task(self.tid)["state"], "review")
+        self.assertFalse(self.sends)

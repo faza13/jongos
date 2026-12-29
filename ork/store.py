@@ -170,7 +170,7 @@ class Store:
             with self.tx():
                 if self.sql("PRAGMA user_version").fetchone()[0] < 4:
                     # Older, running clients still select projects.mode. Keep that
-                    # column compatible while all new decisions belong to tasks.
+                    # column compatible for older active clients.
                     self.sql("UPDATE projects SET mode='write' WHERE mode='read'")
                     self.sql(
                         "ALTER TABLE grants ADD COLUMN approval TEXT NOT NULL DEFAULT 'manual'"
@@ -178,6 +178,18 @@ class Store:
                     self.sql("PRAGMA user_version=4")
                     self.event(None, "registry", "Persetujuan otomatis berdasarkan file tugas")
         # Additive so registered workers from v4 can acknowledge a revised brief in place.
+        self.sql("""CREATE TABLE IF NOT EXISTS decision_details(
+            decision_id TEXT PRIMARY KEY REFERENCES decisions, context TEXT NOT NULL,
+            recommendation_reason TEXT NOT NULL, impact TEXT NOT NULL)""")
+        self.sql("""CREATE TABLE IF NOT EXISTS decision_messages(
+            id INTEGER PRIMARY KEY, decision_id TEXT NOT NULL REFERENCES decisions,
+            role TEXT NOT NULL CHECK(role IN ('user','agent')), body TEXT NOT NULL, at TEXT NOT NULL,
+            event_id INTEGER UNIQUE NOT NULL REFERENCES events)""")
+        self.sql("CREATE INDEX IF NOT EXISTS decision_thread ON decision_messages(decision_id,id)")
+        self.sql("""CREATE TABLE IF NOT EXISTS decision_outcomes(
+            decision_id TEXT PRIMARY KEY REFERENCES decisions, custom_answer TEXT,
+            event_id INTEGER UNIQUE NOT NULL REFERENCES events, brief_rev INTEGER)""")
+        self.sql("CREATE INDEX IF NOT EXISTS decision_owner ON decisions(attempt_id,status)")
         self.sql("""CREATE TABLE IF NOT EXISTS project_notes(
             id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects,
             kind TEXT NOT NULL, text TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
@@ -326,7 +338,12 @@ class Store:
             if not target:
                 self.sql("INSERT INTO lead_mail VALUES(?)", (eid,))
         if target:
-            self.sql("INSERT INTO deliveries(target,event_id) VALUES(?,?)", (target, eid))
+            # Older coordinator processes poll all 'pending' rows and would
+            # send an assignment ACK instead of the Inbox discussion prompt.
+            state = "inbox_pending" if kind in ("decision_ask", "decision_confirm") else "pending"
+            self.sql(
+                "INSERT INTO deliveries(target,event_id,state) VALUES(?,?,?)", (target, eid, state)
+            )
         return eid
 
     def task(self, tid):

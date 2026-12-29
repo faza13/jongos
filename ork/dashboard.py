@@ -3,7 +3,8 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import conflicts, hc, limits, models, scheduler
+from . import conflicts, hc, limits, models, scheduler, worker_refresh
+from .inbox import decisions
 from .store import clean, uid
 
 
@@ -54,18 +55,26 @@ def explorer(s):
     }
     rows = s.rows("""SELECT a.id,a.terminal,a.created_ms,a.pid,a.root,a.task_id,a.display_name,
             t.attempt_id,t.project,t.job,t.title,t.summary,t.state,t.phase,t.updated_at,
-            d.id AS decision_id,p.root AS project_root
+            d.id AS decision_id,p.root AS project_root,
+            (SELECT role FROM decision_messages WHERE decision_id=d.id ORDER BY id DESC LIMIT 1) AS last_role
         FROM sessions a
         LEFT JOIN tasks t ON t.id=a.task_id AND t.attempt_id=a.id
         LEFT JOIN projects p ON p.alias=t.project
-        LEFT JOIN decisions d ON d.task_id=t.id AND d.attempt_id=a.id AND d.status='open'
+        LEFT JOIN decisions d ON d.task_id IS a.task_id AND d.attempt_id=a.id AND d.status='open'
         WHERE a.active AND (a.task_id IS NULL OR t.id IS NOT NULL)
         ORDER BY a.rowid,d.rowid""")
     seen = set()
     for a in rows:
         if a["decision_id"]:
             data["decisions"].append(
-                {"id": a["decision_id"], "task_id": a["task_id"], "status": "open"}
+                {
+                    "id": a["decision_id"],
+                    "task_id": a["task_id"],
+                    "status": "open",
+                    "phase": {"user": "waiting_agent", "agent": "discussing"}.get(
+                        a["last_role"], "waiting_user"
+                    ),
+                }
             )
         if a["id"] in seen:
             continue
@@ -112,6 +121,7 @@ def _sessions(s, live):
         row["launch_access"] = hc.launch_access(d) if valid else "unknown"
         row["runtime_current"] = hc.current_runtime(d) if valid else None
         if a["task_id"]:
+            worker_refresh.describe(s, a, d, row)
             row.update(
                 project=a["project"],
                 job=a["job"],
@@ -121,12 +131,15 @@ def _sessions(s, live):
             row["steering"] = json.loads(a["steering"]) if a["steering"] else None
             if (
                 valid
+                and not row.get("refresh_pending")
+                and not row.get("awaiting_registration")
                 and row["status"] in ("idle", "done")
                 and d.get("turn")
                 and not d.get("records")
                 and hc.can_release_worker(s, a["task_id"])
             ):
                 row["release_turn"] = d["turn"]
+                row["release_target"] = hc.release_target(a)
             workers.append(row)
         else:
             row["root"] = a["root"]
@@ -220,13 +233,6 @@ def _tasks(s, include_reports, detail=None):
     return tasks
 
 
-def decisions(s):
-    rows = s.rows("SELECT * FROM decisions ORDER BY status='open' DESC,rowid DESC LIMIT 200")
-    for row in rows:
-        row["options"] = json.loads(row["options"])
-    return rows
-
-
 def _snapshot(s, live, *, include_reports, detail=None):
     from .feeds import personal_status
     from .operations import metrics
@@ -239,7 +245,8 @@ def _snapshot(s, live, *, include_reports, detail=None):
         "queue_plan": scheduler.allocation(s),
         "syncs": personal_status(s),
         "deliveries": s.rows(
-            "SELECT target,event_id,state FROM deliveries WHERE state NOT IN ('acked','cancelled') ORDER BY event_id"
+            """SELECT target,event_id,CASE state WHEN 'inbox_pending' THEN 'pending' ELSE state END AS state
+               FROM deliveries WHERE state NOT IN ('acked','cancelled') ORDER BY event_id"""
         ),
         "revision": s.revision(),
         "projects": s.projects(),

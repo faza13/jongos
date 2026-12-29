@@ -17,6 +17,8 @@ class Roles(Base):
                 "ack",
                 "progress",
                 "request_decision",
+                "decision_thread",
+                "reply_decision",
                 "submit_report",
                 "pstack_read",
                 "messages",

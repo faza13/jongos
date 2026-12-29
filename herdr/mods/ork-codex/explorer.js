@@ -4,7 +4,7 @@ import { svg } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { agents, focused, settings } from "herdr";
 import { agentName, label, time, verified } from "./model.js";
-import { row, col, line, body, icon, dot, click } from "./ui.js";
+import { row, col, line, body, icon, dot, click, fold, foldHeader } from "./ui.js";
 
 const record = v => v && typeof v === "object" && !Array.isArray(v);
 const entries = list => Array.isArray(list) && list.every(record);
@@ -35,33 +35,39 @@ export function elapsed(since, now = Date.now()) {
   return Math.floor(minutes / 1440) + "h";
 }
 
-function badgeState(state, activity, decision, linked) {
+function badgeState(state, activity, decision, linked, discussing) {
   if (!linked) return ["BELUM TERVERIFIKASI", "muted"];
-  if (decision || state === "needs_decision") return ["PUTUSAN", "attention"];
+  if (decision) return ["PUTUSAN", "attention"];
   if (activity === "blocked") return ["INPUT", "attention"];
   if (state === "done") return ["SELESAI", "complete"];
   if (state === "cancelled") return ["DIBATALKAN", "muted"];
   if (state === "failed" || state === "blocked") return [label(state).toUpperCase(), "attention"];
   if (state === "review") return ["TINJAU", "attention"];
   if (activity === "working") return ["KERJA", "busy"];
+  if (discussing) return ["DISKUSI", "muted"];
   if (activity === "idle" || activity === "done") return ["SIAGA", "muted"];
   return ["MENUNGGU", "muted"];
 }
 
 export function roster(data, live, focus) {
   const terminals = new Map(live.map(a => [a.address, a]));
-  const questions = new Set(data.decisions.filter(q => q.status === "open").map(q => q.task_id));
+  const open = data.decisions.filter(q => q.status === "open");
+  // A worker may still be in needs_decision until it acknowledges the final answer.
+  // Count threads, not sessions: Claudia can have several open at the same time.
+  const waiting = open.filter(q => q.phase !== "waiting_agent");
+  const questions = new Set(waiting.map(q => q.task_id));
+  const replies = new Set(open.filter(q => q.phase === "waiting_agent").map(q => q.task_id));
   const groups = new Map();
-  let inputs = 0, decisions = 0;
+  let inputs = 0;
   function describe(a, task) {
     const agent = terminals.get(a.terminal);
     const linked = verified(a) && agent?.app === "codex" &&
       (!task || (a.session_id === task.attempt_id && a.project === task.project));
     const isOpen = linked && (focus ? focus === a.terminal : agent.focused);
-    const decision = task && (questions.has(task.id) || task.state === "needs_decision");
-    if (decision) decisions++;
+    const discussing = replies.has(task?.id ?? null);
+    const decision = questions.has(task?.id ?? null);
     if (linked && agent.status === "blocked") inputs++;
-    const [badge, tone] = badgeState(task?.state, agent?.status, decision, linked);
+    const [badge, tone] = badgeState(task?.state, agent?.status, decision, linked, discussing);
     const name = agentName(a, task) || (task ? "Worker" : "Claudia");
     const title = task ? oneLine(task.title) || task.id : "Koordinator Codex";
     const phase = oneLine(task?.phase);
@@ -82,7 +88,7 @@ export function roster(data, live, focus) {
     if (!groups.has(worker.project)) groups.set(worker.project, {alias:worker.project, name:worker.project_name, rows:[]});
     groups.get(worker.project).rows.push(describe(worker, task));
   }
-  return {lead, groups:[...groups.values()], inputs, decisions};
+  return {lead, groups:[...groups.values()], inputs, decisions:waiting.length};
 }
 
 function ink(t) {
@@ -165,7 +171,7 @@ export function explorerView(view, t) {
   const header = row(6).flex_none().h(33).px(rail ? 0 : 10);
   if (rail) header.justify_center();
   else {
-    header.child(line("EXPLORER", t.muted, 11).font_semibold().flex_1());
+    header.child(foldHeader(view, t, "explorer", "EXPLORER").flex_1().px(0));
     if (list && view.width >= 234) {
       header.child(line("INPUT " + list.inputs, list.inputs ? p.attention : t.muted, 10.5).font_medium())
         .child(line("PUTUSAN " + list.decisions, list.decisions ? p.attention : t.muted, 10.5).font_medium());
@@ -181,15 +187,25 @@ export function explorerView(view, t) {
     .px(rail ? 4 : 8).pb(8).gap(4).overflow_y_scrollbar().mode("hover");
   const message = view.error || view.message || (view.watchError && "Pemantauan terputus. Segarkan agen.");
   if (message) content.child(rail ? dot(p.attention).tooltip(message) : body(message, p.attention).px(5));
-  if (list?.lead) content.child(agentRow(view,t,p,list.lead,rail));
-  for (const group of list?.groups || []) {
-    if (!rail) {
-      content.child(groupHeader(view,t,p,group));
-      if (view.collapsed.has(group.alias)) continue;
+  if (rail) {
+    // Narrow rails have no room for group controls. Keep all terminal icons reachable.
+    if (list?.lead) content.child(agentRow(view,t,p,list.lead,true));
+    for (const group of list?.groups || []) {
+      for (const a of group.rows) content.child(agentRow(view,t,p,a,true));
     }
-    for (const a of group.rows) content.child(agentRow(view,t,p,a,rail));
+    return root.child(content);
   }
-  if (!rail && !view.error && !list?.groups.length) {
+  if (view.folded.has("explorer")) return root.child(content);
+  if (list?.lead) content.child(fold(view, t, "explorer-lead", "Koordinator", null,
+    el => el.child(agentRow(view,t,p,list.lead,false))));
+  if (list?.groups.length) content.child(fold(view, t, "explorer-projects", "Proyek", list.groups.length, el => {
+    for (const group of list.groups) {
+      el.child(groupHeader(view,t,p,group));
+      if (view.collapsed.has(group.alias)) continue;
+      for (const a of group.rows) el.child(agentRow(view,t,p,a,false));
+    }
+  }));
+  if (!view.error && !list?.groups.length) {
     content.child(line(!list ? "Memuat agen…" : list.lead ? "Belum ada worker aktif" : "Mulai Claudia dengan ork start", t.muted, 12).px(6).py(8));
   }
   return root.child(content);

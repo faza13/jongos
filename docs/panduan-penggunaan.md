@@ -30,6 +30,12 @@ Periksa juga bagian `pstack` di hasil `ork doctor`. Jika `available=true`, Ork d
 
 Launcher `~/.local/bin/ork` merujuk ke folder sumber. Jika folder dipindahkan, jalankan ulang installer dari lokasi baru. Jika muncul pesan **File berbeda, dipertahankan**, periksa file yang disebut sebelum memperbarui instalasi.
 
+### Memperbarui worker
+
+Sesudah pemasangan, pilih **Herdr → Ork → Board → Agen**. Cari nama worker dengan keterangan **Versi lama**. Simpan draf yang belum dikirim. Saat worker siaga, pilih **Perbarui worker → Lanjutkan**. Pilihan yang sama ada di **Board → Detail tugas → Agen** dan **Monitor → Worker aktif**.
+
+Contohnya, jika Gemma sudah menyerahkan laporan, pembaruan melanjutkan percakapan dan folder kerja yang sama. Laporan tetap ditinjau. Setelah worker membaca penugasan, peringatan versi lama hilang. Untuk memeriksa hasil dari terminal, jalankan `ork status`. Pastikan `workers[].verified` dan `runtime_current` bernilai `true`. [Jika pembaruan terputus](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan).
+
 ## 2. Siapkan proyek latihan
 
 Alias adalah nama pendek proyek yang kamu sebut saat berbicara dengan Claudia. Cek alias yang sudah ada dengan `ork project list`. Jika `latihan` atau `~/ork-latihan` sudah dipakai untuk pekerjaan lain, ganti namanya di seluruh contoh.
@@ -61,8 +67,51 @@ Saat PStack tersedia, Claudia dan worker mendapat panduan awal sesuai peran. Ked
 
 Jika ada pertanyaan, perhatikan tempat menjawabnya.
 
-- **Keputusan pekerjaan** muncul di **Ork → Inbox**. Pilih opsi lalu klik **Kirim jawaban**. Claudia meneruskannya ke worker asal.
+- **Keputusan pekerjaan** dari Claudia dan worker masuk otomatis ke **Ork → Inbox → Menunggu jawaban**. **Sinkronkan** hanya mengambil data dari GitHub, GitLab dan ClickUp.
 - **Dialog kepercayaan folder atau izin alat** muncul di tab Codex terkait. Periksa lokasi dan permintaannya sebelum menyetujui. Gunakan pilihan untuk sesi ini saja bila sesuai.
+
+### Membandingkan pilihan jawaban
+
+1. Buka **Herdr → Ork → Inbox → Menunggu jawaban**. Periksa nama agen dan pertanyaannya. Pertanyaan Claudia di **Koordinator global** tetap terlihat saat kamu memilih proyek. Untuk pertanyaan worker, klik **Lihat tugas** jika ingin memeriksa **Board → Detail tugas**.
+2. Baca **Konteks**, **Penjelasan** dan **Contoh** tiap opsi. Periksa opsi bertanda **Saran**, **Alasan rekomendasi** dan **Dampak**.
+3. Jika perlu penjelasan, klik **Tanya lagi**, tulis pertanyaan, lalu klik **Kirim pertanyaan**. Agen menjawab di percakapan yang sama. Kamu bisa mengulang langkah ini setelah setiap balasan. Pekerjaan yang membutuhkan keputusanmu tetap menunggu.
+4. Untuk memutuskan, pilih satu opsi atau klik **Jawaban sendiri** dan tulis keputusanmu. Periksa isinya lalu klik **Konfirmasi & lanjutkan**. Ork meneruskan keputusan ke agen asal agar pekerjaan dilanjutkan otomatis. Periksa **Inbox → Sudah dijawab** untuk melihat percakapan dan jawaban akhir.
+
+Misalnya, kamu memindahkan akun lama yang hanya punya nama pengguna. Worker bertanya “Bagaimana menangani akun tanpa email?”
+
+| Pilihan | Penjelasan | Contoh |
+|---|---|---|
+| Izinkan email kosong · Saran | Pindahkan semua akun sekarang. | Rani langsung bisa masuk dengan nama pengguna. |
+| Tunda akun tanpa email | Pindahkan akun itu setelah alamat email tersedia. | Rani masuk daftar tindak lanjut dan belum bisa masuk ke aplikasi baru. |
+
+Misalnya, klik **Tanya lagi** dan kirim “Bagaimana Rani memulihkan kata sandi kalau emailnya kosong?” Setelah mendapat penjelasan, kamu bisa bertanya “Berapa akun yang perlu bantuan admin?” Jika akhirnya kamu mengonfirmasi opsi kedua, **Jawaban** menampilkan **Tunda akun tanpa email**. Tanda **Saran** tetap merujuk ke opsi pertama.
+
+Pertanyaan dan jawaban bebas masing-masing dibatasi 2.000 karakter. Hindari kredensial dan data rahasia. Selama panel aktif dan percakapan masih terbuka, draf **Tanya lagi** dan **Jawaban sendiri** disimpan terpisah untuk setiap percakapan. Setelah berpindah tab atau melipat bagian, pilih kembali tombol yang sama untuk membuka draf. **Batal** menghapus draf atau pilihan yang aktif tanpa mengirim atau membatalkan tugas. Salin draf penting sebelum memuat ulang panel.
+
+### Memeriksa status percakapan
+
+| Status | Langkah berikutnya |
+|---|---|
+| **Menunggu jawabanmu** | Baca pertanyaan awal. Kamu bisa bertanya atau langsung mengambil keputusan. |
+| **Menunggu agen** | Tunggu balasan sebelum bertanya lagi. Kamu masih bisa mengonfirmasi keputusan akhir jika sudah yakin. |
+| **Berdiskusi** | Baca balasan terbaru, lalu tanya lagi atau konfirmasikan keputusan. |
+| **Diputuskan** | Jawaban sudah tersimpan. Tunggu tanda terima agen. |
+| **Dilanjutkan** | Agen sudah mengakui keputusan. Periksa perkembangan dan laporan di **Board**. |
+| **Dibatalkan** | Percakapan ditutup. Riwayatnya bisa dibaca di **Inbox → Dibatalkan**. |
+
+Angka pada tab **Inbox** dan **PUTUSAN** di Explorer menghitung pertanyaan yang menunggu jawabanmu. Percakapan yang menunggu agen tetap ada di **Menunggu jawaban**. Cari nama agen atau potongan pesan untuk menemukan kembali percakapan. Pilih **Semua proyek** dan kosongkan pencarian jika pertanyaan worker tidak terlihat.
+
+Jika ada balasan baru saat kamu menulis, baca revisi terbaru dan periksa kembali draf atau pilih ulang opsi. Jika pengiriman belum terkonfirmasi, klik **Segarkan**, periksa `ork inbox` dan buka tab agen sebelum mencoba lagi. Jika jawaban sudah tersimpan, jangan kirim ulang atau buat tugas pengganti. Saat agen masih memakai versi lama, simpan draf lalu [perbarui sesi saat siaga](recovery.md). Periksa juga [status pengiriman](recovery.md#pesan-dan-pembatalan).
+
+Pertanyaan lama tetap bisa dijawab dengan informasi yang tersedia saat dibuat. [Format pertanyaan dan cara memeriksa jawaban lewat CLI](kolaborasi.md#keputusan-pengguna-di-inbox).
+
+### Melipat bagian sidebar
+
+Klik judul bertanda panah untuk melipat isinya. Klik lagi untuk membukanya. Bagian terbuka saat panel pertama dimuat. Pilihan lipatan bertahan saat data disegarkan atau kamu berpindah tab selama panel tetap dimuat.
+
+- Di kiri, lipat **EXPLORER**, **Koordinator**, **Proyek** atau satu proyek. Saat sidebar sangat sempit, ikon agen tetap tersedia. Lebarkan sidebar untuk melihat kembali judul dan pilihan lipatan.
+- Di kanan, lipat bagian **Board**, **Inbox**, **History** dan **Monitor**, kolom **Kanban**, atau **Agen** dan **Aktivitas tugas** di detail tugas. Misalnya, lipat **Sudah dijawab** untuk memusatkan perhatian pada percakapan terbuka.
+- Melipat bagian tidak mengirim keputusan, menyinkronkan konektor atau menghentikan agen. Jika kamu melipat bagian yang memuat konfirmasi pembaruan agen atau pelepasan sesi, pilih ulang tindakan itu saat dibuka kembali.
 
 ## 4. Minta perubahan dan bandingkan hasil
 
@@ -124,7 +173,7 @@ Perintah ini menutup terminal worker dan membebaskan satu slot. Riwayat tugas da
 | Mengatur slot | Periksa kapasitas reviewer di **Monitor**. Pilih **Lepas sesi → Ya, lepas** hanya untuk sesi siaga yang sudah tidak diperlukan. [Dampak pada antrean](smart-queue.md#kapasitas-reviewer). |
 | Memeriksa implementasi | Sebelum laporan pertama, pilih **Board → Detail tugas → Aktifkan review kode**. Siapkan slot untuk reviewer. [Cara menangani temuan](review.md). |
 | Meninjau hasil | Pilih **Board → Detail tugas → Lihat diff**. Gunakan **Tinjau bersama** bila beberapa tugas dalam permintaan yang sama mengubah proyek itu. [Keputusan dan pemulihan](diff.md). |
-| Memeriksa kapasitas | Buka **Monitor → Token Ork** untuk [durasi, CPU dan RAM](monitor.md). Pilih **Salinan kerja → Periksa ruang** untuk [memeriksa salinan lama](cleanup.md) sebelum memilih apa yang dihapus. |
+| Memeriksa kapasitas | Buka **Monitor → Penggunaan Codex → Token Ork** untuk [durasi, CPU dan RAM](monitor.md). Pilih **Pengaturan tugas → Salinan kerja → Periksa ruang** untuk [memeriksa salinan lama](cleanup.md) sebelum memilih apa yang dihapus. |
 
 ## Menggunakan proyek sendiri
 
@@ -146,7 +195,7 @@ Gunakan `ork project add ALIAS PATH --no-git` seperti pada latihan. Pilih folder
 
 ### Mengatur kapasitas dan melihat penggunaan
 
-Buka **Herdr → Ork → Monitor**. Pilih **Atur batas**, gunakan **−** atau **+**, lalu tekan **Simpan**. Misalnya, ubah **Maksimum worker** dari 4 ke 6. Jika satu worker aktif, angka menjadi **1 / 6** dengan lima slot tersedia. Claudia tidak memakai slot. **Batal** membuang perubahan. Batas berlaku untuk semua proyek di lokasi data Ork yang sama.
+Buka **Herdr → Ork → Monitor**. Pilih **Worker aktif → Atur batas**, gunakan **−** atau **+**, lalu tekan **Simpan**. Misalnya, ubah **Maksimum worker** dari 4 ke 6. Jika satu worker aktif, angka menjadi **1 / 6** dengan lima slot tersedia. Claudia tidak memakai slot. **Batal** membuang perubahan. Batas berlaku untuk semua proyek di lokasi data Ork yang sama.
 
 Perintah berikut menampilkan pengaturan, mengubah batas menjadi enam worker dengan ambang disk dan CPU masing-masing 90%, lalu memeriksa kondisi komputer dan penggunaan Codex.
 
@@ -170,6 +219,12 @@ Saat worker masih bekerja, kamu dapat menambahkan arahan melalui Claudia.
 > Teruskan ke worker FE agar memeriksa juga tampilan saat permintaan gagal. Pertahankan tugas yang sama dan konfirmasikan saat arahan diterima.
 
 Periksa **History** atau `workers[].steering` dari `ork status`. Nilai `sent` berarti pesan terkirim ke Herdr. Nilai `acked` berarti worker mengakui arahan. Tunggu laporan untuk memastikan hasilnya. Perluasan daftar file yang boleh diubah memerlukan tugas baru.
+
+Jika laporan sudah masuk **Ditinjau** dan worker masih aktif, beri arahan revisi yang jelas kepada Claudia.
+
+> Claudia, minta Gemma memperbaiki tampilan tabel di layar ponsel pada file yang sudah ditugaskan. Lanjutkan di folder yang sama dan laporkan ulang hasil tes.
+
+Claudia memeriksa laporan terakhir dan meminta revisi lewat `steer`. Tugas yang memenuhi syarat kembali berjalan pada sesi yang sama. Saat laporan pengganti masuk, periksa ulang hasilnya. Kamu bisa meminta Claudia membaca laporan sebelumnya melalui ID di **Detail tugas → Linimasa**. [Syarat revisi dan contoh MCP](recovery.md#meminta-revisi-saat-tugas-ditinjau).
 
 ### Menjadwalkan pekerjaan berurutan
 
@@ -195,7 +250,7 @@ Untuk satu tugas tulis, Claudia bisa meninjau hasil setelah pemeriksaan lulus. J
 | Peringatan CPU atau disk | Periksa **Monitor**. Kurangi penugasan baru jika CPU sibuk atau tinjau ruang kosong di volume data Ork. Ork tidak menghentikan proses atau menghapus file. |
 | Claudia memakai versi lama | Panel baru bisa dipakai tanpa mengganti sesi. Untuk memuat alat verifikasi baru di Claudia, simpan draf, tunggu Claudia siaga, lalu pilih **Board → Perbarui Claudia → Lanjutkan** atau jalankan `ork start --refresh`. |
 | Sesi hilang atau identitasnya meragukan | Mulai dengan `ork recover --preview`. Ikuti [panduan pemulihan](recovery.md) sebelum mengambil tindakan. |
-| Ingin melihat pekerjaan dari GitHub, GitLab atau ClickUp | Cek `ork tools`, lalu pilih **Inbox → Sinkronkan** atau jalankan `ork sync --mine`. **Segarkan** hanya membaca data lokal. [Rincian konektor](connectors.md). |
+| Ingin melihat pekerjaan dari GitHub, GitLab atau ClickUp | Cek `ork tools`, lalu pilih **Inbox → Sinkronisasi → Sinkronkan** atau jalankan `ork sync --mine`. **Segarkan** hanya membaca data lokal. [Rincian konektor](connectors.md). |
 | Alias hilang saat berpindah terminal | Bandingkan kolom `home` dari `ork doctor`. Nilai `ORK_HOME` atau opsi `ork --home PATH ...` memilih data dan daftar alias tersendiri. |
 
 Data standar berada di `~/.local/share/ork/`. Folder `workspace/` dipakai Claudia, `checkouts/` menampung hasil perubahan, dan `state.sqlite3` menyimpan data tugas serta riwayat. Keluaran `ork status` dapat memuat lokasi proyek, isi laporan dan referensi pribadi. Periksa isinya sebelum membagikan.

@@ -11,7 +11,7 @@ from . import models
 from .identity import COORDINATOR
 from .store import need, slug, uid
 
-RUNTIME = "worker-tools-v5"
+RUNTIME = "worker-tools-v8"
 ROOT = Path(__file__).resolve().parents[1]
 HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
 CODEX = shutil.which("codex") or str(Path.home() / ".local/bin/codex")
@@ -243,6 +243,14 @@ def launch(s, a, *, resume=None):
                 "Gunakan instruksi berikut dan initial_brief terbaru. Jangan ulangi tugas sebelumnya.\n"
                 + prompt
             )
+            if not a["task_id"] and not a["brief"]:
+                prompt += (
+                    "\nSetelah pembaruan, baca status lewat MCP ork dan "
+                    "konfirmasikan bahwa percakapan dilanjutkan. Periksa juga Inbox lewat "
+                    "next_events(timeout_s=0). Tindak lanjuti decision_ask dan decision_confirm "
+                    "yang belum ditangani lewat decision_thread sesuai panduan. Jangan mengulang "
+                    "pekerjaan lama atau menganggap pertanyaan sebagai persetujuan."
+                )
         options = flags(s, a) + models.launch_options(s, a)
     except models.Unavailable:
         retire(s, a)
@@ -252,7 +260,15 @@ def launch(s, a, *, resume=None):
         # A lost response after sending must remain recoverable by session label.
         retire(s, a)
         raise ValueError("Gagal menyiapkan Codex. Periksa instalasi dan konfigurasi MCP.") from None
-    argv = [
+    result = call(*launch_args(s, a, options, prompt, resume=resume))
+    terminal = call("get", result["address"])
+    session = attach(s, a, terminal)
+    _name_tab(s, session, terminal)
+    return session
+
+
+def launch_args(s, a, options, prompt, *, resume=None, refresh_id=None):
+    return [
         "run",
         "--bg",
         "--json",
@@ -276,6 +292,7 @@ def launch(s, a, *, resume=None):
         "herdr.space=" + s.instance,
         "--label",
         "herdr.tab=" + a["id"],
+        *(["--label", "ork.refresh=" + refresh_id] if refresh_id else []),
         "--",
         CODEX,
         *options,
@@ -284,13 +301,13 @@ def launch(s, a, *, resume=None):
         "--ask-for-approval",
         "never",
         *(["resume", resume] if resume else []),
-        prompt,
+        *([prompt] if prompt else []),
     ]
-    result = call(*argv)
-    terminal = call("get", result["address"])
-    session = attach(s, a, terminal)
-    _name_tab(s, session, terminal)
-    return session
+
+
+def pending_refresh(s, sid):
+    row = s.one("SELECT value FROM metadata WHERE key=?", "worker_refresh:" + sid, optional=True)
+    return json.loads(row["value"]) if row else None
 
 
 def start(s, folder, brief, *, resume=None):
@@ -301,14 +318,32 @@ def start(s, folder, brief, *, resume=None):
             "INSERT INTO sessions(id,root,brief,display_name) VALUES(?,?,?,?)",
             (sid, str(Path(folder).resolve(strict=True)), brief, COORDINATOR),
         )
-        # Transfer only unacknowledged coordinator mail. Never re-dispatch a task.
+        # A coordinator thread can outlive a terminal or an interrupted refresh.
         s.sql(
-            """UPDATE deliveries SET target=?, state='pending'
+            """UPDATE decisions SET attempt_id=?
+                 WHERE task_id IS NULL AND status IN ('open','answered')
+                   AND attempt_id IN (SELECT id FROM sessions WHERE NOT active AND task_id IS NULL)""",
+            (sid,),
+        )
+        # Do not re-send a thread event that may already have reached the conversation.
+        # The new lead can inspect unresolved deliveries through next_events.
+        s.sql(
+            """UPDATE deliveries SET target=?, state=CASE
+                    WHEN event_id IN (SELECT id FROM events WHERE kind IN
+                                      ('decision_ask','decision_confirm'))
+                    THEN CASE WHEN state='sending' THEN 'uncertain' ELSE state END
+                    ELSE 'pending' END
                  WHERE target IN (SELECT id FROM sessions WHERE NOT active AND task_id IS NULL)
                  AND state NOT IN ('acked','cancelled')""",
             (sid,),
         )
-        s.sql("INSERT INTO deliveries(target,event_id) SELECT ?,event_id FROM lead_mail", (sid,))
+        s.sql(
+            """INSERT INTO deliveries(target,event_id,state)
+                 SELECT ?,e.id,CASE WHEN e.kind IN ('decision_ask','decision_confirm')
+                                   THEN 'inbox_pending' ELSE 'pending' END
+                 FROM lead_mail l JOIN events e ON e.id=l.event_id""",
+            (sid,),
+        )
         s.sql("DELETE FROM lead_mail")
         s.event(None, "start", COORDINATOR)
     session = s.binding(sid)
@@ -344,14 +379,32 @@ def can_release_worker(s, task_id, *, allow_blocked=False):
     )
 
 
-def release(s, sid, cancel=False, *, expected_turn=None):
+def release_target(a):
+    return f"{a['id']}/{a['terminal']}/{a['created_ms']}/{a['pid']}"
+
+
+def release(s, sid, cancel=False, *, expected_turn=None, expected_target=None):
     from .tracker import capture_model
 
     a = s.binding(sid)
+    need(not pending_refresh(s, sid), "Selesaikan pembaruan worker terlebih dahulu.")
     if a["task_id"]:
         capture_model(s, sid)
-        a = s.binding(sid)
+        need(s.binding(sid) == a, "Sesi berubah. Segarkan status.")
     d = active(s, a)
+    need(
+        expected_target is None or expected_target == release_target(a),
+        "Terminal worker berubah. Segarkan Monitor.",
+    )
+    need(
+        not (
+            a["task_id"]
+            and expected_turn is not None
+            and d["labels"].get("ork.refresh")
+            and expected_target is None
+        ),
+        "Segarkan Monitor untuk memilih terminal terbaru.",
+    )
     need(
         expected_turn is None or expected_turn == d.get("turn"),
         "Giliran sesi berubah. Sesi dipertahankan.",
@@ -365,6 +418,7 @@ def release(s, sid, cancel=False, *, expected_turn=None):
         d["status"]["state"] in ("idle", "done") and d["turn"] and not d.get("records"),
         "Terminal belum siap dilepas",
     )
+    need(not pending_refresh(s, sid) and s.binding(sid) == a, "Sesi berubah. Segarkan status.")
     call("kill", a["terminal"])
     ended = call("get", a["terminal"])
     need(not ended or ended.get("state") == "finished", "Proses masih aktif")
@@ -380,6 +434,20 @@ def retire(s, session, *, missing=False):
     with s.tx():
         if missing:
             need(s.binding(sid) == session, "Identitas berubah")
+        # A worker refresh preserves its attempt ID but replaces the terminal.
+        if tid and (
+            pending_refresh(s, sid)
+            or not s.one(
+                """SELECT 1 FROM sessions WHERE id=? AND terminal IS ? AND created_ms IS ?
+               AND pid IS ?""",
+                sid,
+                session["terminal"],
+                session["created_ms"],
+                session["pid"],
+                optional=True,
+            )
+        ):
+            return False
         # Two recovery scans can observe the same finished worker. Only the
         # first may close it and change the task, which may since have moved on.
         if not s.sql("UPDATE sessions SET active=0 WHERE id=? AND active", (sid,)).rowcount:
@@ -446,6 +514,15 @@ def recover(s, apply=False):
     result = []
     freed_slot = False
     for active_session in sessions:
+        if pending_refresh(s, active_session["id"]):
+            result.append(
+                {
+                    "id": active_session["id"],
+                    "terminal": active_session["terminal"],
+                    "action": "refresh_pending",
+                }
+            )
+            continue
         action, session = _recovery_action(s, active_session, pool, apply)
         tid = session["task_id"]
         if apply and action == "retire":
@@ -458,7 +535,11 @@ def recover(s, apply=False):
                 current = s.one(
                     "SELECT * FROM sessions WHERE active AND id=?", session["id"], optional=True
                 )
-                if task["attempt_id"] != session["id"] or current != session:
+                if (
+                    task["attempt_id"] != session["id"]
+                    or current != session
+                    or pending_refresh(s, session["id"])
+                ):
                     continue
                 if task["state"] in ("starting", "running", "needs_decision"):
                     s.change(tid, "blocked", "Identitas terminal belum terverifikasi")
@@ -470,10 +551,73 @@ def recover(s, apply=False):
     return result
 
 
+def _decision_prompt(s, a, event):
+    """Validate ownership and the exact outstanding turn while claiming a delivery."""
+    did, tid, eid = event["summary"], a["task_id"], event["event_id"]
+    if event["task_id"] != tid or not re.fullmatch(r"d[0-9a-f]{16}", did or ""):
+        return None
+    row = s.one(
+        """SELECT d.status, o.event_id, o.brief_rev FROM decisions d
+           LEFT JOIN decision_outcomes o ON o.decision_id=d.id
+           WHERE d.id=? AND d.attempt_id=? AND d.task_id IS ?""",
+        did,
+        a["id"],
+        tid,
+        optional=True,
+    )
+    if not row:
+        return None
+    if tid:
+        task = s.task(tid)
+        if task["state"] != "needs_decision" or task["attempt_id"] != a["id"]:
+            return None
+    prefix = f"ORK event {eid} ({event['kind']}). "
+    if event["kind"] == "decision_ask":
+        if tid and a["ack"] != a["brief_rev"]:
+            return None
+        last = s.one(
+            """SELECT role,event_id FROM decision_messages WHERE decision_id=?
+               ORDER BY id DESC LIMIT 1""",
+            did,
+            optional=True,
+        )
+        if row["status"] != "open" or last != {"role": "user", "event_id": eid}:
+            return None
+        return (
+            prefix + f"Baca ork.decision_thread(decision_id={did}). "
+            "Jika pertanyaan masih menunggu balasanmu, jawab melalui "
+            "ork.reply_decision(decision_id, revision, message) dengan revisi terbaru. "
+            "Ini hanya klarifikasi. Jangan lanjutkan pekerjaan. Akhiri giliran."
+        )
+    if event["kind"] == "decision_confirm":
+        if tid or row["status"] != "answered" or row["event_id"] != eid:
+            return None
+        return (
+            prefix + f"Baca ork.decision_thread(decision_id={did}). "
+            "Jika keputusan final belum ditindaklanjuti, panggil "
+            "ork.ack_decision(decision_id, revision) dengan revisi terbaru. "
+            "Setelah berhasil, lanjutkan pekerjaan sesuai keputusan dalam cakupan semula."
+        )
+    if not tid or row["status"] != "forwarded" or a["ack"] >= a["brief_rev"]:
+        return None
+    if row["event_id"] is None:
+        # Pre-thread follow-ups have no outcome record. Only the latest may be active.
+        latest = s.one("SELECT max(id) AS id FROM events WHERE task_id=? AND kind='follow_up'", tid)
+        if latest["id"] != eid:
+            return None
+    elif row["event_id"] != eid or row["brief_rev"] != a["brief_rev"]:
+        return None
+    return (
+        prefix + "Baca ork.assignment, periksa keputusan akhir di brief dan panggil ork.ack "
+        "untuk revisi terbaru. Lanjutkan tugas yang sama dalam cakupan semula."
+    )
+
+
 def deliver(s, sid):
     a = s.binding(sid)
     pending = s.one(
-        "SELECT * FROM deliveries WHERE target=? AND state='pending' ORDER BY id LIMIT 1",
+        """SELECT d.*,e.kind,e.task_id,e.summary FROM deliveries d JOIN events e ON e.id=d.event_id
+           WHERE d.target=? AND d.state IN ('pending','inbox_pending') ORDER BY d.id LIMIT 1""",
         sid,
         optional=True,
     )
@@ -510,8 +654,21 @@ def deliver(s, sid):
         d = active(s, a)
         if d["status"]["state"] != "idle" or d.get("records") or not d["turn"]:
             return False
+    decision = None
     with s.tx():
         current = s.binding(sid)
+        if current != a or pending_refresh(s, sid):
+            return False
+        if pending["kind"] in ("decision_ask", "decision_confirm", "follow_up"):
+            decision = _decision_prompt(s, current, pending)
+            if not decision:
+                s.sql(
+                    "UPDATE deliveries SET state='cancelled' WHERE id=? AND state=?",
+                    (pending["id"], pending["state"]),
+                )
+                return False
+            if pending["kind"] != "follow_up" and not current_runtime(d):
+                return False
         if discussion:
             task = s.task(current["task_id"])
             if task["state"] != "running" or task["attempt_id"] != sid:
@@ -530,11 +687,11 @@ def deliver(s, sid):
             ):
                 return False
         if not s.sql(
-            "UPDATE deliveries SET state='sending' WHERE id=? AND target=? AND state='pending'",
-            (pending["id"], sid),
+            "UPDATE deliveries SET state='sending' WHERE id=? AND target=? AND state=?",
+            (pending["id"], sid, pending["state"]),
         ).rowcount:
             return False
-    text = (
+    text = decision or (
         "ORK event "
         + str(pending["event_id"])
         + ". Read "
@@ -562,7 +719,7 @@ def deliver(s, sid):
             "send", "--json", "--if", "working" if working else "idle", d["address"], text
         )
         if response.get("started") is False:
-            state = "pending"
+            state = pending["state"]
         elif response.get("started") is True:
             state = "sent"
     finally:
@@ -577,6 +734,7 @@ def deliver(s, sid):
 def forget_missing(s, sid):
     """Fence an absent attempt after explicit operator confirmation. Never signal it."""
     a = s.binding(sid)
+    need(not pending_refresh(s, sid), "Selesaikan pembaruan worker terlebih dahulu.")
     pool = terminals()
     need(
         not any(

@@ -11,6 +11,7 @@ from . import (
     dashboard,
     guidance,
     hc,
+    inbox,
     integration,
     jobs,
     lab,
@@ -95,7 +96,8 @@ def tools(s, sid):
     add(
         "send_message",
         "Send technical information to a running peer by task_id. "
-        "Reuse message_id for retries. Set reply_to to the event_id. For a reply to the coordinator use task_id=Claudia. Never grant permissions.",
+        "Reuse message_id for retries. Set reply_to to the event_id. For a reply to the coordinator use task_id=Claudia. Never grant permissions. "
+        "For user-requested revisions in review the coordinator must use steer with report_id.",
         lambda **kw: messages.send(s, sid, **kw),
         {"task_id": STR, "message_id": STR, "message": STR, "reply_to": INT},
         ("reply_to",),
@@ -104,6 +106,52 @@ def tools(s, sid):
     lab.add_mcp(s, sid, add)
     quality.add_tools(add, s, sid)
     verify.register(s, sid, add)
+
+    def text_fields(limits):
+        return {key: {**STR, "minLength": 1, "maxLength": n} for key, n in limits.items()}
+
+    decision_fields = {
+        **text_fields(inbox.DECISION_TEXT),
+        "options": {
+            **objects(**text_fields(inbox.DECISION_OPTION)),
+            "minItems": 2,
+            "maxItems": 6,
+        },
+        "recommendation": {**STR, "pattern": "^[1-6]$"},
+    }
+
+    def request_decision(**payload):
+        need(
+            payload.keys() == decision_fields.keys(),
+            f"request_decision harus berisi tepat {', '.join(decision_fields)}.",
+        )
+        return inbox.request(s, sid, **payload)
+
+    add(
+        "request_decision",
+        "Required for EVERY user confirmation about work. Ask in Ork Inbox and stop the dependent work until confirmed. Never ask only in chat. Explain each option with an "
+        "example. Set recommendation to its 1-based option ID as a string.",
+        request_decision,
+        decision_fields,
+    )
+    add(
+        "decision_thread",
+        "Read only your own Inbox thread. A user question is not authorization. "
+        "Use the current revision for your reply or confirmation receipt.",
+        lambda **kw: inbox.thread(s, sid, **kw),
+        {"decision_id": STR},
+    )
+    add(
+        "reply_decision",
+        "Answer the user's last follow-up in this same Inbox thread, in Indonesian. "
+        "Explain, give examples, then stop. This never decides or resumes the task.",
+        lambda **kw: inbox.reply(s, sid, **kw),
+        {
+            "decision_id": STR,
+            "revision": INT,
+            "message": {**STR, "minLength": 1, "maxLength": 2000},
+        },
+    )
     if a["task_id"]:
         w = jobs.Agent(s, sid)
 
@@ -157,12 +205,7 @@ def tools(s, sid):
             {"phase": STR, "summary": STR, "files": ARR, "checks": ARR},
             ("files", "checks"),
         )
-        add(
-            "request_decision",
-            "Ask user a business question then end the turn",
-            w.request_decision,
-            {"question": STR, "options": ARR, "recommendation": STR},
-        )
+
         add(
             "submit_report",
             "Send final evidence to coordinator. Report IDs must be unique slugs.",
@@ -182,6 +225,13 @@ def tools(s, sid):
         )
         return result
 
+    add(
+        "ack_decision",
+        "Only after the USER confirmed your coordinator decision in Inbox, "
+        "read decision_thread, acknowledge its revision and resume the agreed work. Never grants access.",
+        lambda **kw: inbox.acknowledge(s, sid, **kw),
+        {"decision_id": STR, "revision": INT},
+    )
     from . import reviews
     from .steering import steer
 
@@ -235,11 +285,14 @@ def tools(s, sid):
 
     add(
         "steer",
-        "Relay a user's added guidance to the SAME running worker, including mid-turn. "
+        "Relay a user's added guidance to the SAME active worker, including mid-turn. "
+        "For review only, include the current report_id to reopen an unpinned task for revision. "
+        "Omit report_id when running. "
         "Use task_id and attempt_id from status, a stable unique message_id and plain text message. "
         "Keep the original scope. Only state=acked confirms receipt. Replay the SAME arguments to check receipt.",
         lambda **kw: steer(s, sid, **kw),
-        {"task_id": STR, "attempt_id": STR, "message_id": STR, "message": STR},
+        {"task_id": STR, "attempt_id": STR, "message_id": STR, "message": STR, "report_id": STR},
+        ("report_id",),
     )
 
     def next_events(cursor=0, timeout_s=20):
@@ -259,10 +312,11 @@ def tools(s, sid):
         with s.tx():
             need(
                 s.sql(
-                    "UPDATE deliveries SET state='acked' WHERE target=? AND event_id=?",
+                    """UPDATE deliveries SET state='acked' WHERE target=? AND event_id=?
+                       AND event_id NOT IN (SELECT id FROM events WHERE kind IN ('decision_ask','decision_confirm'))""",
                     (sid, event_id),
                 ).rowcount,
-                "Event tidak ada",
+                "Event tidak ada atau perlu reply_decision atau ack_decision.",
             )
         return {"ack": event_id}
 
@@ -327,12 +381,31 @@ def tools(s, sid):
             "instruction": "Minta pengguna memilih Monitor → Lepas sesi → Ya, lepas atau menjalankan ork release ID_SESI.",
         }
 
-    def report(task_id):
-        return json.loads(
-            s.one("SELECT body FROM reports WHERE attempt_id=?", s.task(task_id)["attempt_id"])[
-                "body"
-            ]
-        )
+    def report(task_id, report_id=None):
+        if report_id is None:
+            row = s.one(
+                """SELECT r.body FROM tasks t JOIN reports r ON r.attempt_id=t.attempt_id
+                   WHERE t.id=?""",
+                task_id,
+                optional=True,
+            )
+            need(row, "Belum ada laporan aktif. Periksa status atau ID laporan di timeline.")
+        else:
+            row = s.one(
+                """SELECT r.body FROM reports r WHERE r.id=? AND (
+                     EXISTS (SELECT 1 FROM sessions a WHERE a.id=r.attempt_id AND a.task_id=?)
+                     OR EXISTS (SELECT 1 FROM code_review_rounds cr WHERE cr.report_id=r.id AND cr.task_id=?)
+                     OR EXISTS (SELECT 1 FROM steering st JOIN event_context c ON c.event_id=st.event_id
+                                JOIN sessions a ON a.id=st.attempt_id WHERE a.task_id=?
+                                AND json_extract(c.detail,'$.report_id')=r.id))""",
+                report_id,
+                task_id,
+                task_id,
+                task_id,
+                optional=True,
+            )
+            need(row, "ID laporan tidak sesuai dengan tugas.")
+        return json.loads(row["body"])
 
     def create_task(
         request_id,
@@ -487,11 +560,18 @@ def tools(s, sid):
     add("ack_event", "Acknowledge event you handled", ack_event, {"event_id": INT})
     add(
         "follow_up",
-        "Forward an answered decision without modifying it",
+        "Legacy answered worker decisions only. New Inbox confirmations are automatically delivered.",
         lambda **kw: jobs.follow_up(s, **kw),
         {"task_id": STR, "attempt_id": STR, "decision_id": STR},
     )
-    add("report", "Read full worker report", report, {"task_id": STR})
+    add(
+        "report",
+        "Read the current full worker report including report_id. For audit only, pass "
+        "a specific report_id from the same task's timeline or code review history.",
+        report,
+        {"task_id": STR, "report_id": STR},
+        ("report_id",),
+    )
     add(
         "review_dependency",
         "After checking evidence and tests, pin a PASS write result for same-request dependents. "
@@ -589,7 +669,21 @@ def serve(s, sid):
     buf = b""
     while True:
         if b"\n" not in buf:
-            if lead and not select.select([stream], [], [], 2)[0]:
+            if not select.select([stream], [], [], 2)[0]:
+                if not lead:
+                    # A worker can continue even while the coordinator is offline.
+                    try:
+                        if s.one(
+                            """SELECT 1 FROM deliveries d JOIN events e ON e.id=d.event_id
+                                    WHERE d.target=? AND d.state IN ('pending','inbox_pending')
+                                    AND e.kind IN ('decision_ask','follow_up')""",
+                            sid,
+                            optional=True,
+                        ):
+                            hc.deliver(s, sid)
+                    except (ValueError, OSError, subprocess.SubprocessError, sqlite3.Error):
+                        pass
+                    continue
                 # Workers started by an older Ork know how to ACK but not notify Claudia.
                 try:
                     reconcile_receipts(s)
@@ -597,7 +691,8 @@ def serve(s, sid):
                 except (ValueError, OSError, subprocess.SubprocessError, sqlite3.Error):
                     pass
                 for row in s.rows(
-                    "SELECT DISTINCT target FROM deliveries JOIN sessions ON target=sessions.id WHERE state='pending' AND active"
+                    """SELECT DISTINCT target FROM deliveries JOIN sessions ON target=sessions.id
+                       WHERE state IN ('pending','inbox_pending') AND active"""
                 ):
                     try:
                         hc.deliver(s, row["target"])

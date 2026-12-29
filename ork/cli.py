@@ -16,6 +16,7 @@ from . import (
     guidance,
     handoff,
     hc,
+    inbox,
     integration,
     jobs,
     lab,
@@ -32,11 +33,13 @@ from . import (
     scheduler,
     timeline,
     verify,
+    worker_refresh,
     workflow,
 )
 from .store import Store, clean, need
 
 MODULES = {
+    "refresh-worker": worker_refresh,
     "catalog": catalog,
     "lab": lab,
     "quality": quality,
@@ -178,15 +181,20 @@ def handle(s, a):
         return dashboard.idea(s, a.text)
     if cmd == "inbox":
         return dashboard.decisions(s)
+    if cmd == "ask":
+        return inbox.notify(s, inbox.ask(s, a.id, a.revision, a.message))
     if cmd == "answer":
-        return jobs.answer(s, a.id, a.revision, a.option)
+        return inbox.notify(
+            s, jobs.answer(s, a.id, a.revision, a.option, text=getattr(a, "text", None))
+        )
     if cmd == "recover":
         return hc.recover(s, a.apply)
     if cmd == "release":
         turn = getattr(a, "expected_turn", None)
-        if turn is not None:
+        target = getattr(a, "expected_target", None)
+        if turn is not None or target is not None:
             need(s.binding(a.id)["task_id"], "Pilih sesi worker.")
-        hc.release(s, a.id, expected_turn=turn)
+        hc.release(s, a.id, expected_turn=turn, expected_target=target)
         return {"closed": a.id}
     if cmd == "queue":
         mode = a.mode or ("write" if a.path else "read")
@@ -221,6 +229,10 @@ def handle(s, a):
     if cmd == "cancel":
         t = s.task(a.id)
         with s.tx():
+            need(
+                not t["attempt_id"] or not hc.pending_refresh(s, t["attempt_id"]),
+                "Selesaikan pembaruan worker terlebih dahulu.",
+            )
             need(
                 s.task(a.id)["revision"] == a.revision
                 and t["state"] not in ("done", "cancelled", "failed"),
@@ -299,11 +311,17 @@ def main():
     )
     p.add_argument("brief", nargs="?", default="")
     add("idea", "text")
-    add("answer", "id", "revision", "option")
+    add("ask", "id", "revision", "message").description = "Tanya lagi tanpa memutuskan."
+    p = add("answer", "id", "revision")
+    p.description = "Konfirmasikan satu pilihan atau jawaban sendiri dan lanjutkan pekerjaan."
+    p.add_argument("option", nargs="?")
+    p.add_argument("--text", help="Jawaban sendiri sebagai pengganti ID opsi")
     group = add("recover").add_mutually_exclusive_group()
     group.add_argument("--apply", action="store_true")
     group.add_argument("--preview", action="store_true")
-    add("release", "id").add_argument("--expected-turn", type=int)
+    p = add("release", "id")
+    p.add_argument("--expected-turn", type=int)
+    p.add_argument("--expected-target", help=argparse.SUPPRESS)
     add("retry-read", "id", "revision")
     add("forget-missing", "id").add_argument(
         "--confirmed-stopped", action="store_true", required=True

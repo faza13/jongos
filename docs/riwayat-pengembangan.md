@@ -6,9 +6,40 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Diskusi dan konfirmasi di Inbox serta bagian sidebar yang bisa dilipat
+
+Sebelumnya hanya worker yang dapat membuat pertanyaan terstruktur. Jawaban harus diteruskan oleh Claudia. Kini [Claudia dan worker meminta konfirmasi pekerjaan di Inbox](kolaborasi.md#keputusan-pengguna-di-inbox), termasuk saat Claudia belum membuat tugas. **Tanya lagi** menyimpan pertanyaan dan balasan di percakapan yang sama. **Konfirmasi & lanjutkan** menyimpan satu pilihan atau jawaban sendiri dan memberi tahu agen asal. Diskusi tidak mengubah instruksi worker. Tanda terima agen membedakan **Diputuskan** dari **Dilanjutkan**. Dialog izin Codex tetap muncul di terminalnya.
+
+Sesi baru memakai `worker-tools-v8`. Ork memisahkan antrean diskusi dari pemberitahuan lama agar MCP versi sebelumnya tidak salah menerimanya. Setiap balasan diperiksa terhadap pemilik percakapan dan revisi terbaru. Ork menyimpan acuan pemulihan Claudia sebelum menutup terminalnya. [Panduan pemulihan](recovery.md#pesan-dan-pembatalan) menjelaskan pemeriksaan pesan yang belum pasti.
+
+Di [Explorer dan panel Ork](panduan-penggunaan.md#melipat-bagian-sidebar), klik judul bertanda panah untuk membuka atau melipat bagian. Panel mempertahankan pilihan selama dimuat. **PUTUSAN** dan angka Inbox hanya menghitung pertanyaan yang menunggu pengguna. Sinkronisasi layanan luar dari panel tetap memerlukan klik.
+
+- **Uji langsung** dilakukan dua kali di lokasi data sementara dengan Codex, Herdr Core dan MCP Ork. Claudia membuka pertanyaan global, menjawab pertanyaan lanjutan lalu menerima jawaban sendiri. Worker baca menjawab dua putaran pertanyaan. Status tugas tetap `needs_decision` sampai konfirmasi opsi melalui CLI. Worker mengakui revisi kedua pada percobaan yang sama, membaca berkas contoh dan menyerahkan laporan yang ditinjau Claudia sampai `done`.
+- **Pemasangan lokal** memperbarui Claudia dan satu worker tulis dari `worker-tools-v7` saat masing-masing siaga. Saat verifikasi awal Claudia melewati batas waktu, `ork status` memastikan sesi pengganti sudah aktif. `ork start` memfokuskan kembali sesi itu. Isi awal kedua log percakapan tetap sama. Identitas tugas worker, folder, 173 perubahan file dan satu laporan cocok sebelum dan setelah pembaruan. `herdr-app check` lulus pada mod sumber dan terpasang. Judul lipat di Explorer serta bagian **Tugas** yang terlipat di Board terlihat di Herdr.
+- **Pengujian lokal dan simulasi** mencakup [riwayat SQLite, CLI dan benturan revisi](../tests/test_decision_threads.py), [pengiriman ke Core simulasi](../tests/test_thread_delivery.py), [pertanyaan yang menunggu pembaruan worker](../tests/test_worker_refresh.py), [pemulihan Claudia](../tests/test_startup.py) serta [klik, draf, filter dan lipatan panel](../tests/panel.mjs). Rangkaian akhir meluluskan 496 tes Python dan 70 tes panel. Klik konfirmasi di jendela Herdr tidak diuji langsung.
+
+### Memperbarui worker dan meminta revisi saat ditinjau
+
+Sebelumnya hanya Claudia yang bisa memuat alat baru sambil melanjutkan percakapan. [Perbarui worker](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) kini tersedia di Board dan Monitor serta melalui `ork refresh-worker ID_SESI`. Ork mencocokkan sesi, terminal, giliran, penugasan dan log Codex, lalu menyimpan acuan pemulihan sebelum mengganti proses. Worker melanjutkan percakapan pada folder dan percobaan yang sama dengan alat `worker-tools-v7`. Konfirmasi lama untuk memperbarui atau melepas worker tidak berlaku pada terminal pengganti meskipun nomor giliran sama.
+
+Worker yang sudah mengirim laporan bisa siaga saat tugas berstatus `review`. Sebelumnya `steer` hanya menerima tugas `running`. Untuk [revisi yang diminta pengguna](recovery.md#meminta-revisi-saat-tugas-ditinjau), Claudia kini menyertakan `report_id` aktif pada `steer`. Ork memeriksa apakah hasil masih aman direvisi, mencatat hubungan dengan laporan lama dan mengembalikan tugas ke `running`. Arahan baru memerlukan konfirmasi, pengujian ulang dan ID laporan baru. Pesan teknis melalui `send_message` tetap tidak mengubah tugas.
+
+- **Uji langsung.** Pada lokasi data sementara, worker baca di Herdr Core beralih dari `worker-tools-v5` ke `worker-tools-v7` dalam percakapan yang sama. Laporan awal dan status `review` tetap utuh. Pengujian memanggil fungsi MCP koordinator dari proses uji. Worker menerima revisi, mengakui arahan kedua, menguji ulang dan kembali ke `review`. Kedua laporan dapat dibaca. Pada instalasi lokal, pembaruan Claudia dan satu worker tulis dari `worker-tools-v6` mempertahankan kedua log percakapan, status tugas, isi laporan dan 171 perubahan file. Tidak ada revisi yang dikirim ke tugas tulis tersebut.
+- **Simulasi.** [Tes pembaruan](../tests/test_worker_refresh.py) memeriksa terminal ambigu, kegagalan sebelum penutupan, respons peluncuran yang hilang, konfirmasi kedaluwarsa dan registrasi MCP. [Tes arahan](../tests/test_steer.py) mencakup laporan usang, pengiriman ganda, perubahan salinan dan bukti tes. [Tes panel](../tests/panel.mjs) menyimulasikan klik, pembatalan dan pemulihan. `herdr-app check` memeriksa mod sumber dan terpasang. Klik di jendela Herdr tidak diuji langsung.
+
+### Konteks dan contoh jawaban di Inbox
+
+Sebelumnya, label pilihan belum menjelaskan konsekuensi tiap jawaban. Di [Inbox dan Detail tugas](panduan-penggunaan.md#membandingkan-pilihan-jawaban), worker baru menjelaskan konteks, alasan rekomendasi dan dampaknya. Setiap opsi menampilkan penjelasan dan contoh sebelum dipilih. **Sudah dijawab** membedakan pilihan pengguna dari saran worker. Pencarian mencakup isi yang terlihat, termasuk contoh.
+
+[Kontrak `request_decision`](kolaborasi.md#keputusan-pengguna-di-inbox) mewajibkan detail tersebut. Ork menyimpan pertanyaan dan detail dalam satu transaksi. Jika worker mengulang kiriman yang sama saat pertanyaan masih terbuka, Ork mengembalikan ID sebelumnya. Perubahan isi ditolak. Sesi baru memakai penanda `worker-tools-v6`. Pertanyaan dan sesi yang sudah ada tetap bisa dipakai.
+
+[Tes Inbox](../tests/test_inbox.py) memeriksa validasi, pengiriman ulang, pembacaan riwayat dan penerusan pilihan. [Tes panel](../tests/panel.mjs) menyimulasikan pencarian, pilihan yang berbeda dari saran, klik ganda dan label angka pada pertanyaan lama. Pemeriksaan dengan basis data sementara memakai kode `b21b7d1` untuk membuat pertanyaan lama dan meneruskan jawaban baru. Kedua format bisa dibaca kembali. CLI dan SQLite dijalankan langsung. Percakapan worker dan klik di panel disimulasikan.
+
+Pemeriksaan `herdr-app check` lulus pada mod sumber, mod terpasang dan salinan uji yang memuat contoh dari panduan kolaborasi. Setelah pemasangan lokal, `ork doctor` melaporkan `database=ok`. Identitas kedua sesi aktif serta status dan revisi tugas tetap sama.
+
 ### Pemasangan tanpa mengganti sesi aktif
 
-Sesi lama masih memakai penanda `worker-tools-v4` sehingga Ork menganggap alat verifikasi baru sudah dimuat. Sesi baru memakai `worker-tools-v5`. Board dan CLI kini menawarkan [pembaruan Claudia](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) untuk sesi lama. Pemasangan panel tidak menutup terminal atau mengirim arahan kepada worker. [Tes startup](../tests/test_startup.py) menyimulasikan dua sesi lama dan memastikan keduanya tetap terbuka sampai pengguna meminta pembaruan.
+Sesi lama masih memakai penanda `worker-tools-v4` sehingga Ork menganggap alat verifikasi baru sudah dimuat. Saat itu penanda berubah menjadi `worker-tools-v5`. Board dan CLI menawarkan [pembaruan Claudia](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) untuk sesi lama. Pemasangan panel tidak menutup terminal atau mengirim arahan kepada worker. [Tes startup](../tests/test_startup.py) menyimulasikan dua sesi lama dan memastikan keduanya tetap terbuka sampai pengguna meminta pembaruan.
 
 ### Verifikasi tugas, alat proyek dan pengukuran
 

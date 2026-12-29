@@ -117,13 +117,13 @@ class GlobalStart(Base):
         self.assertEqual(current["session_id"], worker["attempt_id"])
         self.assertTrue(set(self.calls).isdisjoint({"kill", "send", "keys"}))
 
-    def test_install_detects_pre_verification_sessions_without_restarting_them(self):
+    def test_pre_inbox_sessions_stay_open_until_requested_refresh(self):
         first = startup.start(self.s)
         self.pool[0]["turn"] = 1
         self.s.sql("UPDATE sessions SET registered=1 WHERE id=?", (first["id"],))
         worker = hc.dispatch(self.s, self.task("existing")["id"], 1)
         for terminal in self.pool:
-            terminal["labels"]["ork.runtime"] = "worker-tools-v4"
+            terminal["labels"]["ork.runtime"] = "worker-tools-v5"
         current = dashboard.status(self.s, True)
         self.assertFalse(current["coordinator"]["runtime_current"])
         self.assertEqual(current["coordinator"]["refresh_target"], first["id"] + "/1")
@@ -132,6 +132,7 @@ class GlobalStart(Base):
         focused = startup.start(self.s)
         self.assertEqual(focused["id"], first["id"])
         self.assertIn("verifikasi tugas", focused["notice"])
+        self.assertIn("konteks keputusan Inbox", focused["notice"])
         self.assertEqual(len(self.launches), 2)
         self.assertTrue(set(self.calls).isdisjoint({"kill", "send", "keys"}))
 
@@ -206,6 +207,24 @@ class GlobalStart(Base):
             startup.start(self.s, refresh=True, target=target)
         self.assertNotIn("kill", self.calls)
         self.assertEqual(self.s.lead()["id"], first["id"])
+
+    def test_refresh_keeps_resume_pointer_when_stop_response_is_lost(self):
+        _, _, _, thread = self.stale_session()
+
+        def stop_then_timeout(command, *args):
+            result = self.core(command, *args)
+            if command == "kill":
+                raise subprocess.TimeoutExpired(command, 1)
+            return result
+
+        with (
+            patch("ork.hc.call", side_effect=stop_then_timeout),
+            self.assertRaises(subprocess.TimeoutExpired),
+        ):
+            startup.start(self.s, refresh=True)
+        self.assertEqual(startup.start(self.s)["action"], "refreshed")
+        self.assertEqual(self.launches[1][5:-1], ("resume", thread))
+        self.assertEqual(self.calls.count("kill"), 1)
 
     def test_interrupted_refresh_retries_same_conversation_on_start(self):
         first, _, _, thread = self.stale_session()

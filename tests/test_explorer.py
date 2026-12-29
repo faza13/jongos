@@ -122,7 +122,15 @@ class Explorer(unittest.TestCase):
         self.assertNotIn("Private", json.dumps(data))
         self.assertNotIn("file.txt", json.dumps(data))
         self.assertEqual(
-            data["decisions"], [{"id": decision["id"], "task_id": task["id"], "status": "open"}]
+            data["decisions"],
+            [
+                {
+                    "id": decision["id"],
+                    "task_id": task["id"],
+                    "status": "open",
+                    "phase": "waiting_user",
+                }
+            ],
         )
         answer(self.s, decision["id"], 1, "1")
         self.assertEqual(dashboard.explorer(self.s)["decisions"], [])

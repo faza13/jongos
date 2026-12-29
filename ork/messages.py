@@ -50,6 +50,11 @@ def send(s, sid, task_id, message_id, message, reply_to=None):
                 "ID pesan sudah digunakan",
             )
             return {"event_id": existing["event_id"]}
+        need(
+            target["state"] != "review",
+            "Tugas sudah dalam review. Untuk revisi dari pengguna, Claudia dapat memanggil "
+            "steer dengan task_id, attempt_id, report_id terbaru, message_id baru dan message.",
+        )
         need(target["state"] == "running", "Worker tujuan tidak sedang bekerja")
         if not to_lead:
             recipient = s.binding(target["attempt_id"])

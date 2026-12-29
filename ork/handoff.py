@@ -68,13 +68,16 @@ def _context(s, tid):
     for row in rows:
         row.update(json.loads(row.pop("detail")))
     decisions = s.rows(
-        """SELECT id, question, options, answer, status FROM decisions
-           WHERE task_id=? ORDER BY rowid""",
+        """SELECT d.id, d.question, d.options, d.answer, d.status, o.custom_answer FROM decisions d
+           LEFT JOIN decision_outcomes o ON o.decision_id=d.id
+           WHERE d.task_id=? ORDER BY d.rowid""",
         tid,
     )
     for d in decisions:
         choices = json.loads(d.pop("options"))
-        d["answer"] = next((o["label"] for o in choices if o["id"] == d["answer"]), None)
+        d["answer"] = d.pop("custom_answer") or next(
+            (o["label"] for o in choices if o["id"] == d["answer"]), None
+        )
     previous = s.one(
         """SELECT r.body FROM reports r
            LEFT JOIN code_review_rounds cr ON cr.report_id=r.id

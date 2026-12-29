@@ -2,7 +2,7 @@ import { automationView } from "./automation.js";
 import { cleanupView } from "./changes.js";
 import { div } from "gpui-kit";
 import { notify, shared, setShared } from "herdr";
-import { row, col, card, section, line, body, dot, button, stamp } from "./ui.js";
+import { row, col, card, fold, line, body, dot, button, stamp } from "./ui.js";
 
 const HOST = "ork-codex.system";
 const percent = n => Number.isFinite(n) && n >= 0 && n <= 100;
@@ -93,13 +93,11 @@ function limitControls(t, view, limits) {
   const stale = draft && draft.version !== limits.version;
   const box = card(t).gap(9)
     .child(row().child(dot(limits.available_workers ? t.done : t.blocked))
-      .child(line("Worker aktif", t.foreground, 13).font_semibold().flex_1())
-      .child(line(limits.active_workers + " / " + limits.max_workers, t.foreground, 14).font_semibold())
+      .child(body(limits.available_workers ? limits.available_workers + " slot tersedia. Claudia tidak menggunakan slot."
+        : "Slot penuh. Tugas berikutnya tetap di antrean. Sesi aktif dipertahankan.", t.muted).flex_1())
       .when(!draft, el => el.child(button(t, "edit-limits", "Atur batas", ready && (() => {
         view.limitDraft = {...limits};
-      })))))
-    .child(body(limits.available_workers ? limits.available_workers + " slot tersedia. Claudia tidak menggunakan slot."
-      : "Slot penuh. Tugas berikutnya tetap di antrean. Sesi aktif dipertahankan.", t.muted));
+      })))));
   const plan = view.data.queue_plan;
   if (plan) {
     box.child(body("Siap " + plan.ready + " · Slot untuk reviewer " + plan.reserved_for_review, t.muted));
@@ -108,23 +106,40 @@ function limitControls(t, view, limits) {
       box.child(body("Siapkan dua slot untuk pelaksana dan reviewer.", t.blocked));
   }
   for (const worker of view.data.workers || []) {
-    if (!worker.verified || !worker.release_turn) continue;
-    const id = worker.session_id, turn = worker.release_turn;
-    const selected = view.releaseChoice?.id === id && view.releaseChoice.turn === turn;
+    const {session_id:id, release_turn:turn, release_target:target, terminal} = worker;
     const title = (worker.display_name || id) + " · " + worker.project;
-    if (!selected) box.child(row().child(body(title,t.foreground).flex_1())
-      .child(button(t,"offer-" + id,"Lepas sesi",ready && (() => {view.releaseChoice = {id,turn};}))));
+    if (worker.awaiting_registration || worker.refresh_pending || !worker.verified || !id || !turn ||
+        (target != null && (typeof target !== "string" || !target.trim()))) {
+      if (worker.awaiting_registration || worker.refresh_pending || worker.runtime_current === false)
+        box.child(body(title, t.foreground).font_medium()).child(view.workerUpgradeNotice(t, worker));
+      continue;
+    }
+    // A resumed worker can keep its session ID and return to the same turn.
+    // Bind even an old, tokenless confirmation to the terminal it displayed.
+    const selected = () => view.releaseChoice?.id === id && view.releaseChoice.turn === turn &&
+      view.releaseChoice.target === target && view.releaseChoice.terminal === terminal;
+    const current = () => view.tab === "Monitor" && !view.folded?.has("monitor-workers") && !view.closed && !view.busy && !view.error &&
+      view.data.workers.some(w => w.session_id === id && w.verified && w.release_turn === turn &&
+        w.release_target === target && w.terminal === terminal && !w.refresh_pending);
+    if (!selected()) box.child(row().child(body(title,t.foreground).flex_1())
+      .child(button(t,"offer-" + id,"Lepas sesi",ready && (() => {
+        if (!current()) return;
+        view.workerUpgrade = null;
+        view.releaseChoice = {id,turn,target,terminal};
+      }))));
     else box.child(body("Tutup sesi siaga " + title + "? Tugas terjadwal bisa langsung berjalan.",t.blocked))
       .child(row().justify_end()
         .child(button(t,"cancel-release","Batal",() => {view.releaseChoice = null;}))
         .child(button(t,"confirm-release","Ya, lepas",ready && (cx => {
-          if (view.tab !== "Monitor" || view.releaseChoice?.id !== id || view.releaseChoice.turn !== turn ||
-              !view.data.workers.some(w => w.session_id === id && w.verified && w.release_turn === turn)) return;
+          if (!selected() || !current()) return;
           view.releaseChoice = null;
-          view.sync(cx,{args:["release",id,"--expected-turn",String(turn)],result:data => {
+          const args = ["release",id,"--expected-turn",String(turn)];
+          if (target != null) args.push("--expected-target",target);
+          view.sync(cx,{args,result:data => {
             if (data.closed === id) view.message = "Sesi dilepas. Salinan kerja tetap tersedia.";
           }});
         }),true)));
+    if (!selected() && worker.runtime_current === false) box.child(view.workerUpgradeNotice(t, worker));
   }
   if (!draft) return box;
   for (const [key, name, max] of [["max_workers","Maksimum worker",32], ["disk_percent","Peringatan disk",100], ["cpu_percent","Peringatan CPU",100]]) {
@@ -143,6 +158,7 @@ function limitControls(t, view, limits) {
   return box.child(row().justify_end()
     .child(button(t, "cancel-limits", "Batal", ready && (() => { view.limitDraft = null; })))
     .child(button(t, "save-limits", "Simpan", ready && !stale && changed && (cx => {
+      if (view.tab !== "Monitor" || view.folded?.has("monitor-workers") || draft !== view.limitDraft) return;
       view.sync(cx, {args: ["limits", "--expected-version", String(draft.version),
         "--max-workers", String(draft.max_workers), "--disk-percent", String(draft.disk_percent),
         "--cpu-percent", String(draft.cpu_percent)]});
@@ -174,17 +190,18 @@ function usageCard(t, view) {
   if (view.usageError) box.child(body("Gagal memperbarui penggunaan. Segarkan untuk mencoba lagi.", t.blocked));
   if (!data) return box.child(line(view.readingUsage ? "Memuat penggunaan…" : "Belum ada data Codex.", t.muted));
   if (data.budgets?.length) {
-    box.child(section(t,"Anggaran token",data.budgets.length));
-    for (const item of data.budgets) {
-      const scope = {project:"Proyek",request:"Permintaan",worker:"Worker"}[item.scope];
-      const title = [scope,item.display_name,item.key].filter(Boolean).join(" · ");
-      const warning = item.state === "reached" ? "Batas tercapai" : item.state === "warning" ? "Mendekati batas" : "";
-      const missing = item.unmeasured ? item.unmeasured + "/" + item.sessions + " sesi belum terukur" : "";
-      const usage = (item.tokens == null ? "Belum terukur" : tokens(item.tokens)) + " dari " + tokens(item.limit) + " token";
-      box.child(col(3).child(body(title,t.foreground).font_semibold())
-        .child(body([warning,usage,missing].filter(Boolean).join(" · "), warning || missing ? t.blocked : t.muted)));
-    }
-    box.child(body("Peringatan mulai 80%. Worker tetap berjalan.", t.muted));
+    box.child(fold(view, t, "monitor-budgets", "Anggaran token", data.budgets.length, el => {
+      for (const item of data.budgets) {
+        const scope = {project:"Proyek",request:"Permintaan",worker:"Worker"}[item.scope];
+        const title = [scope,item.display_name,item.key].filter(Boolean).join(" · ");
+        const warning = item.state === "reached" ? "Batas tercapai" : item.state === "warning" ? "Mendekati batas" : "";
+        const missing = item.unmeasured ? item.unmeasured + "/" + item.sessions + " sesi belum terukur" : "";
+        const usage = (item.tokens == null ? "Belum terukur" : tokens(item.tokens)) + " dari " + tokens(item.limit) + " token";
+        el.child(col(3).child(body(title,t.foreground).font_semibold())
+          .child(body([warning,usage,missing].filter(Boolean).join(" · "), warning || missing ? t.blocked : t.muted)));
+      }
+      el.child(body("Peringatan mulai 80%. Worker tetap berjalan.", t.muted));
+    }));
   }
   if (quota) {
     for (const [key, fallback] of [["primary", "Utama"], ["secondary", "Kedua"]]) {
@@ -201,20 +218,22 @@ function usageCard(t, view) {
     }
     box.child(body("Riwayat Codex lokal · " + stamp(quota.timestamp) + ". Termasuk sesi di luar Ork.", t.muted));
   } else box.child(body("Kuota belum tersedia di riwayat Codex lokal.", t.muted));
-  box.child(section(t, "Token Ork", data.measured + "/" + data.active + " sesi aktif terukur"))
-    .child(row().child(line("Sesi aktif", t.muted).flex_1()).child(line(tokens(data.active_tokens), t.foreground).font_semibold()))
-    .child(row().child(line("Total tercatat", t.muted).flex_1()).child(line(tokens(data.total_tokens), t.foreground).font_semibold()));
-  for (const session of data.sessions) {
-    box.child(col(3).pt(6).border_t(1).border_color(t.border)
-      .child(row().child(line(session.display_name, t.foreground).font_medium().flex_1())
-        .child(line(tokens(session.total_tokens), t.accent).font_semibold()))
-      .when(!!session.task_id, el => el.child(workerStats(t, session)))
-      .when(!!session.task_id && !!session.session_id, el => el.child(body("ID sesi · " + session.session_id, t.muted)))
-      .child(body(session.total_tokens == null ? "Belum terukur" :
-        "Masuk " + tokens(session.input_tokens) + " · Keluar " + tokens(session.output_tokens) +
-        " · Cache " + tokens(session.cached_input_tokens) + " · " + stamp(session.timestamp), t.muted)));
-  }
-  return box.child(body("CPU dan RAM hanya untuk proses Codex worker. Tanda — berarti belum terukur. Biaya belum tersedia.", t.muted));
+  box.child(fold(view, t, "monitor-tokens", "Token Ork", data.measured + "/" + data.active + " sesi aktif terukur", el => {
+    el.child(row().child(line("Sesi aktif", t.muted).flex_1()).child(line(tokens(data.active_tokens), t.foreground).font_semibold()))
+      .child(row().child(line("Total tercatat", t.muted).flex_1()).child(line(tokens(data.total_tokens), t.foreground).font_semibold()));
+    for (const session of data.sessions) {
+      el.child(col(3).pt(6).border_t(1).border_color(t.border)
+        .child(row().child(line(session.display_name, t.foreground).font_medium().flex_1())
+          .child(line(tokens(session.total_tokens), t.accent).font_semibold()))
+        .when(!!session.task_id, el => el.child(workerStats(t, session)))
+        .when(!!session.task_id && !!session.session_id, el => el.child(body("ID sesi · " + session.session_id, t.muted)))
+        .child(body(session.total_tokens == null ? "Belum terukur" :
+          "Masuk " + tokens(session.input_tokens) + " · Keluar " + tokens(session.output_tokens) +
+          " · Cache " + tokens(session.cached_input_tokens) + " · " + stamp(session.timestamp), t.muted)));
+    }
+    el.child(body("CPU dan RAM hanya untuk proses Codex worker. Tanda — berarti belum terukur. Biaya belum tersedia.", t.muted));
+  }));
+  return box;
 }
 
 export function monitorView(t, view) {
@@ -222,18 +241,25 @@ export function monitorView(t, view) {
   const limits = view.data.limits;
   const panel = col(7).size_full().min_h(0).id("monitor").p(12).overflow_y_scrollbar();
   if (!limits) return panel.child(body("Segarkan untuk membaca batas worker.", t.muted));
-  panel.child(limitControls(t, view, limits))
-    .child(section(t, "Komputer", system ? stamp(system.sampled_at) : "Menunggu pengukuran"))
-    .child(card(t).gap(12)
-      .child(meter(t, "Disk data Ork", disk?.used_percent,
-        (disk ? "Sisa " + gb(disk.free_bytes) + " dari " + gb(disk.total_bytes) + " · " : "") +
-        "Batas " + limits.disk_percent + "%", system?.alerts.includes("disk")))
-      .child(meter(t, "CPU keseluruhan", system?.cpu_percent,
-        "Batas " + limits.cpu_percent + "% selama sekitar 20 detik", system?.alerts.includes("cpu"))))
-    .child(automationView(t, view))
-    .child(cleanupView(t, view))
-    .child(section(t, "Penggunaan Codex"))
-    .child(usageCard(t, view));
+  panel.child(fold(view, t, "monitor-workers", "Worker aktif", limits.active_workers + " / " + limits.max_workers,
+    el => el.child(limitControls(t, view, limits)), () => {
+      view.releaseChoice = null;
+      view.workerUpgrade = null;
+    }))
+    .child(fold(view, t, "monitor-system", "Komputer", system ? stamp(system.sampled_at) : "Menunggu pengukuran",
+      el => el.child(card(t).gap(12)
+        .child(meter(t, "Disk data Ork", disk?.used_percent,
+          (disk ? "Sisa " + gb(disk.free_bytes) + " dari " + gb(disk.total_bytes) + " · " : "") +
+          "Batas " + limits.disk_percent + "%", system?.alerts.includes("disk")))
+        .child(meter(t, "CPU keseluruhan", system?.cpu_percent,
+          "Batas " + limits.cpu_percent + "% selama sekitar 20 detik", system?.alerts.includes("cpu"))))))
+    .child(fold(view, t, "monitor-settings", "Pengaturan tugas", null,
+      el => el.child(automationView(t, view)).child(cleanupView(t, view)), () => {
+        if (view.typing && Object.values(view.automation || {}).includes(view.typing)) view.typing.blur();
+        if (view.cleanup) view.cleanup.confirm = false;
+        view.modelRole = null;
+      }))
+    .child(fold(view, t, "monitor-usage", "Penggunaan Codex", null, el => el.child(usageCard(t, view))));
   return panel;
 }
 

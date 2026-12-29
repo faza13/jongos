@@ -8,6 +8,10 @@ Buka **Herdr → Ork → Monitor**. Dari **Board** kamu juga bisa mengeklik **Sl
 
 Herdr menampilkan data simulasi pada gambar ini. Di kiri, satu dari empat slot terpakai. Di kanan, perubahan batas menjadi enam masih berupa draf.
 
+Klik judul **Worker aktif**, **Komputer**, **Pengaturan tugas** atau **Penggunaan Codex** untuk melipat atau membuka bagian itu. Di dalam **Penggunaan Codex**, kamu juga bisa melipat **Token Ork** dan, bila ada, **Anggaran token**. Semua bagian terbuka saat panel pertama dimuat. Pilihan bertahan selama panel aktif, termasuk ketika data diperbarui atau kamu berpindah tab. Pemantauan tetap berjalan saat bagian dilipat.
+
+Melipat **Worker aktif** membatalkan pilihan **Perbarui worker** atau **Lepas sesi** yang belum dikonfirmasi. Draf batas worker tetap tersedia sampai kamu memilih **Simpan** atau **Batal**. Melipat **Pengaturan tugas** menutup pilihan model dan membatalkan konfirmasi penghapusan salinan yang belum dijalankan.
+
 ## Pengaturan tugas
 
 - **Notifikasi macOS → Aktifkan** meminta izin menampilkan [notifikasi tugas](notifikasi.md). Klik pemberitahuan untuk memeriksa tugas terkait di Board.
@@ -16,7 +20,11 @@ Herdr menampilkan data simulasi pada gambar ini. Di kiri, satu dari empat slot t
 
 ## Memeriksa satu worker
 
-Di bagian **Token Ork**, cari nama worker. Jalankan `ork usage` untuk melihat angka di `sessions`.
+Di **Worker aktif**, cari worker bertanda **Versi lama**. Simpan draf yang belum dikirim, tunggu worker siaga dan pilih **Perbarui worker → Lanjutkan**. Slot tetap terpakai oleh worker yang sama. Bila sesi berganti, konfirmasi **Lepas sesi** yang lama tidak berlaku lagi. [Cara melanjutkan pembaruan yang terputus](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan).
+
+Jika worker sedang menunggu keputusan, buka [Inbox → Menunggu jawaban](panduan-penggunaan.md#membandingkan-pilihan-jawaban). **Tanya lagi** membuka diskusi di percakapan yang sama. Setelah kamu memilih jawaban dan menekan **Konfirmasi & lanjutkan**, periksa **Inbox → Sudah dijawab**. Status **Dilanjutkan** berarti agen sudah mengakui keputusan. Worker tetap memakai slot selama diskusi.
+
+Di bagian **Penggunaan Codex → Token Ork**, cari nama worker. Jalankan `ork usage` untuk melihat angka di `sessions`.
 
 | Panel | Arti |
 |---|---|
@@ -27,11 +35,11 @@ Di bagian **Token Ork**, cari nama worker. Jalankan `ork usage` untuk melihat an
 
 Ork hanya mengukur proses Codex worker yang bisa dicocokkan ke satu sesi terverifikasi. Proses anak seperti perintah tes tidak dijumlahkan. Tanda **—** atau **belum terukur** berarti sampel tidak tersedia. Tanpa data tarif yang memadai, biaya tetap tidak tersedia.
 
-Jika ruang menipis, buka **Salinan kerja → Periksa ruang**. Periksa lokasi dan alasan perlindungan sebelum [menghapus pilihan](cleanup.md).
+Jika ruang menipis, buka **Pengaturan tugas → Salinan kerja → Periksa ruang**. Periksa lokasi dan alasan perlindungan sebelum [menghapus pilihan](cleanup.md).
 
 ## Mengatur batas
 
-Pilih **Atur batas**, gunakan **−** dan **+**, lalu pilih **Simpan**. Pilih **Batal** untuk membuang draf. Jika terminal lain mengubah pengaturan saat draf terbuka, batalkan dan buka kembali agar pengaturan terbaru tetap aman.
+Pilih **Worker aktif → Atur batas**, gunakan **−** dan **+**, lalu pilih **Simpan**. Pilih **Batal** untuk membuang draf. Jika terminal lain mengubah pengaturan saat draf terbuka, batalkan dan buka kembali agar pengaturan terbaru tetap aman.
 
 | Pengaturan | Bawaan | Rentang | Dampak |
 |---|---|---|---|
@@ -91,7 +99,7 @@ Untuk kuota, Ork mengambil catatan `token_count` berwaktu terbaru yang ditemukan
 
 ## Anggaran token
 
-Tetapkan anggaran dari terminal kontrol. Gunakan ID permintaan, alias proyek atau `session_id` worker dari `ork usage`. Contoh berikut memakai ID sesi contoh. Ganti dengan ID yang tertera di **Monitor → Token Ork → ID sesi**.
+Tetapkan anggaran dari terminal kontrol. Gunakan ID permintaan, alias proyek atau `session_id` worker dari `ork usage`. Contoh berikut memakai ID sesi contoh. Ganti dengan ID yang tertera di **Monitor → Penggunaan Codex → Token Ork → ID sesi**.
 
 ```sh
 ork budget set request R1 500000

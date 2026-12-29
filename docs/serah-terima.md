@@ -4,6 +4,8 @@
 
 Saat worker berhenti sebelum pekerjaan selesai, kamu bisa melanjutkan tugas yang sama dengan worker baru. ID tugas, permintaan, profil, prasyarat, basis, folder kerja dan izin file tetap sama. Pengganti memiliki ID sesi sendiri dan menerima ringkasan dari catatan Ork. Percakapan mentah Codex tidak disalin.
 
+Jika worker masih aktif dan hanya perlu alat baru, pilih [Perbarui worker](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) agar percakapan dan percobaan yang sama tetap digunakan. Untuk memperbaiki laporan yang sedang ditinjau, gunakan [arahan revisi melalui Claudia](recovery.md#meminta-revisi-saat-tugas-ditinjau).
+
 ## Sebelum mengganti worker
 
 1. Pilih tugas **Terhambat** di **Herdr → Ork → Board → Detail tugas**. Periksa **Linimasa** dan laporan terakhir. Untuk penyerahan yang direncanakan, minta worker mencatat progres, file dan hasil tes lalu menyerahkan laporan `BLOCKED` dengan langkah tersisa di `gaps`.
@@ -31,7 +33,7 @@ Kelulusan percobaan terdahulu menjadi `STALE`. Worker baru membaca rencana, meng
 
 ## Konteks yang diterima
 
-- Worker membaca `assignment.handoff` melalui MCP. Isinya mencakup instruksi terakhir, alasan berhenti, hingga lima catatan progres terbaru, tes, keputusan, ringkasan laporan terakhir, temuan reviewer, file terkait dan langkah berikutnya. Jawaban yang belum ada tetap kosong. Bila masih diperlukan, worker mengajukan pertanyaan baru melalui Inbox.
+- Worker membaca `assignment.handoff` melalui MCP. Isinya mencakup instruksi terakhir, alasan berhenti, hingga lima catatan progres terbaru, tes, keputusan, ringkasan laporan terakhir, temuan reviewer, file terkait dan langkah berikutnya. Keputusan memuat label pilihan atau jawaban sendiri yang sudah dikonfirmasi. Pesan diskusi tetap tersedia di Inbox. Jawaban yang belum ada tetap kosong. Bila masih diperlukan, worker mengajukan pertanyaan baru melalui Inbox.
 - `files` membantu menemukan bahan rujukan. Hanya `paths` pada penugasan yang membatasi perubahan. Tugas baca tetap hanya baca. Reviewer independen memakai hasil pelaksana yang diperiksa ulang beserta sidik jarinya.
 - Worker baru wajib mengonfirmasi revisi instruksinya, menguji hasil dan memakai ID laporan baru. Semua file yang berubah sejak basis asli harus dilaporkan, termasuk hasil worker lama. Aturan review, tes gabungan dan penerapan diff tetap berlaku.
 - Proses Codex tetap memakai [Full Access](../README.md#full-access). Gunakan proyek tepercaya. Hindari memasukkan rahasia ke catatan progres, laporan maupun langkah tersisa.

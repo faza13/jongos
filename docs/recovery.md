@@ -27,6 +27,7 @@ Jalankan `ork verify status ID_TUGAS`. Jika arahan, salinan atau worker berubah,
 | Hasil | Arti dan tindakan |
 |---|---|
 | `keep` | Identitas dan proses Codex cocok. Lanjutkan lewat tab yang sama. |
+| `refresh_pending` | Proses worker sedang diganti atau pembaruan terputus. Jika pembaruan sudah berhenti, pilih **Lanjutkan pembaruan**. `recover --apply` mempertahankan slot dan penugasan. |
 | `starting` | Program sedang mulai. Tunggu Codex aktif dan ulangi pemeriksaan. |
 | `attach` | Ada satu terminal berlabel yang cocok dengan reservasi. Pulihkan ikatan itu. Pengiriman tetap membutuhkan proses dan MCP yang terverifikasi. |
 | `retire` | Core mencatat proses sudah berakhir. Lepas reservasi. Tugas yang belum melapor akan terhambat. |
@@ -56,7 +57,26 @@ Jika tugas tulis tertahan dengan pesan lama “Data tidak ditemukan”, lihat **
 
 Ork memeriksa label, PID, direktori, proses Codex aktif, registrasi MCP dan giliran. Ork memakai `lsof` untuk mencocokkan satu percakapan CLI yang sedang dibuka oleh proses itu dengan riwayat lokal di `CODEX_HOME/sessions` atau `~/.codex/sessions`. Proses yang sibuk, menunggu dialog, berubah identitas atau tidak bisa dipastikan tetap dipertahankan. Tombol di Board hanya berlaku untuk sesi dan giliran yang ditampilkan.
 
-Jika peluncuran pengganti gagal setelah sesi dilepas, jalankan `ork start` tanpa `--cwd`. Ork mempertahankan referensi percakapan yang belum berhasil dilanjutkan. Jika hasil peluncuran meragukan, ikuti pemeriksaan karantina di atas. Bila kamu memilih memulai percakapan baru, gunakan `/exit` di tab lama yang sudah siaga lalu jalankan `ork start`. Riwayat tugas dan worker tetap terpisah dari percakapan.
+Ork menyimpan acuan percakapan sebelum menutup proses lama. Jika peluncuran pengganti gagal setelah sesi dilepas, jalankan `ork start` tanpa `--cwd`. Ork mempertahankan referensi percakapan yang belum berhasil dilanjutkan. Jika hasil peluncuran meragukan, ikuti pemeriksaan karantina di atas. Bila kamu memilih memulai percakapan baru, gunakan `/exit` di tab lama yang sudah siaga lalu jalankan `ork start`. Riwayat tugas dan worker tetap terpisah dari percakapan.
+
+## Memperbarui worker tanpa kehilangan percakapan
+
+Setelah memasang Ork terbaru, buka **Herdr → Ork → Board → Agen** atau **Monitor → Worker aktif**. Pilih worker bertanda **Versi lama**, simpan draf yang belum dikirim, lalu pilih **Perbarui worker → Lanjutkan**. Tombol juga tersedia di **Board → Detail tugas → Agen**. Pilih **Batal** untuk membiarkan proses lama berjalan. Sesi pengganti memakai Full Access sesuai pengaturan peluncuran Ork.
+
+Dari terminal kontrol, gunakan `workers[].session_id` pada hasil perintah pertama untuk mengganti `ID_SESI`.
+
+```sh
+ork status
+ork refresh-worker ID_SESI
+ork status
+```
+
+- Pastikan worker siaga, giliran terakhir sudah selesai, dan semua arahan serta pesan sudah dikonfirmasi. Pertanyaan **Tanya lagi** yang masih mengantre dapat menunggu pembaruan worker. Selesaikan dialog yang tertunda di tab asal. Ork menolak penutupan jika identitas terminal, giliran, tugas, revisi, model yang diminta atau percakapan lokal tidak dapat dipastikan. Panel mengirim `--refresh-target` sesuai snapshot yang dikonfirmasi.
+- Ork mencocokkan log CLI yang dibuka proses melalui `lsof`, menyimpan ID percakapan sebelum menutup terminal dan menjalankan `codex resume` di folder asal. Alamat terminal dan PID berubah. ID sesi Ork, percobaan, tugas, cakupan, bukti, laporan dan slot tetap sama. Riwayat yang sudah tersimpan ikut dilanjutkan. Simpan sendiri draf yang masih ada di kotak input.
+- Ork meminta worker membaca `assignment` untuk menyambungkan MCP. Hasil `refreshed` berarti MCP sudah terdaftar. Bila hasilnya `resumed`, tunggu sebentar lalu segarkan. Jika `awaiting_registration=true` tetap muncul, buka tab worker dan minta “Baca assignment sekali saja, lalu berhenti”. Periksa `verified=true` dan `runtime_current=true` serta pastikan pesan menunggu sambungan hilang.
+- Jika peluncuran terputus, jalankan `ork recover --preview`. Untuk `refresh_pending`, periksa dialog pada tab pengganti lalu pilih **Lanjutkan pembaruan → Lanjutkan** atau ulangi `ork refresh-worker ID_SESI`. Ork memeriksa apakah pengganti sudah berjalan sebelum memulai proses. Bila identitas meragukan, biarkan sesi dan salinan tetap ada. Hindari melepas worker atau membuat tugas kedua.
+
+Tugas yang sedang ditinjau tetap berstatus `review`. Berikan [arahan revisi](#meminta-revisi-saat-tugas-ditinjau) hanya jika pekerjaan perlu diubah. Untuk percobaan yang telah berakhir dan tugas terhambat, ikuti [serah terima](serah-terima.md).
 
 ## Koordinator berhenti
 
@@ -70,7 +90,7 @@ Bila sesi lama sudah dilepas, pilih **Board → Detail tugas → Serah terima**.
 
 ## Steering melalui MCP
 
-Hanya Claudia memiliki alat `steer`. Gunakan arahan pengguna untuk tugas dengan status `running` dan percobaan yang sudah menerima penugasan awal. Baca `task_id` dan `attempt_id` dari `status`. Gunakan `message_id` yang sama untuk memeriksa kembali satu arahan. Contoh argumen
+Hanya Claudia memiliki alat `steer`. Untuk tugas `running` yang sudah menerima penugasan awal, kirim arahan tanpa `report_id`. Untuk tugas `review`, sertakan [ID laporan aktif](#meminta-revisi-saat-tugas-ditinjau). Baca `task_id` dan `attempt_id` dari `status`. Gunakan `message_id` yang sama untuk memeriksa kembali satu arahan. Contoh argumen
 
 ```json
 {
@@ -85,13 +105,37 @@ Ork memeriksa identitas sesi dan membuat revisi instruksi dalam transaksi SQLite
 
 Periksa `workers[].steering`, `brief_revision` dan `acknowledged_revision` pada status. Jika pengiriman tidak pasti, jangan mengganti ID untuk mencoba lagi. Panggil `steer` dengan argumen yang sama untuk membaca bukti tersimpan tanpa mengirim pesan kedua. ID yang sama dengan isi berbeda ditolak. Ork menunggu konfirmasi sebelum menerima arahan lain untuk worker yang sama.
 
-Worker memanggil `assignment` kemudian `ack` untuk revisi terbaru. Laporan dengan revisi yang belum dikonfirmasi ditolak. Claudia menerima satu event `steer_ack` melalui `next_events` lalu mengonfirmasinya dengan `ack_event`. Ork tetap menyimpan laporan dan keputusan secara terpisah. Arahan tambahan tidak mengubah mode baca, cakupan file, basis, atau izin penerbitan. Jawaban keputusan tetap memakai `follow_up`.
+Worker memanggil `assignment` kemudian `ack` untuk revisi terbaru. Laporan dengan revisi yang belum dikonfirmasi ditolak. Claudia menerima satu event `steer_ack` melalui `next_events` lalu mengonfirmasinya dengan `ack_event`. Ork tetap menyimpan laporan dan keputusan secara terpisah. Arahan tambahan tidak mengubah mode baca, cakupan file, basis, atau izin penerbitan. Konfirmasikan keputusan di Inbox. Ork mengantrekan `follow_up` otomatis untuk worker asal.
+
+### Meminta revisi saat tugas ditinjau
+
+Jika muncul “Worker tujuan tidak sedang bekerja”, periksa status tugas. Worker yang siaga bisa saja sudah melapor. Untuk revisi atas permintaan pengguna, Claudia membaca `status` dan `report(task_id)`. Ketika statusnya `review`, Claudia memanggil `steer` dengan ID laporan aktif. Jika alat belum menerima `report_id`, [perbarui Claudia](#memperbarui-claudia-tanpa-kehilangan-percakapan).
+
+```json
+{
+  "task_id": "t0123456789abcdef",
+  "attempt_id": "a0123456789abcdef",
+  "report_id": "laporan-tabel-01",
+  "message_id": "revisi-tabel-01",
+  "message": "Perbaiki tabel pada layar ponsel dalam file yang sudah diizinkan. Ulangi tes dan laporkan hasilnya."
+}
+```
+
+Ork memeriksa laporan, sesi, basis, salinan dan izin. Tunggu pembaruan sesi atau tes yang masih berjalan. Jika hasil sudah terikat review dependensi, putaran review kode, QA terpisah atau tes gabungan, ikuti alur itu. Perubahan di luar cakupan membutuhkan tugas tersendiri.
+
+Setelah arahan tercatat, tugas kembali ke `running`. Worker mengakui revisi baru, mengulang tes wajib dan menyerahkan laporan lengkap dengan ID baru. Laporan terdahulu tetap tersedia melalui `report(task_id, report_id)` dengan ID dari `timeline`. Laporan lama tidak dapat dipakai untuk menyetujui revisi baru. Ulangi permintaan dengan argumen yang sama bila perlu mengecek tanda terima. `send_message` tetap untuk diskusi teknis.
 
 ## Pesan dan pembatalan
 
+Untuk memakai diskusi Inbox, [perbarui Claudia](#memperbarui-claudia-tanpa-kehilangan-percakapan) dan [worker versi lama](#memperbarui-worker-tanpa-kehilangan-percakapan) ketika masing-masing siaga. Pertanyaan lanjutan disimpan sampai sesi mendukung alat diskusi. Ork memeriksa ulang sesi dan menunggu terminal yang siap. Sesi yang sibuk, sedang berganti proses atau menampilkan dialog tetap dipertahankan. Jika Claudia belum aktif, jalankan `ork start`. Percakapan global yang belum selesai tersedia bagi Claudia pengganti.
+
+1. Klik **Segarkan** atau jalankan `ork inbox` dan `ork status`. Periksa ID pertanyaan, agen, tugas dan [status percakapan](panduan-penggunaan.md#memeriksa-status-percakapan). Jika keputusan sudah tersimpan, jangan mengonfirmasi ulang.
+2. Jika pengiriman belum pasti, periksa tab agen yang sesuai. Untuk `waiting_agent`, minta agen membaca `decision_thread` dengan ID pertanyaan dan menjawab lewat `reply_decision` hanya jika pertanyaan masih menunggu. Worker juga bisa melihat `inbox_decision_id` di `assignment` selama pertanyaan terbuka.
+3. Untuk `decided`, minta worker membaca `assignment` dan mengakui revisi terbaru, atau minta Claudia memeriksa `next_events` dan `decision_thread` untuk keputusannya sendiri sebelum `ack_decision`. Jika sudah `resumed`, periksa perkembangan tugas tanpa mengulangi tindakan. Ork tidak mengirim ulang pemberitahuan diskusi yang sudah terkirim atau belum pasti secara otomatis.
+
 - `pending` menunggu giliran. `sending` sedang mengirim. `sent` menunggu ACK. `uncertain` berarti hasil pengiriman tidak diketahui. Tinjau sesi dan event sebelum meminta koordinator membaca `next_events`, atau worker membaca `assignment`. Jangan mengirim ulang tugas yang sama.
-- Sinyal hanya membawa ID event dan instruksi tetap. Core 0.1.23 menandai turn selesai sebagai dibaca ketika `hc read --lines 1` berhasil. Ork membuang keluarannya, memeriksa ulang identitas, lalu hanya mengirim pada kondisi `idle`. Tidak ada `--force`.
-- `ork answer ID_KEPUTUSAN REVISI ID_OPSI` setara dengan jawaban di Inbox. Jawaban kedua pada revisi lama ditolak. `ork idea 'Teks tanpa rahasia'` menyimpan usulan.
+- Pemberitahuan Inbox membawa ID event, ID keputusan bila diperlukan dan instruksi tetap. Teks pengguna dibaca lewat MCP. Core 0.1.23 menandai turn selesai sebagai dibaca ketika `hc read --lines 1` berhasil. Ork membuang keluarannya, memeriksa ulang identitas, lalu hanya mengirim pada kondisi `idle`. Tidak ada `--force`.
+- `ork ask ID_KEPUTUSAN REVISI -- 'Pertanyaanmu'` membuka diskusi. `ork answer ID_KEPUTUSAN REVISI ID_OPSI` mengonfirmasi pilihan. Gunakan [format jawaban sendiri](kolaborasi.md#bertanya-dan-memutuskan-dari-terminal-kontrol) jika perlu. Jika revisi sudah berubah, baca kembali percakapan. Pertanyaan lama tetap bisa dijawab. `ork idea 'Teks tanpa rahasia'` menyimpan usulan.
 - `ork cancel ID_TUGAS REVISI` membatalkan tugas di penyimpanan terlebih dahulu. Agen terverifikasi yang bekerja menerima interupsi. Jika masih berjalan atau menunggu dialog, periksa terminal. Slot baru bebas setelah keluar dan direkonsiliasi atau dilepas. Tidak ada reset, stash, atau pembersihan worktree otomatis.
 
 ## Kembali ke Herdr biasa

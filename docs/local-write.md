@@ -14,6 +14,8 @@ Ork [memeriksa konflik file](workflow.md#memeriksa-konflik-file) sebelum peluncu
 
 ## Melanjutkan salinan lama
 
+Jika worker masih aktif, [perbarui sesinya saat siaga](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) untuk memuat alat baru. Untuk revisi laporan yang masih ditinjau, minta Claudia [mengirim arahan dengan ID laporan aktif](recovery.md#meminta-revisi-saat-tugas-ditinjau). Folder kerja, SHA atau sidik jari basis, izin dan ID percobaan tetap sama. Worker mengulang pemeriksaan pada revisi baru dan melaporkan seluruh perubahan sejak basis awal.
+
 Jika worker terhenti, gunakan [serah terima](serah-terima.md) setelah sesi lama dilepas. Saat konfirmasi, Ork memeriksa ulang sidik jari diff, cakupan, dependensi dan slot sebelum memberikan salinan yang sama ke worker baru. Tugas, basis dan izin file tetap. Perubahan yang sudah ada termasuk dalam laporan baru. Peluncuran biasa tetap memerlukan salinan awal yang bersih.
 
 ## Menggunakan hasil tugas lain

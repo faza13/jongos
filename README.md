@@ -35,7 +35,7 @@ Ork menjalankan Claudia dan semua worker baru dengan **Full Access**. Ini berlak
 
 - Opsi `--sandbox danger-full-access --ask-for-approval never` diterapkan pada proses Codex yang diluncurkan Ork. Ork hanya meneruskan model pilihan pada peluncuran sesi terkait. Konfigurasi global Codex, status kepercayaan folder dan konfigurasi PStack tetap sama.
 - `ork start` dan `ork status` menampilkan `launch_access`. Nilai `full` mencatat pengaturan saat peluncuran. Perubahan manual sesudah itu bisa dilihat lewat `/status` di Codex. Nilai `unknown` berarti informasi belum tersedia atau sesi berasal dari versi lama.
-- Pada `ork status`, nilai `coordinator.runtime_current=false` atau `workers[].runtime_current=false` menandakan sesi masih memakai konfigurasi atau alat lama. Perbarui Claudia saat siaga. Worker lama tetap memakai pengaturan awal sampai sesinya berakhir.
+- Pada `ork status`, nilai `coordinator.runtime_current=false` atau `workers[].runtime_current=false` menandakan sesi masih memakai konfigurasi atau alat lama. Simpan draf dan tunggu sesi siaga. Untuk satu worker, pilih **Ork → Board → Agen → Perbarui worker → Lanjutkan** atau jalankan `ork refresh-worker ID_SESI`. Ork melanjutkan percakapan, penugasan dan folder kerja yang sama. [Cara memperbarui worker dan memulihkan pembaruan yang terputus](docs/recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan).
 - Mode tugas `read` meminta worker hanya membaca. Ork memeriksa perubahan saat review. Untuk tugas perubahan, Claudia menentukan file yang perlu diubah lalu Ork memberikan izin otomatis pada file tersebut. Worktree dan salinan folder memisahkan hasil pekerjaan. Dengan Full Access proses secara teknis dapat menulis ke luar direktori itu. Pemeriksaan Ork tidak mencegah akses tersebut.
 - Alat MCP tetap mengikuti peran koordinator dan worker. Proses sinkronisasi metadata Inbox berjalan terpisah dalam mode baca.
 
@@ -96,10 +96,10 @@ Gunakan folder proyek khusus. Pemeriksaan membaca isi file, dan mode tulis memer
 
 Buka **Herdr → sidebar kiri → Explorer**, tepat di bawah **Spaces**. Claudia tampil paling atas. Setiap worker yang dipanggil lewat Ork muncul di bawah alias proyeknya. Bila nama folder berbeda, Explorer juga menampilkannya, misalnya **proyek · academic**.
 
-- Klik nama proyek untuk melipat atau membuka daftar worker. Angka di kanan menunjukkan jumlah sesi worker proyek itu.
+- [Klik judul bertanda panah](docs/panduan-penggunaan.md#melipat-bagian-sidebar) untuk melipat atau membuka **Explorer**, **Koordinator**, **Proyek** dan setiap alias. Bagian di panel Ork kanan juga bisa dilipat. Pilihanmu bertahan selama panel dimuat, termasuk saat berpindah tab dan menyegarkan data.
 - Klik nama agen untuk berpindah ke terminalnya. Sorotan hijau dan **DIBUKA** mengikuti tab yang sedang kamu lihat. Ork memeriksa ulang identitas sesi sebelum berpindah. Klik tidak mengirim perintah atau pesan.
 - Baca judul tugas, tahap dan progres terakhir di bawah nama worker. Arahkan kursor ke baris untuk melihat keterangan lebih panjang. Durasi di samping nama memakai `m` untuk menit, `j` untuk jam dan `h` untuk hari.
-- **KERJA** dan **SIAGA** menunjukkan aktivitas Codex. **TINJAU** dan **SELESAI** mengikuti status tugas Ork. **INPUT** menghitung terminal yang menunggu masukan. **PUTUSAN** menghitung worker yang menunggu keputusan di Inbox.
+- **KERJA** dan **SIAGA** menunjukkan aktivitas Codex. **TINJAU** dan **SELESAI** mengikuti status tugas Ork. **INPUT** menghitung terminal yang menunggu masukan. **PUTUSAN** menghitung pertanyaan Claudia dan worker yang menunggu jawabanmu di Inbox.
 
 Explorer diperbarui saat data Ork berubah. Klik **↻** untuk memeriksa ulang. Saat sidebar sangat sempit, agen tampil sebagai ikon. Geser pembatas di bawah Spaces untuk mengatur ruang daftar. Sesi yang telah dilepas hilang dari Explorer dan riwayat tugasnya tetap ada di **History**. Gunakan `ork explorer --json` untuk memeriksa data daftar di terminal.
 
@@ -114,7 +114,7 @@ Ikon **↻** dengan keterangan **Segarkan** membaca ulang data lokal. Untuk meng
 - **Board** menampilkan agen, tugas, dan pesan yang belum dikonfirmasi. Klik kartu untuk melihat izin tulis otomatis, daftar file, lokasi salinan, hasil tes dan bukti. Status proses bisa siaga sementara tugas masih menunggu keputusan.
 - Dari **Board**, buka [Alur kerja dan templat](docs/workflow.md) untuk menyusun tahap paralel dan dependensi. Gunakan [Memori proyek](docs/kolaborasi.md) untuk menyetujui catatan. Worker dalam satu permintaan dapat bertukar pesan teknis yang juga terlihat oleh Claudia.
 - Di **Detail tugas**, [aktifkan review kode](docs/review.md) sebelum laporan pertama. Setelah review akhir, [Lihat diff](docs/diff.md) untuk menerima atau menolak hasil.
-- **Inbox** menampilkan pertanyaan, pilihan, riwayat jawaban, ide dan referensi. Pilih satu opsi lalu klik **Kirim jawaban**. Koordinator meneruskan keputusan ke worker asal. Dialog kepercayaan folder dan izin alat tetap muncul langsung di tab Codex terkait.
+- **Inbox → Menunggu jawaban** menampilkan konfirmasi pekerjaan dari Claudia dan worker secara otomatis. [Baca konteks, contoh dan dampak](docs/panduan-penggunaan.md#membandingkan-pilihan-jawaban). Gunakan **Tanya lagi → Kirim pertanyaan** untuk berdiskusi dalam percakapan yang sama. Untuk memutuskan, pilih opsi atau isi **Jawaban sendiri**, lalu klik **Konfirmasi & lanjutkan**. Agen asal menerima keputusan dan melanjutkan pekerjaan. Riwayat tersedia di **Sudah dijawab**. Dialog kepercayaan folder dan izin alat tetap muncul di tab Codex terkait.
 - **Kanban** mengelompokkan pekerjaan berdasarkan status. **History** menampilkan durasi rata-rata, waktu tunggu keputusan, token Ork yang tercatat dan riwayat.
 - **Monitor** menampilkan slot worker, ruang disk data Ork, beban CPU komputer, kuota Codex lokal, token per sesi serta durasi, CPU dan RAM tiap worker yang terukur. Pilih [Salinan kerja → Periksa ruang](docs/cleanup.md) untuk melihat salinan yang bisa dihapus. Klik **Atur batas** untuk mengubah kapasitas dan ambang peringatan. Bawaan disk 90% terpakai dan CPU 90% selama sekitar 20 detik. [Panduan Monitor](docs/monitor.md).
 - Gunakan **Segarkan** untuk memperbarui kondisi proses yang berubah di luar Ork. Tombol **Intip** dan **Fokus** memeriksa ulang identitas terminal. Jika ragu, periksa `ork recover --preview`.
@@ -147,6 +147,7 @@ Kirim arahan ke Claudia lewat tab koordinator. Misalnya
 
 Claudia mencari worker aktif lewat `status`, lalu memakai MCP `ork.steer`. Worker membaca revisi instruksi yang baru dan mengonfirmasi penerimaan tanpa memulai tugas baru. Tugas, direktori, izin dan daftar file tetap sama. Konfirmasi penerimaan tampil di **Herdr → Ork → History**. Laporan akhir tetap perlu ditinjau.
 
+- Jika tugas masih ditinjau, minta Claudia meneruskan revisi dalam cakupan semula. Claudia menyertakan `report_id` aktif pada [`steer`](docs/recovery.md#meminta-revisi-saat-tugas-ditinjau). Worker melanjutkan tugas yang sama dan mengirim laporan baru. Laporan lama tetap bisa dibaca.
 - `sent` berarti Herdr menerima pengiriman. Tunggu `acked` untuk memastikan worker mengakui revisinya. Claudia menerima event `steer_ack`.
 - Jika worker sedang menunggu keputusan atau dialog, selesaikan pertanyaan itu lewat jalur biasa. Jangan kirim arahan sebagai jawaban dialog.
 - Jika sesi Claudia masih memakai alat versi lama, simpan draf lalu pilih **Board → Perbarui Claudia → Lanjutkan** saat Claudia siaga. Worker aktif tetap berjalan.
