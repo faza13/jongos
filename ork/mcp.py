@@ -192,14 +192,7 @@ def tools(s, sid):
 
     def release(attempt_id):
         tid = s.binding(attempt_id)["task_id"]
-        need(
-            tid
-            and (
-                s.task(tid)["state"] in ("done", "cancelled", "failed")
-                or hc.reviewed_for_dependency(s, tid)
-            ),
-            "Hanya worker yang selesai",
-        )
+        need(tid and hc.can_release_worker(s, tid), "Hanya worker yang selesai")
         hc.release(s, attempt_id)
         return {"closed": attempt_id}
 

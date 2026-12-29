@@ -6,6 +6,8 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+**Pemulihan dan pelepasan sesi.** Ork kini memakai satu transaksi yang sama untuk menutup sesi dan membersihkan pesan serta keputusan worker yang belum selesai. Penyebabnya tetap tercatat sebagai `closed` atau `detached`. Pemeriksaan saat terminal hilang mencegah pelepasan sesi yang identitasnya berubah. CLI dan MCP memakai satu aturan kelayakan, dengan izin melepas worker berstatus `blocked` khusus untuk operator. Periksa dengan `python3 -B -m unittest tests.test_recovery tests.test_delivery tests.test_limits tests.test_scheduler tests.test_startup tests.test_mcp`.
+
 **Tes regresi sesi dan Board.** Delapan tes tambahan mencatat perilaku sebelum refactor. Cakupannya meliputi pemulihan setelah jawaban peluncuran hilang, pemutusan sesi, batas wewenang Claudia, isi Inbox dan tampilan Claudia, kelompok integrasi di luar 250 tugas terbaru serta prioritas nol. Jalankan `python3 -B -m unittest tests.test_recovery tests.test_dashboard tests.test_scheduler` pada basis data uji terpisah yang disiapkan oleh tes.
 
 **ORK-001 · Review dependensi.** BE sebelumnya menunggu laporan FE untuk tes gabungan, sementara FE menunggu BE selesai. Claudia kini bisa memeriksa hasil BE dan mengizinkan FE membacanya sebelum review akhir. Ork mengikat hasil pada laporan dan isi perubahan, memeriksa ulang prasyarat serta tetap mewajibkan bukti tes gabungan dari pengguna. [Aturan hasil lintas tugas](local-write.md#menggunakan-hasil-tugas-lain).

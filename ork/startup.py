@@ -73,8 +73,7 @@ def _existing(s):
     if not a:
         return None
     # Only reconcile the coordinator. In particular, leave blocked workers alone.
-    rows = hc.call("ls", "--json", "--all", "--label", "ork=" + s.instance)
-    pool = rows["terminals"] if isinstance(rows, dict) else rows
+    pool = hc.terminals("--label", "ork=" + s.instance)
     matches = [
         d
         for d in pool

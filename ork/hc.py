@@ -31,6 +31,11 @@ def call(*args):
     return json.loads(p.stdout or "{}")
 
 
+def terminals(*filters):
+    result = call("ls", "--json", "--all", *filters)
+    return result["terminals"] if isinstance(result, dict) else result
+
+
 def owned(s, a, data):
     labels = (data or {}).get("labels") or {}
     return bool(
@@ -321,14 +326,17 @@ def launch_worker(s, a):
     }
 
 
-def reviewed_for_dependency(s, task_id):
-    return bool(
-        s.one(
-            """SELECT t.id FROM tasks t JOIN dependency_reviews r ON r.task_id=t.id
-           WHERE t.id=? AND t.state='review'""",
-            task_id,
-            optional=True,
-        )
+def can_release_worker(s, task_id, *, allow_blocked=False):
+    task = s.one(
+        """SELECT t.state, r.task_id IS NOT NULL AS reviewed
+           FROM tasks t LEFT JOIN dependency_reviews r ON r.task_id=t.id WHERE t.id=?""",
+        task_id,
+    )
+    state = task["state"]
+    return (
+        state in ("done", "failed", "cancelled")
+        or (allow_blocked and state == "blocked")
+        or (state == "review" and bool(task["reviewed"]))
     )
 
 
@@ -340,11 +348,7 @@ def release(s, sid, cancel=False, *, expected_turn=None):
         "Giliran Claudia berubah. Sesi dipertahankan.",
     )
     if a["task_id"] and not cancel:
-        need(
-            s.task(a["task_id"])["state"] in ("done", "failed", "cancelled", "blocked")
-            or reviewed_for_dependency(s, a["task_id"]),
-            "Tugas belum selesai",
-        )
+        need(can_release_worker(s, a["task_id"], allow_blocked=True), "Tugas belum selesai")
     need(
         d["status"]["state"] in ("idle", "done") and d["turn"] and not d.get("records"),
         "Terminal belum siap dilepas",
@@ -359,80 +363,81 @@ def release(s, sid, cancel=False, *, expected_turn=None):
         drain(s)
 
 
-def retire(s, a):
+def retire(s, session, *, missing=False):
+    sid, tid = session["id"], session["task_id"]
     with s.tx():
-        s.sql("UPDATE sessions SET active=0 WHERE id=?", (a["id"],))
-        s.event(a["task_id"], "closed", a["id"])
-        if a["task_id"]:
-            s.sql(
-                "UPDATE deliveries SET state='cancelled' WHERE target=? AND state!='acked'",
-                (a["id"],),
+        if missing:
+            need(s.binding(sid) == session, "Identitas berubah")
+        s.sql("UPDATE sessions SET active=0 WHERE id=?", (sid,))
+        s.event(tid, "detached" if missing else "closed", sid)
+        if not tid:
+            return
+        s.sql("UPDATE deliveries SET state='cancelled' WHERE target=? AND state!='acked'", (sid,))
+        s.sql(
+            "UPDATE decisions SET status='cancelled' WHERE attempt_id=? AND status='open'", (sid,)
+        )
+        if s.task(tid)["state"] not in ("done", "review", "failed", "cancelled", "blocked"):
+            summary = (
+                "Terminal hilang. Periksa laporan dan perubahan."
+                if missing
+                else "Proses berhenti. Periksa bukti sebelum melanjutkan."
             )
-            s.sql(
-                "UPDATE decisions SET status='cancelled' WHERE attempt_id=? AND status='open'",
-                (a["id"],),
-            )
-        if a["task_id"] and s.task(a["task_id"])["state"] not in (
-            "done",
-            "review",
-            "failed",
-            "cancelled",
-            "blocked",
+            s.change(tid, "blocked", summary)
+
+
+def _recovery_action(s, session, pool, apply):
+    matches = []
+    for terminal in pool:
+        if owned(s, session, terminal):
+            matches.append(terminal)
+        elif (
+            terminal.get("name") == "ork-" + session["id"]
+            or terminal.get("address") == session["terminal"]
         ):
-            s.change(a["task_id"], "blocked", "Proses berhenti. Periksa bukti sebelum melanjutkan.")
+            detail = call("get", terminal["address"])
+            if owned(s, session, detail):
+                matches.append(detail)
+    if len(matches) != 1:
+        return "quarantine", session
+
+    terminal = matches[0]
+    if not session["terminal"]:
+        if not apply:
+            return "attach", session
+        session = attach(s, session, terminal)
+        return ("retire" if terminal["state"] == "finished" else "attach"), session
+
+    if same_terminal(s, session, terminal):
+        if terminal["state"] == "finished":
+            return "retire", session
+        if verified(s, session, call("get", terminal["address"])):
+            return "keep", session
+    if (
+        not session["registered"]
+        and not terminal.get("status")
+        and terminal.get("state") == "live"
+        and terminal.get("pid") == session["pid"]
+        and (terminal.get("foreground") or {}).get("name") == "codex"
+    ):
+        return "starting", session
+    return "quarantine", session
 
 
 def recover(s, apply=False):
-    pool = call("ls", "--json", "--all", "--label", "ork=" + s.instance)
-    if isinstance(pool, dict):
-        pool = pool["terminals"]
+    pool = terminals("--label", "ork=" + s.instance)
     result = []
     freed_slot = False
-    for a in s.rows("SELECT * FROM sessions WHERE active"):
-        candidates = [
-            x
-            for x in pool
-            if x.get("name") == "ork-" + a["id"]
-            or x.get("address") == a["terminal"]
-            or owned(s, a, x)
-        ]
-        details = [x if owned(s, a, x) else call("get", x["address"]) for x in candidates]
-        matches = [x for x in details if owned(s, a, x)]
-        action = "quarantine"
-        if len(matches) == 1:
-            d = matches[0]
-            if not a["terminal"]:
-                action = "attach"
-                if apply:
-                    a = attach(s, a, d)
-            if (
-                a["terminal"] == d["address"]
-                and a["pid"] == d["pid"]
-                and a["created_ms"] == d["created_ms"]
-            ):
-                if d["state"] == "finished":
-                    action = "retire"
-                    if apply:
-                        retire(s, a)
-                        if a["task_id"]:
-                            freed_slot = True
-                elif action != "attach" and verified(s, a, call("get", d["address"])):
-                    action = "keep"
-        if (
-            action == "quarantine"
-            and len(matches) == 1
-            and not a["registered"]
-            and not matches[0].get("status")
-            and matches[0].get("state") == "live"
-            and matches[0].get("pid") == a["pid"]
-            and (matches[0].get("foreground") or {}).get("name") == "codex"
-        ):
-            action = "starting"
-        if apply and action == "quarantine" and a["task_id"]:
+    for active_session in s.rows("SELECT * FROM sessions WHERE active"):
+        action, session = _recovery_action(s, active_session, pool, apply)
+        tid = session["task_id"]
+        if apply and action == "retire":
+            retire(s, session)
+            freed_slot |= bool(tid)
+        elif apply and action == "quarantine" and tid:
             with s.tx():
-                if s.task(a["task_id"])["state"] in ("starting", "running", "needs_decision"):
-                    s.change(a["task_id"], "blocked", "Identitas terminal belum terverifikasi")
-        result.append({"id": a["id"], "terminal": a["terminal"], "action": action})
+                if s.task(tid)["state"] in ("starting", "running", "needs_decision"):
+                    s.change(tid, "blocked", "Identitas terminal belum terverifikasi")
+        result.append({"id": session["id"], "terminal": session["terminal"], "action": action})
     if freed_slot:
         from .scheduler import drain
 
@@ -530,9 +535,7 @@ def deliver(s, sid):
 def forget_missing(s, sid):
     """Fence an absent attempt after explicit operator confirmation. Never signal it."""
     a = s.binding(sid)
-    pool = call("ls", "--json", "--all")
-    if isinstance(pool, dict):
-        pool = pool["terminals"]
+    pool = terminals()
     need(
         not any(
             row.get("address") == a["terminal"]
@@ -542,26 +545,7 @@ def forget_missing(s, sid):
         ),
         "Terminal masih ada. Periksa ulang melalui recover.",
     )
-    with s.tx():
-        need(s.binding(sid) == a, "Identitas berubah")
-        s.sql("UPDATE sessions SET active=0 WHERE id=?", (sid,))
-        s.event(a["task_id"], "detached", sid)
-        if a["task_id"]:
-            s.sql(
-                "UPDATE deliveries SET state='cancelled' WHERE target=? AND state!='acked'", (sid,)
-            )
-            s.sql(
-                "UPDATE decisions SET status='cancelled' WHERE attempt_id=? AND status='open'",
-                (sid,),
-            )
-            if s.task(a["task_id"])["state"] not in (
-                "done",
-                "review",
-                "failed",
-                "cancelled",
-                "blocked",
-            ):
-                s.change(a["task_id"], "blocked", "Terminal hilang. Periksa laporan dan perubahan.")
+    retire(s, a, missing=True)
     if a["task_id"]:
         from .scheduler import drain
 
