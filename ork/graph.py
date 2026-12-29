@@ -1,5 +1,6 @@
 """Peta statis dari sumber lokal. Tidak mengeksekusi kode atau membuka koneksi proyek."""
 
+import ast
 import os
 import re
 import stat
@@ -19,7 +20,7 @@ MAX_EDGES = 4_000
 MAX_DEPTH = 20
 MAX_ROUTE = 1024
 
-_EXTENSIONS = {".go", ".php", ".sql", ".js", ".jsx", ".ts", ".tsx", ".vue", ".mjs"}
+_EXTENSIONS = {".go", ".php", ".sql", ".js", ".jsx", ".ts", ".tsx", ".vue", ".mjs", ".py"}
 _SKIP = {
     "vendor",
     "node_modules",
@@ -58,6 +59,11 @@ def _directory(parts, parent=None):
 
 
 class _Scan:
+    extensions = _EXTENSIONS
+    skip = _SKIP
+    ignore = _IGNORE_NAME
+    names = frozenset()
+
     def __init__(self):
         self.omitted = Counter()
         self.entries = self.files = self.bytes = 0
@@ -109,8 +115,8 @@ class _Scan:
                 name = entry.name
                 if (
                     name.startswith(".")
-                    or name.lower() in _SKIP
-                    or _IGNORE_NAME.search(name)
+                    or name.lower() in self.skip
+                    or self.ignore.search(name)
                     or _SENSITIVE.search(name)
                     or not name.isprintable()
                 ):
@@ -128,7 +134,7 @@ class _Scan:
                     with _directory([name], fd) as child:
                         yield from self.walk(child, path)
                 elif (
-                    path.suffix.lower() in _EXTENSIONS
+                    (path.suffix.lower() in self.extensions or name in self.names)
                     and stat.S_ISREG(info.st_mode)
                     and info.st_nlink == 1
                 ):
@@ -288,7 +294,51 @@ def _routes(code, literals, ext):
                 yield match.start(), "calls", method.upper(), url
 
 
+def _python(text):
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, RecursionError, ValueError, OverflowError):
+        return
+    for node in ast.walk(tree):
+        if isinstance(
+            node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+        ) and not _SENSITIVE.search(node.name):
+            yield node.lineno, "declares", "symbol", node.name
+        if not isinstance(node, ast.Call) or not node.args:
+            continue
+        first = node.args[0]
+        if not isinstance(first, ast.Constant) or not isinstance(first.value, str):
+            continue
+        func = node.func
+        if (
+            (
+                isinstance(func, ast.Name)
+                and func.id == "add"
+                or (isinstance(func, ast.Attribute) and func.attr == "add_parser")
+            )
+            and _SEGMENT.fullmatch(first.value)
+            and not _SENSITIVE.search(first.value)
+        ):
+            yield node.lineno, "exposes", "command", first.value
+        if not isinstance(func, ast.Attribute) or not isinstance(func.value, ast.Name):
+            continue
+        owner = func.value.id
+        if owner not in ("app", "router", "api", "requests", "httpx", "client"):
+            continue
+        kind = "calls" if owner in ("requests", "httpx", "client") else "defines"
+        method = func.attr.upper()
+        if method == "ROUTE":
+            method = "ANY"
+        value = re.sub(r"<(?:\w+:)?(\w+)>", r":\1", first.value)
+        if re.fullmatch(rf"{_METHODS}|ANY", method) and (path := _route(value)):
+            yield node.lineno, kind, "endpoint", f"{method} {path}"
+
+
 def _references(text, ext):
+    if ext == ".py":
+        yield from _python(text)
+        return
+
     literals = {}
     breaks = [m.start() for m in re.finditer("\n", text)]
 
@@ -332,7 +382,7 @@ def _references(text, ext):
                 yield line, "uses", "table", match[1]
 
 
-def inspect_projects(s, projects=None, endpoint=None):
+def inspect_projects(s, projects=None, endpoint=None, *, roots=None):
     """Baca alias aktif dan kembalikan simpul, relasi berbukti dan kandidat dampak."""
     impact = _impact(endpoint)
     if projects is None:
@@ -351,7 +401,7 @@ def inspect_projects(s, projects=None, endpoint=None):
         alias = project["alias"]
         project_id = f"project:{alias}"
         nodes[project_id] = {"id": project_id, "kind": "project", "name": alias}
-        for path, text in scan.sources(project["root"]):
+        for path, text in scan.sources((roots or {}).get(alias, project["root"])):
             parts = path.parts
             service = parts[1] if len(parts) > 2 and parts[0] in ("services", "apps", "cmd") else ""
             service_id = f"service:{alias}" + (f"/{service}" if service else "")
@@ -371,6 +421,9 @@ def inspect_projects(s, projects=None, endpoint=None):
                     )
                 if kind == "endpoint":
                     target = f"endpoint:{name}"
+                    nodes[target] = {"id": target, "kind": kind, "name": name}
+                elif kind in ("command", "symbol"):
+                    target = f"{kind}:{alias}:{path}:{name}"
                     nodes[target] = {"id": target, "kind": kind, "name": name}
                 else:
                     target = f"database:{kind}:{name}"

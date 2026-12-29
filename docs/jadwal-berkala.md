@@ -2,7 +2,7 @@
 
 [Indeks dokumentasi](README.md) · [Smart Queue](smart-queue.md) · [Pemulihan](recovery.md)
 
-Gunakan jadwal berkala untuk pemeriksaan dependensi, audit kode atau laporan rutin. Setiap pelaksanaan menghasilkan tugas baca baru di **Herdr → Ork → Board**. Worker tidak mendapat izin tulis dari Ork. Proses Codex tetap memakai [Full Access](../README.md#full-access), jadi pilih proyek tepercaya dan hindari rahasia dalam instruksi.
+Gunakan jadwal berkala untuk pemeriksaan dependensi, audit kode atau laporan rutin. Setiap pelaksanaan jadwal `add` menghasilkan tugas baca baru di **Herdr → Ork → Board**. Worker tidak mendapat izin tulis dari Ork. Proses Codex tetap memakai [Full Access](../README.md#full-access), jadi pilih proyek tepercaya dan hindari rahasia dalam instruksi.
 
 ## Membuat jadwal
 
@@ -57,3 +57,15 @@ Riwayat diurutkan dari yang terbaru. Secara bawaan Ork menampilkan 20 entri. Pil
 | `skipped` menyebut jadwal dijeda | Periksa lokasi dan identitas proyek. Setelah folder asli tersedia lagi, jalankan `ork recurring resume mingguan`. |
 
 Untuk memeriksa implementasi gunakan `python3 -B -m unittest tests.test_recurring`. Tes memakai proyek sementara dan basis data lokal terpisah. Waktu jatuh tempo dan peluncuran worker disimulasikan.
+
+## Audit katalog tanpa worker
+
+Ringkasan juga menghitung regresi yang tidak lagi tertaut ke peta fitur. Periksa `unmapped_regressions` pada laporan sebelum menutup temuan.
+
+```sh
+ork recurring catalog periksa-peta api --every-minutes 1440
+ork recurring history periksa-peta
+ork recurring pause periksa-peta
+```
+
+Pilihan `catalog` menjalankan [audit sumber dan riwayat](katalog-proyek.md#merawat-katalog) secara lokal pada interval pilihanmu. Waktu mulai, pemeriksaan identitas alias, jeda dan pemeriksaan saat Claudia siaga mengikuti jadwal biasa. Audit ini tidak membuat tugas atau menjalankan tes proyek. Riwayat memiliki `task_id=null`, ringkasan dan `report`. `state=done` berarti audit selesai walau ada temuan. Periksa `unmapped_total` dan maksimal 50 contoh fitur baru. Gunakan `ork catalog audit api` untuk rincian terbaru, termasuk bila audit terhambat. Perubahan panduan atau kode memerlukan tugas tulis terpisah.

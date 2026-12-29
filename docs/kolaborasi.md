@@ -42,6 +42,8 @@ Batas satu catatan adalah 2.000 karakter. Jumlah seluruh catatan yang disetujui 
 
 ## Linimasa permintaan
 
+Untuk menelusuri hasil tes, cocokkan ID tugas dan `run_id` pada event dengan **Board → Detail tugas → Riwayat verifikasi**. Bandingkan dua percobaan lewat `ork verify status TASK --compare RUN_A RUN_B`. Lihat [arti status dan jenis bukti](verifikasi-tugas.md#menguji-dan-membaca-hasil).
+
 Di **Board → Detail tugas**, pilih **Linimasa** diikuti ID permintaan. Ork menampilkan 40 aktivitas terbaru lintas proyek dalam permintaan tersebut. Aktivitas terbaru muncul paling atas. Pilih **Aktivitas sebelumnya** untuk menambah 40 entri hingga 200. Saat panel diperbarui, daftar mengikuti kejadian baru. **Tutup linimasa** mengembalikan tampilan detail biasa.
 
 Setiap baris menampilkan nomor event, waktu lokal, worker, ID sesi, proyek dan tugas asal bila ada. Bila nama worker dipakai ulang, bandingkan ID sesi. Pesan mengikuti pengirim. Peristiwa tingkat permintaan seperti tes gabungan ditandai **Seluruh permintaan**. Aktivitas sistem dan tugas sebelum worker ditetapkan memakai label Ork. Event lama bisa tidak memiliki rekaman sesi asal.

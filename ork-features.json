@@ -1,0 +1,75 @@
+{
+  "features": [
+    {
+      "id": "inbox",
+      "goal": "Mengambil tugas pribadi hanya setelah diminta.",
+      "entries": ["Inbox → Sinkronkan", "ork sync --mine"],
+      "role": "Pengguna Ork",
+      "prerequisites": ["Node.js dengan node:test", "Panel dan dashboard tiruan"],
+      "data": ["Sumber GitHub, GitLab dan ClickUp tiruan"],
+      "steps": ["Buka Inbox.", "Klik Sinkronkan dua kali sebelum jawaban pertama.", "Tunggu penyegaran lokal."],
+      "expected": "Membuka Inbox tidak memanggil konektor. Dua klik saat sibuk menghasilkan satu sync --mine lalu satu pembacaan dashboard lokal.",
+      "limits": ["Simulasi panel tanpa akun eksternal"],
+      "scenarios": ["inbox.manual-sync"],
+      "sources": [
+        {"path": "herdr/mods/ork-codex/main.js", "line": 255},
+        {"path": "docs/panduan-penggunaan.md", "line": 198},
+        {"path": "tests/panel.mjs", "line": 395, "test": "Inbox sync requires a click, runs once while busy and always reloads locally"}
+      ]
+    },
+    {
+      "id": "review",
+      "goal": "Meninjau dan menerapkan isi yang sama dengan versi yang diuji.",
+      "entries": ["Board → Detail tugas → Lihat diff", "ork diff"],
+      "role": "Reviewer dan pengguna",
+      "prerequisites": ["Python 3.12 dan Git", "Tugas tulis dengan skenario wajib"],
+      "data": ["Repo dan folder sementara", "Dua isi berbeda pada path yang sama"],
+      "steps": ["Luluskan tes.", "Ganti isi di path yang diuji dan coba review.", "Uji ulang dan selesaikan review.", "Ganti isi lagi sebelum menerapkan diff."],
+      "expected": "Bukti usang menahan review. Perubahan sesudah review menahan penerapan dan mempertahankan sumber.",
+      "limits": ["Pengujian lokal dengan worker simulasi"],
+      "scenarios": ["review.content-change"],
+      "sources": [
+        {"path": "ork/changes.py", "line": 241},
+        {"path": "ork/verify.py", "line": 243},
+        {"path": "tests/test_verification.py", "line": 129, "test": "test_git_ack_isolation_steer_submission_dependency_review_and_apply"},
+        {"path": "docs/diff.md", "line": 7},
+        {"path": "tests/test_changes.py", "line": 244, "test": "test_different_file_after_review_even_inside_scope_is_blocked"}
+      ]
+    },
+    {
+      "id": "integration",
+      "goal": "Menguji perbaikan lintas tugas sebelum konfirmasi.",
+      "entries": ["Board → Detail tugas → Tes gabungan → Lihat hasil otomatis", "ork integration retest"],
+      "role": "Pengguna dan Claudia",
+      "prerequisites": ["Python 3.12", "Workflow dengan satu putaran perbaikan"],
+      "data": ["Layanan API dan UI sementara"],
+      "steps": ["Jalankan tes dengan UI gagal.", "Kembalikan satu diagnosis ke worker.", "Perbaiki lalu uji ulang."],
+      "expected": "Tes ulang lulus dan tetap menunggu konfirmasi pengguna.",
+      "limits": ["Perintah lokal langsung dengan worker simulasi"],
+      "scenarios": ["integration.repair"],
+      "sources": [
+        {"path": "ork/integration.py", "line": 271},
+        {"path": "docs/tes-gabungan.md", "line": 20},
+        {"path": "tests/test_runs.py", "line": 161, "test": "test_one_repair_then_pass_still_needs_confirmation"}
+      ]
+    },
+    {
+      "id": "handoff",
+      "goal": "Melanjutkan hasil worker yang berhenti tanpa memperluas izin.",
+      "entries": ["Board → Detail tugas → Serah terima", "ork handoff"],
+      "role": "Pengguna",
+      "prerequisites": ["Python 3.12 dan Git", "Sesi sebelumnya dilepas"],
+      "data": ["Salinan tugas terhenti dan file status tiruan"],
+      "steps": ["Tinjau serah terima.", "Ubah isi sesudah pratinjau dan coba konfirmasi.", "Tinjau ulang lalu serahkan kepada worker baru."],
+      "expected": "Konfirmasi usang ditolak. Worker pengganti memakai salinan dan izin asli.",
+      "limits": ["Tes CLI lokal dengan peluncuran worker simulasi"],
+      "scenarios": ["handoff.same-scope"],
+      "sources": [
+        {"path": "ork/handoff.py", "line": 96},
+        {"path": "docs/serah-terima.md", "line": 15},
+        {"path": "tests/test_handoff.py", "line": 27, "test": "test_operator_transfers_scoped_checkout_into_an_acknowledged_new_session"},
+        {"path": "tests/test_handoff.py", "line": 115, "test": "test_folder_pin_includes_changed_bytes_next_steps_and_scope"}
+      ]
+    }
+  ]
+}

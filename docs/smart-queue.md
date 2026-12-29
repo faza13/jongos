@@ -4,6 +4,8 @@
 
 Untuk menjalankan pemeriksaan berulang, gunakan [Jadwal berkala](jadwal-berkala.md). Setiap periode yang memenuhi syarat menghasilkan tugas baca tersendiri di Smart Queue. Perintah `ork schedule` di bawah mengatur satu revisi tugas.
 
+[QA terpisah](verifikasi-tugas.md#menggunakan-worker-qa-terpisah) memerlukan ruang untuk penulis dan QA. Ork mempertahankan satu slot agar QA yang ditunjuk bisa mulai sesudah `ready_for_qa`. Turunan biasa tetap menunggu review dependensi. Jika review tertahan, periksa `ork verify status ID_TUGAS` dan ulangi cek wajib yang tercantum.
+
 ## Menjalankan tugas berurutan
 
 Misalnya proyek `api` dan `ui` sama-sama memakai `states.json`. Kirim satu permintaan ke Claudia.

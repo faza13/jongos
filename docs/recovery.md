@@ -1,6 +1,14 @@
 # Pemulihan sesi dan kendali pengguna
 
+## Memulihkan tes yang terputus
+
+1. Baca `ork verify status TASK` dan cari `run_id` yang masih `RUNNING`. Periksa terminal yang menjalankan tes.
+2. Jika ingin menghentikannya, jalankan `ork verify cancel RUN`. Ork meminta pembatalan pada pelaksana yang aktif. Jika proses pelaksana sudah mati dan kunci file sudah lepas, perintah ini menyimpan bukti `CANCELLED` dengan durasi tidak diketahui. Periksa ulang status. Pembatalan tidak meluluskan kriteria.
+3. Sebelum mengulang, pastikan proses pembantu dari tes yang terhenti paksa sudah selesai. Penghentian paksa dapat meninggalkan salinan `probe-...` atau proses aplikasi. Jangan menghentikan proses lain atau menghapus salinan yang belum diketahui pemiliknya. Gunakan perintah `retry` pada kriteria setelah lingkungan siap.
+
 ## Menelusuri pekerjaan lintas tahap
+
+Jalankan `ork verify status ID_TUGAS`. Jika arahan, salinan atau worker berubah, ikuti `retry` setelah `ack` terbaru. Sesudah sambung ulang, periksa `repairs.history` sebelum meminta perbaikan. [Satu hasil gagal hanya bisa digunakan sekali](verifikasi-tugas.md#mengizinkan-perbaikan-satu-tugas). Untuk lab yang terputus, [periksa proses dan data sementara](laboratorium.md#kontrak-aplikasi-uji).
 
 - Jika pesan teknis belum terbaca, periksa `runtime_current` dan status peserta. Minta Claudia mengambil `messages` dengan ID permintaan dan nomor event terakhir. Pertanyaan keputusan tetap masuk ke **Inbox**.
 - Jika hasil belum bisa ditinjau, lihat `ork code-review status ID_TUGAS`. Pertahankan sesi pelaksana agar dapat menerima temuan dan periksa slot reviewer. Untuk [workflow](workflow.md), baca `ork workflow status ID_PERMINTAAN` dan alasan pada `blockers` sebelum menjadwalkan lagi.

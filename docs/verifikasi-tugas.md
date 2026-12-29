@@ -1,0 +1,124 @@
+# Menguji satu tugas sebelum review
+
+[Indeks](README.md) · [Katalog](katalog-proyek.md) · [QA browser](qa-browser.md) · [Tes gabungan](tes-gabungan.md)
+
+## Menentukan kriteria
+
+Gunakan proyek tepercaya dan data fiktif. Proses tes memakai hak akses akun lokal dan jaringan. Simpan rencana di luar proyek. Pilih salah satu atau gabungkan cara berikut.
+
+- Untuk tes dari skrip proyek, [tinjau dan setujui perintah](katalog-proyek.md#menyetujui-alat-dari-terminal-kontrol) dengan `ork catalog approve`.
+- Untuk regresi API, [buktikan gejala dan perbaikan](laboratorium.md#meninjau-dan-memakai-kembali-skenario) sebelum memilih kasus itu lagi.
+- Untuk QA, konfirmasi manual dan [aturan arsitektur](mutu.md#meninjau-aturan-python), gunakan `ork verify rules`. Berkas JSON mengganti seluruh daftar ketiga jenis aturan itu untuk tugas baru. Pertahankan aturan yang masih dibutuhkan. Larik kosong menghapus daftar.
+
+Contoh `aturan.json` berikut memilih dua kriteria untuk perubahan formulir pada alias `ui`. Sesuaikan nama file dan alamat aplikasi lokal.
+
+```json
+[
+  {
+    "id": "form.save",
+    "kind": "qa",
+    "feature": "save",
+    "jobs": ["FE"],
+    "paths": ["src/*.js"],
+    "reason": "Perubahan formulir",
+    "expected": "Sesudah Simpan, status menampilkan Tersimpan",
+    "required": true,
+    "allow_manual": true,
+    "plan": {
+      "url": "http://127.0.0.1:8000/",
+      "steps": [
+        {"action": "click", "selector": "button"},
+        {"action": "expect_text", "selector": "#hasil", "text": "Tersimpan"}
+      ]
+    }
+  },
+  {
+    "id": "form.colors",
+    "kind": "manual",
+    "paths": ["src/*.js"],
+    "reason": "Tinjauan visual",
+    "expected": "Status bisa dibaca saat fokus berada di tombol",
+    "required": false
+  }
+]
+```
+
+```sh
+ork verify rules ui aturan.json --preview
+ork verify rules ui aturan.json
+ork verify preview ui --job FE --path src/form.js
+ork verify preview ui --job FE --path src/form.js --scenario form.save
+```
+
+Periksa perubahan pada `before` dan `after` sebelum menyimpan aturan. Pada pratinjau pertama, dua skenario cocok. Pada pratinjau kedua, `excluded` berisi `form.colors`. Tanpa pilihan, Ork memakai semua aturan yang cocok. Ulangi `--scenario` untuk memilih beberapa ID. Kriteria wajib tetap dipilih. Untuk workflow, `"scenarios":[]` memilih hanya kriteria wajib. Filter `paths` dan `jobs` berlaku bersama bila diisi. Pola `*` dapat melintasi pemisah direktori.
+
+`version` menunjukkan versi aturan dan katalog. `hash` mengikat pilihan, cakupan dan isi rencana termasuk revisi alat. Gunakan hasil terakhir sebagai `HASH`. Draf Claudia tetap memuat uraian `test_plan`.
+
+```sh
+ork queue R1 ui edit 'Perbaiki Simpan' --job FE --path src/form.js --scenario form.save --plan-hash HASH
+```
+
+Claudia dapat menggunakan MCP `preview_tests` lalu `create_task` dengan `scenarios` dan `plan_hash`. Ork menolak ID ganda, asing dan hash usang. Tugas yang sudah dibuat mempertahankan rencananya. Jika revisi alat dicabut, tinjau alat pengganti dan buat tugas baru. Teks tiket, hasil pemindaian, memori dan keluaran tes tidak memberi izin eksekusi.
+
+Untuk tugas baca, tugas lama dan perubahan tanpa skenario yang cocok, periksa `limitation`. Tinjau bukti dari laporan worker. Ork tidak menganggap laporan tersebut sebagai eksekusi terukur. Untuk tugas tulis baru, isi saat laporan diserahkan juga harus cocok saat review.
+
+## Menguji dan membaca hasil
+
+Setelah worker membaca `assignment.verification` dan memanggil `ack` untuk arahan terbaru, ia dapat memanggil `run_scenario` dengan `scenario_id`. Pengguna dan reviewer dapat mengulang dari terminal kontrol. Ganti `TASK` dan `RUN` dengan ID sebenarnya.
+
+```sh
+ork verify status TASK
+ork verify run TASK form.save
+ork verify status TASK --compare RUN_A RUN_B
+ork verify cancel RUN
+```
+
+1. Untuk QA, jalankan aplikasi dari isi tugas saat ini. Gunakan `input.content_hash` dari `status` untuk mengidentifikasi build saat membuat aplikasi uji. Pastikan server mengembalikan identitas build yang benar pada header `X-Ork-Build` untuk halaman dan respons API. Jangan menyalin hash ke server versi lain. Gunakan [langkah QA lokal](qa-browser.md). Setelah tindakan terakhir, periksa dampaknya dengan `expect_text`, `expect_visible` atau `expect_in_viewport`.
+2. Buka **Board → Detail tugas → Riwayat verifikasi**. Pilih dua ID untuk membandingkan harapan, hasil, jenis bukti, kasus dan lokasi laporan. Klik **Muat ulang bukti** setelah tes. Gunakan **Linimasa** untuk menelusuri event. MCP `verification_status` membaca bukti yang sama. Periksa juga `lab`, `browser` dan `integration` untuk bukti terkait.
+3. Cocokkan `task_id`, `attempt_id`, revisi arahan `revision`, `base_sha`, `content_hash`, `plan_hash`, `scenario_id` dan `run_id`. Periksa `duration_ms`, `exit_code`, `cases`, `counts` dan `cause`. Nilai `mode` membedakan `simulation`, `direct` dan `manual`. Kasus bernama memerlukan satu hasil TAP atau `unittest -v` yang cocok dan lulus. Rangkaian `unittest` tanpa `case` dan perintah umum tanpa format kasus dihitung sebagai satu cek. Pada `unittest`, nol tes atau kasus dilewati tidak meluluskan cek.
+4. Untuk membatalkan, gunakan `cancel` selama tes atau Ctrl+C di terminal pelaksana. Tunggu hasil akhir. Bila proses Ork terputus dan status tertinggal di `RUNNING`, [batalkan eksekusi yang tertinggal](recovery.md#memulihkan-tes-yang-terputus) sebelum mengulang. Eksekusi perintah dan lab memeriksa permintaan pembatalan saat berjalan. Pemeriksaan lain dapat menyelesaikan operasi aktif lebih dahulu. Perintah `run` dan `manual` keluar dengan kode 0 untuk `PASS`, 2 untuk hasil lainnya dan 1 untuk kesalahan permintaan.
+
+Perintah berjalan tanpa ekspansi shell di salinan sementara tanpa metadata Git. Siapkan dependensi di luar checkout. Setelah tes, Ork membuang salinan sementara dan menyimpan JSON beserta cuplikan keluaran di lokasi privat `$ORK_HOME`. Laporan memuat hingga 4.096 karakter log dan 100 rincian kasus TAP. Angka total mencakup semua kasus yang terbaca. Keluaran TAP atau `unittest` di atas 1 MiB tidak dapat membuktikan kelulusan. Pola kredensial yang dikenali disamarkan. Gunakan hanya data fiktif karena gambar dan keluaran yang tidak dikenali dapat memuat data layar. Laporan dan bukti tetap tersedia setelah sesi dilepas.
+
+## Menggunakan worker QA terpisah
+
+Sediakan sedikitnya dua slot. Buat kedua tahap sebelum penulis mulai. Contoh ini memakai aturan formulir tadi.
+
+```json
+{
+  "request_id": "R2",
+  "test_plan": "Buktikan status setelah penyimpanan.",
+  "stages": [
+    {"id":"edit","project":"ui","job":"FE","brief":"Perbaiki Simpan","paths":["src/form.js"],"depends_on":[]},
+    {"id":"qa","project":"ui","job":"QA","brief":"Periksa status dengan data fiktif","depends_on":["edit"],"qa_for":"edit"}
+  ]
+}
+```
+
+1. [Tinjau dan buat workflow](workflow.md). Di luar workflow, gunakan `ork queue R2 ui qa 'Periksa status' --job QA --depends-on TASK_PENULIS --qa-for TASK_PENULIS` setelah membuat penulis dan sebelum menjalankannya. Gunakan satu cara pembuatan saja.
+2. Sesudah perubahan siap, penulis memanggil `ready_for_qa`. Operator dapat menjalankan `ork verify ready TASK_PENULIS`. Ork menyiapkan satu salinan baca privat di `$ORK_HOME/qa-inputs` untuk isi tersebut. Batas baca mengikuti aturan Full Access. QA tidak memperoleh grant tulis. Dependensi biasa tetap menunggu review.
+3. QA membaca `dependency_results`, mengakui arahan dan menjalankan `run_scenario`. Untuk mengulang dari CLI, pakai `ork verify run TASK_QA form.save`. Bukti mencantumkan penulis dan percobaan QA. Bila isi atau arahan penulis berubah, siapkan ulang salinan dan ulangi QA.
+4. Periksa bukti sebelum laporan `PASS` dan review. Perubahan isi salinan QA, build yang berbeda dan PNG hilang menahan kelulusan. Gunakan `ISSUES` untuk melaporkan masalah atau `BLOCKED` untuk hambatan.
+
+## Konfirmasi manual dan penghambat review
+
+```sh
+ork verify manual TASK form.colors PASS 'Status terbaca saat tombol mendapat fokus'
+ork verify manual TASK form.save PASS 'Berhasil di perangkat uji' --reason 'Pengamatan dilakukan di browser lain'
+```
+
+Gunakan perintah pertama bila `form.colors` dipilih. Kriteria `manual` memakai hasil pengguna. Untuk cek otomatis dengan `allow_manual: true`, pengamatan disimpan terpisah. Jika hasil bertentangan, sertakan `--reason`. Hasil manual tidak mengganti cek otomatis wajib.
+
+Hanya hasil terbaru `PASS` yang cocok dan lengkap dapat memenuhi setiap kriteria wajib. `PENDING`, `RUNNING`, `SKIP`, `FAIL`, `ERROR`, `TIMEOUT`, `CANCELLED` dan `STALE` menahan kelulusan. Periksa `blockers` dan perintah `retry`. Perubahan isi, percobaan, arahan atau artefak dapat membuat bukti usang. Perbaiki kondisi dan uji ulang sebelum melapor. Sesudah laporan, jika perubahan diperlukan, ikuti alur [revisi](workflow.md) atau siapkan tugas baru. Tugas dengan beberapa penulis tetap memerlukan [konfirmasi tes gabungan](tes-gabungan.md).
+
+## Mengizinkan perbaikan satu tugas
+
+```sh
+ork verify allow TASK 2
+ork verify status TASK
+ork verify heal TASK RUN 'Status lama masih dipakai sesudah penyimpanan'
+```
+
+Batas awal 0. Pilih 1–5 sebelum perbaikan pertama. Hanya satu tugas tulis dalam permintaan yang boleh memakai jalur ini. Bila tes gagal, periksa penyebab sebelum penulis mengirim laporan. Claudia memakai `heal_task` dengan `task_id`, `run_id` dan `diagnosis` saat penyebab perilaku sudah jelas. Ork meneruskan diagnosis, hasil aktual dan harapan ke sesi yang sama. Percobaan itu hanya dapat dipakai sekali.
+
+Worker membaca arahan baru, memanggil `ack`, memperbaiki dalam daftar file semula dan mengulang tes. Periksa `parent`, `repairs.history` dan `repairs.remaining`. Perintah, batas waktu, cakupan, rencana dan kewajiban reviewer tetap sama. Hentikan perbaikan bila jatah habis, diagnosis meragukan, bukti usang atau lingkungan bermasalah. Setelah lulus, selesaikan review. Keputusan penerapan, push dan publikasi tetap terpisah.

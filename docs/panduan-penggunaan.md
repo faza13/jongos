@@ -199,3 +199,12 @@ Untuk satu tugas tulis, Claudia bisa meninjau hasil setelah pemeriksaan lulus. J
 | Alias hilang saat berpindah terminal | Bandingkan kolom `home` dari `ork doctor`. Nilai `ORK_HOME` atau opsi `ork --home PATH ...` memilih data dan daftar alias tersendiri. |
 
 Data standar berada di `~/.local/share/ork/`. Folder `workspace/` dipakai Claudia, `checkouts/` menampung hasil perubahan, dan `state.sqlite3` menyimpan data tugas serta riwayat. Keluaran `ork status` dapat memuat lokasi proyek, isi laporan dan referensi pribadi. Periksa isinya sebelum membagikan.
+
+## Menentukan dan mengulang tes
+
+1. Jalankan `ork catalog scan aplikasi` dan `ork catalog draft aplikasi`. Ganti `aplikasi` dengan alias proyekmu. Periksa asal kandidat perintah dan konflik. [Tinjau alat](katalog-proyek.md) atau [atur kriteria](verifikasi-tugas.md) sebelum menyiapkan tugas tulis.
+2. Jalankan `ork verify preview aplikasi --job FE --path src/form.js` dengan peran dan file sebenarnya. Periksa ID, alasan dan hasil harapan. Bila `limitation` terisi, tinjau cakupan tes sebelum melanjutkan. Di **Board → Alur kerja dan templat → Pratinjau**, periksa juga pilihan per tahap.
+3. Pada **Board → Detail tugas → Riwayat verifikasi**, pilih dua percobaan. Bandingkan harapan, hasil aktual dan jumlah kasus. Jalankan `ork verify status TASK` dengan ID tugas untuk melihat `blockers` dan `retry`. Ulangi tes jika isi berubah. Catatan manual tidak meluluskan cek otomatis wajib.
+4. Untuk satu tugas tulis, perintah `ork verify allow TASK 1` mengizinkan satu putaran perbaikan. Batas awal nol. Setelah lulus, selesaikan review seperti biasa.
+
+Untuk mengulang laporan dengan data fiktif atau mengukur latensi API, gunakan [laboratorium lokal](laboratorium.md). Untuk memeriksa penyebab waktu tunggu, versi alat, tugas yang dibuka kembali dan token terukur, jalankan `ork quality report`. Lihat [cara membaca laporan mutu](mutu.md).

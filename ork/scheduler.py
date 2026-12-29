@@ -57,9 +57,11 @@ def schedule(s, task_id, revision, priority=None, pause=False):
 # Cheap readiness filter. Store.reserve still checks the actual grant, current dependency
 # contents, task revision and capacity at reservation time, including concurrent callers.
 _CANDIDATES = """
-    SELECT t.id,t.revision,rr.review_task_id IS NOT NULL AS reviewer, t.mode='read' AND t.job='REVIEW' AS audit,
-           cr.task_id IS NOT NULL AS needs_review
+    SELECT t.id,t.revision,(rr.review_task_id IS NOT NULL OR qa.qa_id IS NOT NULL) AS reviewer, t.mode='read' AND t.job='REVIEW' AS audit,
+           (cr.task_id IS NOT NULL OR writer.owner IS NOT NULL) AS needs_review
     FROM schedules q JOIN tasks t ON t.id=q.task_id
+    LEFT JOIN verification_qa qa ON qa.qa_id=t.id
+    LEFT JOIN verification_qa writer ON writer.owner=t.id
     LEFT JOIN code_review_requests cr ON cr.task_id=t.id
     LEFT JOIN code_review_rounds rr ON rr.review_task_id=t.id
     WHERE t.state='queued' AND t.attempt_id IS NULL AND t.revision=q.revision AND q.error IS NULL
@@ -67,7 +69,10 @@ _CANDIDATES = """
         SELECT 1 FROM json_each(t.depends) d
         JOIN tasks parent ON parent.id=d.value
         LEFT JOIN dependency_reviews r ON r.task_id=parent.id
-        WHERE parent.state!='done' AND NOT (
+        WHERE parent.state!='done' AND NOT EXISTS (
+            SELECT 1 FROM verification_qa v WHERE v.qa_id=t.id AND v.owner=parent.id
+             AND v.snapshot IS NOT NULL AND parent.state IN ('running','review')
+        ) AND NOT (
             parent.state='review' AND parent.request_id=t.request_id
             AND parent.mode='write' AND r.task_id IS NOT NULL
         )
@@ -77,10 +82,11 @@ _CANDIDATES = """
 
 
 def _pending_reviews(s):
-    return s.one("""SELECT count(*) count FROM code_review_requests cr
-        JOIN tasks t ON t.id=cr.task_id WHERE t.state IN ('starting','running','needs_decision')""")[
-        "count"
-    ]
+    return s.one("""SELECT count(*) count FROM tasks t
+        WHERE t.state IN ('starting','running','needs_decision') AND (
+          EXISTS (SELECT 1 FROM code_review_requests cr WHERE cr.task_id=t.id)
+          OR EXISTS (SELECT 1 FROM verification_qa v JOIN tasks qa ON v.qa_id=qa.id
+                     WHERE v.owner=t.id AND qa.state='queued'))""")["count"]
 
 
 def _needs_pair(free, maximum, enrolled):
@@ -122,13 +128,16 @@ def allocation(s):
 def check_slot(s, task, capacity):
     if s.one("SELECT 1 FROM code_review_rounds WHERE review_task_id=?", task["id"], optional=True):
         return
+    if s.one("SELECT 1 FROM verification_qa WHERE qa_id=?", task["id"], optional=True):
+        return
     free = capacity["available_workers"]
     if free <= _pending_review_slots(s):
         raise CapacityFull("Slot tersisa untuk reviewer. Periksa Monitor.")
     enrolled = s.one(
         "SELECT 1 FROM code_review_requests WHERE task_id=?", task["id"], optional=True
     )
-    if _needs_pair(free, capacity["max_workers"], enrolled):
+    paired = s.one("SELECT 1 FROM verification_qa WHERE owner=?", task["id"], optional=True)
+    if (paired and free < 2) or _needs_pair(free, capacity["max_workers"], enrolled):
         raise CapacityFull("Tunggu dua slot untuk pelaksana dan reviewer. Periksa Monitor.")
 
 

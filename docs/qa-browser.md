@@ -2,7 +2,9 @@
 
 [Indeks](README.md) · [Workflow](workflow.md) · [Tes gabungan](tes-gabungan.md)
 
-Gunakan `ork qa TASK PLAN.json` untuk menjalankan satu rencana uji pada tugas yang sudah terdaftar. Ork membuka browser baru, menjalankan langkah secara berurutan dan menyimpan laporan beserta tangkapan layar. Hasil QA tidak mengubah status tugas atau mengonfirmasi tes gabungan.
+Gunakan `ork qa TASK PLAN.json` untuk menjalankan satu rencana uji pada tugas yang sudah terdaftar. Ork membuka browser baru, menjalankan langkah secara berurutan dan menyimpan laporan beserta tangkapan layar. Pada tugas baca biasa, hasilnya berupa observasi. QA tidak mengonfirmasi tes gabungan.
+
+Untuk tugas tulis atau `qa_for`, gunakan [rencana verifikasi](verifikasi-tugas.md) setelah worker mengakui arahan. Server harus mengirim `X-Ork-Build` sesuai `input.content_hash` pada halaman dan seluruh respons XHR serta Fetch, termasuk kegagalan validasi seperti HTTP 422. Respons dengan build berbeda atau tanpa identitas membuat cek terhambat meski teks di layar sesuai. Sesudah tindakan terakhir, periksa dampaknya dengan asersi. Gunakan `ork verify run TASK ID_SKENARIO` untuk menjalankan rencana yang disetujui. Jika belum ada aturan QA, `ork qa TASK PLAN.json` pada tugas tulis mencatat cek wajib untuk langkah tersebut. Jika gagal, ulangi rencana yang sama. Menambahkan cek lain yang lulus tetap menyisakan penghambat review.
 
 ## Menyiapkan lingkungan uji
 

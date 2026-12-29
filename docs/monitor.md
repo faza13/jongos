@@ -106,3 +106,9 @@ Pilih **Monitor → Penggunaan Codex → Anggaran token**. Klik **Segarkan** unt
 Satu sesi dapat masuk ke tiga anggaran terpisah. Anggaran permintaan mencakup semua proyek pada ID itu. Anggaran proyek mencakup seluruh permintaan di alias itu. Anggaran worker berlaku untuk satu ID sesi, termasuk setelah dilepas. Semua angka kumulatif sejak awal pencatatan di lokasi data Ork. Anggaran tidak mencakup Claudia. Total umum Monitor tetap mencakup Claudia.
 
 **Belum terukur** berarti belum ada sampel yang cocok atau sampel terakhir tidak tersedia, termasuk bila sesi dilepas sesudah pembacaan gagal. Ork tetap menghitung nilai tertinggi yang sudah tercatat per percakapan. Bila ada sesi tanpa pengukuran terbaru, angka ini bisa lebih rendah dari pemakaian sebenarnya. Nol berarti ada sampel bernilai nol. Permintaan yang belum dijalankan dapat diberi anggaran lebih dulu.
+
+## Menghubungkan penggunaan dengan mutu tugas
+
+Jalankan `ork quality report --project api` untuk alias contoh `api`. Periksa token terukur, model yang diminta dan yang teramati, kelulusan pertama, putaran perbaikan dan waktu antre. Laporan mempertahankan satu tugas meski worker berganti. Lihat [cara membaca hasil tugas dan membandingkan periode](mutu.md#membaca-hasil-tugas).
+
+Sebelum mengubah batas, jalankan `ork quality capacity --workers 2 1 4` untuk [simulasi empat tahap](mutu.md#membandingkan-kapasitas-lokal). Bandingkan penantian slot dengan dependensi, reviewer dan keputusan pengguna. Simulasi memakai beban contoh atau file pilihan tanpa menyentuh sesi aktif.

@@ -72,6 +72,13 @@ class Runs(unittest.TestCase):
         with self.assertRaises(ValueError):
             jobs.confirm_integration(self.s, "R", None, run_id=result["id"])
         passed = integration.run(self.s, "R", self.plan())
+        from ork import verify
+
+        ids = [result["id"], passed["id"]]
+        compared = verify.status(self.s, passed["tasks"][0]["task_id"], ids)["comparison"]
+        self.assertEqual([r["counts"]["PASS"] for r in compared], [1, 2])
+        self.assertEqual(compared[0]["steps"][1]["actual"], "Kode keluar 3")
+        self.assertNotIn("argv", str(compared))
         (Path(self.s.one("SELECT checkout FROM grants LIMIT 1")["checkout"]) / "states").write_text(
             "later"
         )

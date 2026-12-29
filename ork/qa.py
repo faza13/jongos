@@ -6,8 +6,8 @@ import re
 import tempfile
 from pathlib import Path
 
-from . import workflow
-from .store import clean, need, slug
+from . import probes, workflow
+from .store import clean, encode, need, now, slug, uid
 
 MAX_PLAN = 32 * 1024
 LOCAL = re.compile(
@@ -135,6 +135,11 @@ def _perform(page, step, report, expect):
         response = page.goto(step["url"], wait_until="load")
         if response is None:
             return False, "Tidak ada respons HTTP"
+        if "content_hash" in report:
+            build = response.header_value("x-ork-build")
+            report["build_id"] = build if build and re.fullmatch(r"[a-f0-9]{64}", build) else None
+            if report["build_id"] != report["content_hash"]:
+                return False, "Build tidak sesuai. Periksa X-Ork-Build."
         return response.ok, f"HTTP {response.status}"
     if action == "screenshot":
         path = Path(report["report_path"]).with_name(f"layar-{len(report['screenshots']) + 1}.png")
@@ -207,6 +212,15 @@ def _exercise(context, plan, report, api):
         report["blocked"] = True
         socket.close()
 
+    def inspect_build(response):
+        if (
+            response.request.resource_type in ("document", "xhr", "fetch")
+            and response.header_value("x-ork-build") != report["content_hash"]
+        ):
+            report["build_changed"] = True
+
+    if "content_hash" in report:
+        context.on("response", inspect_build)
     context.set_default_timeout(timeout)
     context.on("request", inspect)
     context.route("**/*", route_request)
@@ -225,7 +239,9 @@ def _exercise(context, plan, report, api):
             ok, actual = False, f"Batas waktu {timeout} ms tercapai"
         except api.Error:
             ok, actual = False, "Browser gagal menjalankan aksi. Periksa halaman dan selector."
-        result.update(state="PASS" if ok else "FAIL", actual=actual)
+        if report.get("build_changed") and action != "screenshot":
+            ok, actual = False, "Build respons tidak sesuai. Periksa X-Ork-Build."
+        result.update(state="PASS" if ok else "FAIL", actual=probes.safe(actual))
         report["steps"].append(result)
         return ok
 
@@ -258,9 +274,14 @@ def _browse(plan, report):
         return "Periksa instalasi Playwright, Chromium atau Google Chrome lokal."
 
 
-def run(s, task_id: str, plan: dict) -> dict:
+def run(s, task_id: str, plan: dict, *, binding=None) -> dict:
     task = s.task(slug(task_id))
     origin, timeout, viewport = _validate(plan)
+    if binding is None:
+        from . import testplan, verify
+
+        if task["mode"] == "write" or testplan.qa_owner(s, task_id):
+            return verify.browser(s, task, plan)
     directory = Path(tempfile.mkdtemp(prefix=f"qa-{task['id']}-", dir=s.home))
     path = directory / "report.json"
     report = {
@@ -273,7 +294,39 @@ def run(s, task_id: str, plan: dict) -> dict:
         "screenshots": [],
         "report_path": str(path),
     }
+    if binding:
+        report.update(
+            {
+                k: binding[k]
+                for k in (
+                    "run_id",
+                    "attempt_id",
+                    "revision",
+                    "qa_task_id",
+                    "qa_attempt_id",
+                    "qa_revision",
+                    "plan_hash",
+                    "plan_version",
+                    "content_hash",
+                    "scenario_id",
+                )
+                if k in binding
+            }
+        )
+    else:
+        report.update(
+            run_id=uid("qa-"), attempt_id=task["attempt_id"], mode="direct", started_at=now()
+        )
     failure = _browse(plan, report)
+    if report.get("build_changed"):
+        report["steps"].append(
+            {
+                "action": "build",
+                "state": "FAIL",
+                "expected": report["content_hash"],
+                "actual": "X-Ork-Build tidak cocok.",
+            }
+        )
     if failure:
         report["steps"].append(
             {"action": "browser", "expected": "Browser siap", "actual": failure, "state": "FAIL"}
@@ -287,13 +340,45 @@ def run(s, task_id: str, plan: dict) -> dict:
                 "state": "FAIL",
             }
         )
-    report["state"] = "PASS" if all(st["state"] == "PASS" for st in report["steps"]) else "FAIL"
+    report["state"] = (
+        "PASS"
+        if report["steps"] and all(st["state"] == "PASS" for st in report["steps"])
+        else "FAIL"
+    )
     _save(path, json.dumps(report, indent=2).encode())
     with s.tx():
+        if not binding:
+            artifacts = {str(p): probes.artifact(s.home, p) for p in (path, *report["screenshots"])}
+            s.sql(
+                "INSERT INTO metadata VALUES(?,?)",
+                (
+                    "browser:" + task_id + ":" + report["run_id"],
+                    encode({"report": report, "artifacts": artifacts}),
+                ),
+            )
         s.event(
             task_id,
             "browser_qa",
-            f"QA browser · {report['state']} · {path}",
+            f"QA browser · {report['state']} · {report['run_id']} · {path}",
             detail={"checks": [f"{step['action']} · {step['state']}" for step in report["steps"]]},
         )
     return report
+
+
+def history(s, tid):
+    results = []
+    for row in s.rows(
+        "SELECT value FROM metadata WHERE key GLOB ? ORDER BY rowid DESC",
+        "browser:" + slug(tid) + ":*",
+    ):
+        record = json.loads(row["value"])
+        report = record["report"]
+        try:
+            need(
+                all(probes.artifact(s.home, k) == v for k, v in record["artifacts"].items()),
+                "Artefak QA berubah.",
+            )
+        except (OSError, ValueError):
+            report.update(recorded_state=report["state"], state="STALE")
+        results.append(report)
+    return results

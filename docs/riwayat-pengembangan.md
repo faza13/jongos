@@ -6,9 +6,22 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Verifikasi tugas, alat proyek dan pengukuran
+
+Pada 29 Desember 2026, Ork menyelesaikan empat fase [ORK-028 sampai ORK-047](backlog.md#pstack-dan-build-the-lever) pada jalur lokal. [Hasil verifikasi](verification.md#ork-028-sampai-ork-047) memisahkan pengujian langsung dari simulasi.
+
+- **ORK-028–033.** Laporan worker dapat melewatkan QA gagal dan daftar file tetap sama meski isinya berubah. Sekarang [rencana tugas](verifikasi-tugas.md) mengikat kriteria, hasil dan artefak ke versi yang diuji. Review dan penerapan memeriksa ulang bukti. Riwayat membedakan cek wajib, pengamatan manual dan simulasi. QA terpisah memperoleh salinan baca sebelum review dependensi. Saat menyunting tahap, panel mempertahankan pilihan `[]` untuk menjalankan hanya kriteria wajib.
+- **ORK-034–038.** [Katalog](katalog-proyek.md) menemukan petunjuk tes, menyimpan alat yang ditinjau dan memetakan dampak perubahan hingga pemanggil endpoint. [Lab](laboratorium.md) menyediakan proses dan data uji terpisah. Pemindaian dan pembuatan draf tidak menjalankan perintah proyek.
+- **ORK-039–042.** Lab membandingkan gejala awal dengan perbaikan sebelum menyimpan regresi. Claudia dapat [meminta perbaikan terbatas](verifikasi-tugas.md#mengizinkan-perbaikan-satu-tugas) jika pengguna sudah menetapkan jatah. Audit terjadwal melaporkan petunjuk usang dan mempertahankan regresi sampai ada bukti tes ulang.
+- **ORK-043–047.** [Pemeriksaan arsitektur dan laporan mutu](mutu.md) membedakan masalah lama, tugas berulang, percobaan ulang serta data yang hilang. Lab mengukur latensi API. Pada beban contoh, dua slot sudah cukup. Eksekusi jarak jauh belum tersedia.
+
+Tinjauan akhir menemukan lima kasus tambahan. Tes Python bernama kini memerlukan bukti kasus yang benar-benar lulus. Kegagalan tes ulang tidak mengunci reviewer saat melaporkan temuan. QA mencocokkan build pada respons kesalahan API. Operator dapat membatalkan catatan tes yang tertinggal setelah proses mati. Audit tetap menampilkan regresi yang kehilangan rujukan peta.
+
+Penyimpanan menambahkan tabel untuk rencana, hasil, QA dan perbaikan. Tugas lama tanpa rencana tetap bisa ditinjau dengan batas bukti yang tercatat. Untuk menggunakan tampilan dan alat MCP baru, [pasang ulang panel](../README.md#instalasi-ulang-dan-data) lalu [perbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan).
+
 ### Perencanaan verifikasi dan alat proyek
 
-Pada 29 Desember 2026, [backlog PStack dan Build the Lever](backlog.md#usulan-pstack-dan-build-the-lever) mencatat 20 usulan ORK-028 sampai ORK-047. Audit menemukan bahwa hasil QA dan isi file yang diuji belum selalu menentukan keputusan review. Enam usulan P0 mendahulukan pembuktian hasil tugas. Sembilan usulan P1 mencakup alat proyek, peta fitur, reproduksi dan perbaikan. Lima usulan P2 mencakup mutu, performa dan evaluasi kapasitas. Setiap usulan memiliki dependensi dan kriteria selesai yang bisa diuji. Pencatatan ini tidak menjadwalkan tugas atau mengubah perilaku aplikasi.
+Pada 29 Desember 2026, [backlog PStack dan Build the Lever](backlog.md#pstack-dan-build-the-lever) mencatat 20 usulan ORK-028 sampai ORK-047. Audit menemukan bahwa hasil QA dan isi file yang diuji belum selalu menentukan keputusan review. Enam usulan P0 mendahulukan pembuktian hasil tugas. Sembilan usulan P1 mencakup alat proyek, peta fitur, reproduksi dan perbaikan. Lima usulan P2 mencakup mutu, performa dan evaluasi kapasitas. Setiap usulan memiliki dependensi dan kriteria selesai yang bisa diuji. Pencatatan ini tidak menjadwalkan tugas atau mengubah perilaku aplikasi.
 
 ### Empat fitur lanjutan
 

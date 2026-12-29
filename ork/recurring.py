@@ -20,6 +20,11 @@ def install(s):
         skipped TEXT, PRIMARY KEY(name,scheduled_at))""")
     s.sql("""CREATE INDEX IF NOT EXISTS recurring_tasks ON recurring_runs(name,scheduled_at)
         WHERE task_id IS NOT NULL""")
+    s.sql("""CREATE TABLE IF NOT EXISTS catalog_schedules(
+        name TEXT PRIMARY KEY REFERENCES recurring)""")
+    s.sql("""CREATE TABLE IF NOT EXISTS catalog_audits(
+        name TEXT REFERENCES catalog_schedules, scheduled_at INTEGER, report TEXT NOT NULL,
+        PRIMARY KEY(name,scheduled_at))""")
     # Removing and registering an alias again must not reactivate an old schedule.
     s.sql("""CREATE TRIGGER IF NOT EXISTS pause_recurring_on_removal
         AFTER INSERT ON events WHEN NEW.kind='project_removed'
@@ -36,6 +41,13 @@ def add_commands(commands):
     p.add_argument("brief", help="Instruksi untuk worker baca")
     p.add_argument("--every-minutes", type=int, required=True, help="Interval dalam menit")
     p.add_argument("--start", help="Waktu pertama dengan zona, misalnya 2027-01-04T08:00+07:00")
+    audit = actions.add_parser(
+        "catalog", help="Jadwalkan audit lokal tanpa worker atau eksekusi tes"
+    )
+    audit.add_argument("name")
+    audit.add_argument("project")
+    audit.add_argument("--every-minutes", type=int, required=True)
+    audit.add_argument("--start")
     actions.add_parser("list", help="Lihat jadwal aktif dan dijeda")
     actions.add_parser("tick", help="Periksa jadwal yang jatuh tempo dan jalankan Smart Queue")
     for action in ("pause", "resume", "history"):
@@ -49,6 +61,16 @@ def add_commands(commands):
 def handle(s, a):
     if a.action == "add":
         return create(s, a.name, a.project, a.brief, a.every_minutes, a.start)
+    if a.action == "catalog":
+        return create(
+            s,
+            a.name,
+            a.project,
+            "Audit katalog lokal tanpa worker",
+            a.every_minutes,
+            a.start,
+            catalog=True,
+        )
     if a.action == "list":
         return schedules(s)
     if a.action == "history":
@@ -116,7 +138,7 @@ def verify_project(s, task_id):
         _check(s, row)
 
 
-def create(s, name, project, brief, every_minutes, start=None):
+def create(s, name, project, brief, every_minutes, start=None, *, catalog=False):
     slug(name)
     brief = clean(brief)
     need(
@@ -145,6 +167,8 @@ def create(s, name, project, brief, every_minutes, start=None):
             "INSERT INTO recurring(name,project,identity,brief,every_minutes,next_at) VALUES(?,?,?,?,?,?)",
             (name, project, identity, brief, every_minutes, first),
         )
+        if catalog:
+            s.sql("INSERT INTO catalog_schedules VALUES(?)", (name,))
         s.event(None, "recurring", f"Jadwal {name} · {project} setiap {every_minutes} menit")
         return _view(_get(s, name))
 
@@ -178,10 +202,47 @@ def due(s):
     )
 
 
+def _audits(s):
+    # Avoid holding the queue write lock while reading project files.
+    from . import catalog_reports
+
+    reports = {}
+    for row in s.rows(
+        """SELECT * FROM recurring JOIN catalog_schedules USING(name)
+        WHERE NOT paused AND next_at<=?""",
+        int(time.time()),
+    ):
+        try:
+            _check(s, row)
+            alias = row["project"]
+            report = catalog_reports.audit(s, alias, s.project(alias)["root"])
+            count = len(report["skill_findings"]) + sum(
+                len(item["findings"]) for item in report["features"]
+            )
+            count += len(report["unmapped_regressions"])
+            new = report.pop("unmapped")
+            report.update(
+                summary=f"{count} temuan · {len(new)} kandidat fitur",
+                unmapped_total=len(new),
+                unmapped=[
+                    {"id": i["id"], "entry": i["entries"][0], "source": i["sources"][0]}
+                    for i in new[:50]
+                ],
+            )
+        except (OSError, ValueError):
+            report = {
+                "summary": "Audit terhambat. Periksa folder dan jalankan ork catalog audit.",
+                "blocked": True,
+            }
+        reports[row["name"], row["next_at"]] = report
+    return reports
+
+
 def tick(s):
     """Materialize each due occurrence at most once, before draining outside this transaction."""
     if not due(s):
         return []
+    reports = _audits(s)
     results = []
     with s.tx():
         now = int(time.time())
@@ -207,6 +268,12 @@ def tick(s):
                 skipped = "Tugas sebelumnya belum selesai."
             if skipped:
                 s.event(None, "recurring_skipped", f"{name} · {skipped}")
+            elif s.one("SELECT name FROM catalog_schedules WHERE name=?", name, optional=True):
+                report = reports.get((name, row["next_at"]))
+                if report is None:
+                    continue
+                s.sql("INSERT INTO catalog_audits VALUES(?,?,?)", (name, stamp, encode(report)))
+                s.event(None, "catalog_audit", f"{name} · {report['summary']}")
             else:
                 task = s.create(uid("periodic-"), row["project"], name, row["brief"], job="DEV")
                 task_id = task["id"]
@@ -230,10 +297,11 @@ def history(s, name, limit=20, offset=0):
     need(1 <= limit <= 100 and 0 <= offset < 2**63, "Gunakan limit 1–100 dan offset mulai 0.")
     rows = s.rows(
         """SELECT u.scheduled_at,u.recorded_at,u.task_id,u.skipped,t.request_id,
-           t.state,t.summary,t.attempt_id,q.error queue_error,r.body report
+           t.state,t.summary,t.attempt_id,q.error queue_error,r.body report,c.report audit
            FROM recurring_runs u LEFT JOIN tasks t ON t.id=u.task_id
            LEFT JOIN reports r ON r.attempt_id=t.attempt_id
            LEFT JOIN schedules q ON q.task_id=t.id
+           LEFT JOIN catalog_audits c ON c.name=u.name AND c.scheduled_at=u.scheduled_at
            WHERE u.name=? ORDER BY u.scheduled_at DESC LIMIT ? OFFSET ?""",
         name,
         limit,
@@ -242,6 +310,13 @@ def history(s, name, limit=20, offset=0):
     for row in rows:
         for key in ("scheduled_at", "recorded_at"):
             row[key] = _iso(row[key])
-        if row["report"]:
+        if audit := row.pop("audit"):
+            data = json.loads(audit)
+            row.update(
+                report=data,
+                state="blocked" if data.get("blocked") else "done",
+                summary=data["summary"],
+            )
+        elif row["report"]:
             row["report"] = json.loads(row["report"])
     return rows

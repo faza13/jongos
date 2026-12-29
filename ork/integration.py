@@ -1,8 +1,6 @@
 """Run an operator's commands against one temporary tree per project."""
 
 import json
-import os
-import signal
 import subprocess
 import tempfile
 from contextlib import closing
@@ -11,7 +9,7 @@ from threading import Thread
 from types import SimpleNamespace
 
 from . import changes, conflicts, folders, jobs, scheduler, workflow, worktrees
-from .store import Store, clean, encode, git_environment, need, now, slug, uid
+from .store import Store, clean, encode, need, now, slug, uid
 
 
 def add_commands(commands):
@@ -117,37 +115,21 @@ def _assemble(s, group, base):
 
 
 def _execute(base, project, argv, timeout):
-    result = {"project": project, "argv": argv, "exit_code": None}
-    with tempfile.TemporaryFile() as output:
-        try:
-            with subprocess.Popen(
-                argv,
-                cwd=base / project,
-                stdin=subprocess.DEVNULL,
-                stdout=output,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-                env={**git_environment(), "ORK_INTEGRATION_ROOT": str(base)},
-            ) as child:
-                try:
-                    code = child.wait(timeout=timeout)
-                    result.update(exit_code=code, state="PASS" if code == 0 else "FAIL")
-                except subprocess.TimeoutExpired:
-                    result.update(state="TIMEOUT")
-                finally:
-                    if child.poll() is None:
-                        os.killpg(child.pid, signal.SIGKILL)
-        except OSError as exc:
-            return dict(result, state="ERROR", output=str(exc))
-        size = output.seek(0, os.SEEK_END)
-        output.seek(max(0, size - 4096))
-        text = output.read(4096).decode(errors="replace").strip()
-        try:
-            result["output"] = clean(text, 4096) if text else ""
-        except ValueError:
-            result["output"] = "Keluaran disembunyikan. Periksa kredensial atau data biner."
-        result["truncated"] = size > 4096
-        return result
+    from . import probes
+
+    result = probes.command(
+        base / project,
+        {"argv": argv, "timeout": timeout},
+        environment={"ORK_INTEGRATION_ROOT": str(base)},
+    )
+    return {
+        "project": project,
+        "argv": argv,
+        "state": result["state"],
+        "exit_code": result["exit_code"],
+        "output": result.get("log", result["actual"]),
+        "truncated": result.get("truncated", False),
+    }
 
 
 def verify_sources(s, tasks):
@@ -250,7 +232,11 @@ def _finish(s, folder, result, plan):
                 result["checks"].append(_execute(Path(path), alias, argv, result["timeout"]))
         states = {check["state"] for check in result["checks"]}
         result["state"] = (
-            "ERROR" if states & {"TIMEOUT", "ERROR"} else "FAIL" if "FAIL" in states else "PASS"
+            "ERROR"
+            if states & {"TIMEOUT", "ERROR", "CANCELLED"}
+            else "FAIL"
+            if "FAIL" in states
+            else "PASS"
         )
     except OSError as exc:
         result.update(state="ERROR", error=str(exc))

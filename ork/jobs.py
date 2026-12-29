@@ -42,6 +42,7 @@ class Agent:
         return a, t
 
     def assignment(self):
+        from . import catalog, verify
         from .handoff import assignment as handoff_assignment
         from .memory import approved
         from .messages import peers
@@ -54,6 +55,8 @@ class Agent:
             "request_id": t["request_id"],
             "peers": peers(self.s, t),
             "profile": assigned(self.s, t["id"]),
+            "project_tools": catalog.assignment(self.s, t),
+            "verification": verify.assignment(self.s, t),
             "project_memory": approved(self.s, t["project"]),
             "attempt_id": a["id"],
             "project": t["project"],
@@ -204,9 +207,24 @@ class Agent:
                 and a["base_sha"] == base_sha,
                 "ACK atau SHA tidak cocok",
             )
+            if outcome == "PASS":
+                from . import verify
+
+                verify.require(self.s, t)
+                if t["mode"] == "write":
+                    from .folders import snapshot
+
+                    self.s.sql(
+                        "INSERT INTO metadata VALUES(?,?)",
+                        ("submitted:" + report_id, snapshot(Path(a["root"]))),
+                    )
             if outcome != "BLOCKED":
                 need(
-                    evidence or any(c["result"] == "PASS" for c in checks),
+                    evidence
+                    or any(
+                        c["result"] == "PASS" or (outcome == "ISSUES" and c["result"] == "FAIL")
+                        for c in checks
+                    ),
                     "Sertakan bukti file atau hasil pemeriksaan yang lulus.",
                 )
                 review = reviews.target(self.s, t) if outcome == "ISSUES" and evidence else None
@@ -245,7 +263,10 @@ def checkout_changes(s, task, root, base, paths):
 
 
 def _write_result(s, task, report_id=None):
+    from . import verify
+
     result, payload = _write_snapshot(s, task, report_id)
+    verify.require(s, task)
     reviews.require_pass(s, task, result, payload)
     return result, payload
 
@@ -275,6 +296,15 @@ def _write_snapshot(s, task, report_id=None):
     need(
         diff["ok"] and sorted(diff["changed_files"]) == sorted(body["changed_files"]),
         "Diff tidak sesuai cakupan atau laporan",
+    )
+    from .folders import snapshot
+
+    submitted = s.one(
+        "SELECT value FROM metadata WHERE key=?", "submitted:" + row["report_id"], optional=True
+    )
+    need(
+        not submitted or submitted["value"] == snapshot(root),
+        "Isi salinan berubah sejak laporan. Tinjau ulang hasil.",
     )
     _validate_evidence(root, body["evidence"])
     parts = [encode([task["id"], row["id"], row["base_sha"], row["body"]])]
@@ -328,6 +358,11 @@ def _dependency_chain(s, task):
 
 
 def dependency_results(s, task):
+    from . import verify
+
+    early = verify.reference(s, task)
+    if early:
+        return [early]
     if task["state"] == "queued":
         reviews.target(s, task)
     results = []
@@ -413,6 +448,9 @@ def review(s, task_id, report_id, verdict):
     t = s.task(task_id)
     need(t["state"] == "review", "Laporan belum siap")
     if t["mode"] == "read":
+        from . import verify
+
+        verify.require(s, t)
         _check_read(s, t, report_id)
     with s.tx():
         need(s.task(task_id)["revision"] == t["revision"], "Revisi berubah")

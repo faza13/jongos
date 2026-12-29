@@ -4,6 +4,8 @@
 
 Aktifkan review independen untuk setiap tugas tulis yang ingin kamu periksa. Tugas lain mengikuti alur biasa. Siapkan dua slot untuk pelaksana dan reviewer. [Smart Queue](smart-queue.md#kapasitas-reviewer) mencadangkan satu slot selama menunggu laporan pelaksana. Dengan batas satu worker, naikkan batas agar reviewer bisa mulai. Sesi yang selesai tetap memakai slot sampai dilepas.
 
+Reviewer dapat membaca [riwayat verifikasi](verifikasi-tugas.md#menguji-dan-membaca-hasil) penulis dengan `verification_status` dan mengulang skenario yang diizinkan lewat `run_scenario`. Jika tes ulang gagal, reviewer tetap bisa membaca `assignment`, mencoba lagi atau melaporkan `ISSUES` dengan file, baris dan temuan. Hasil otomatis wajib tetap diperiksa saat mengirim `PASS` dan saat review akhir. Setelah temuan mengubah arahan atau isi, ulangi tes sebelum mengirim laporan lulus.
+
 ## Aktifkan sebelum laporan pertama
 
 Di **Board → Detail tugas**, pilih **Aktifkan review kode** sebelum laporan pertama. Pada kartu **Review kode otomatis**, lihat putaran terkini dan pilih **Lihat tugas reviewer** untuk membuka detailnya. Kamu juga dapat meminta Claudia mengaktifkannya sebelum penjadwalan lewat MCP `enable_code_review` dan memeriksa hasil dengan `code_review_status`.

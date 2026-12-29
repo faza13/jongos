@@ -1,9 +1,12 @@
+import { planView } from "./verification.js";
 import { InputState } from "gpui-base";
 import { row, col, line, body, card, scroll, button, section, status } from "./ui.js";
 
 const labels = {
   test_plan: "Rencana tes", request: "ID permintaan", project: "Alias proyek", job: "Kode worker",
   profile: "Profil opsional, misalnya go@1", brief: "Instruksi", depends_on: "Tahap sebelumnya, pisahkan dengan koma",
+  scenarios: "ID skenario opsional, pisahkan dengan koma. Kosong untuk semua, [] untuk wajib saja.",
+  qa_for: "Tahap penulis untuk QA terpisah",
   paths: "File tulis, pisahkan dengan koma atau gunakan larik JSON", priority: "Prioritas 0–100"
 };
 
@@ -37,7 +40,8 @@ function edit(view, stage) {
   for (const [key, field] of Object.entries(view.flowFields)) {
     if (key === "request" || key === "test_plan") continue;
     const value = stage[key] ?? (key === "priority" ? 50 : "");
-    const exact = key === "paths" && Array.isArray(value) && value.some(v => v.includes(",") || v.trim() !== v || v.startsWith("["));
+    const exact = Array.isArray(value) && ((key === "scenarios" && !value.length) ||
+      (key === "paths" && value.some(v => v.includes(",") || v.trim() !== v || v.startsWith("["))));
     field.set_value(exact ? JSON.stringify(value) : Array.isArray(value) ? value.join(", ") : String(value));
   }
 }
@@ -75,6 +79,8 @@ function editor(t, view, flow) {
           brief:value("brief"), priority:Number(value("priority")), depends_on:list("depends_on")};
         if (value("profile")) revised.profile = value("profile");
         if (paths.length) revised.paths = paths;
+        if (fields.scenarios && value("scenarios")) revised.scenarios = value("scenarios") === "[]" ? [] : list("scenarios");
+        if (fields.qa_for && value("qa_for")) revised.qa_for = value("qa_for");
         const stages = flow.draft.stages, index = stages.indexOf(stage);
         if (index === -1) stages.push(revised);
         else stages[index] = revised;
@@ -111,7 +117,12 @@ function draftView(t, view, flow, ready) {
       const json = JSON.stringify(draft.test_plan ? {...draft,test_plan:view.flowFields.test_plan.value().trim()} : draft);
       run(view,cx,["preview","--draft-json",json], data => {
         flow.preview = data;
-        flow.json = json;
+        const pinned = JSON.parse(json);
+        for (const stage of pinned.stages) {
+          const plan = data.stages.find(row => row.id === stage.id)?.verification;
+          if (plan?.hash && !stage.qa_for) stage.plan_hash = plan.hash;
+        }
+        flow.json = JSON.stringify(pinned);
       });
     }),true)));
 }
@@ -134,6 +145,8 @@ function levels(t, data) {
       .when(!!stage.profile, el => el.child(body("Profil · " + stage.profile, t.accent)))
         .child(body((stage.paths ? "Tulis " + stage.paths.join(", ") : "Baca") + " · Prioritas " + stage.priority,t.muted));
       if (stage.depends_on.length) node.child(body("Setelah " + stage.depends_on.join(", "), t.accent));
+      if (stage.qa_for) node.child(body("QA sebelum review · " + stage.qa_for,t.accent));
+      if (stage.verification) node.child(planView(t,stage.verification));
       if (stage.task_id) node.child(body(stage.task_id, t.muted));
       for (const reason of stage.blockers) node.child(body(reason, t.blocked));
       box.child(node);

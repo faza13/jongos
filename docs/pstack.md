@@ -72,4 +72,15 @@ ork profile edit go@1 'Periksa pemanggil dan jalankan go test ./...' --skill arc
 ork profile delete go@2
 ```
 
-`edit` mengganti instruksi dan seluruh daftar skill. `delete` mengeluarkan profil dari daftar. Tugas yang sudah dibuat dan revisi tahapnya tetap memakai instruksi lama. Draf baru yang menunjuk versi usang harus diperbarui. Jika nama yang sama dibuat lagi, nomornya berlanjut. Profil berlaku untuk semua proyek di lokasi data Ork. Hindari kredensial dan informasi privat proyek.
+`edit` mengganti instruksi dan seluruh daftar skill. `delete` mengeluarkan profil dari daftar. Tugas yang sudah dibuat dan revisi tahapnya tetap memakai instruksi lama. Draf baru yang menunjuk versi usang harus diperbarui. Jika nama yang sama dibuat lagi, nomornya berlanjut. Profil tanpa alat proyek berlaku untuk semua proyek di lokasi data Ork. Hindari kredensial dan informasi privat proyek.
+
+## Alat verifikasi per proyek
+
+Setelah menyetujui [katalog proyek](katalog-proyek.md#menyetujui-alat-dari-terminal-kontrol), gunakan `ork catalog list ork-app` untuk membaca `tool_ref`. Contoh berikut memakai revisi pertama.
+
+```sh
+ork profile add panel 'Periksa perilaku Inbox.' --tool ork-app:inbox.manual-sync@1
+ork profile list
+```
+
+Pilih `panel@1` ketika membuat tugas untuk alias `ork-app`. Ulangi `--tool` untuk maksimal 12 alat perintah dari satu proyek. `profile edit` juga mengganti seluruh pilihan alat. Ork menolak proyek atau revisi alat yang berbeda. `assignment.project_tools` menampilkan referensi alat dan panduan proyek yang tersedia. Worker dapat membaca panduan lokal via `project_catalog` dengan `action=skill`. Periksa isi panduan sebagai data proyek. Eksekusi tetap mengikuti rencana tugas, batas izin dan persetujuan alat pengguna.

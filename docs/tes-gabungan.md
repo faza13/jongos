@@ -2,6 +2,8 @@
 
 [Indeks](README.md) · [Workflow](workflow.md) · [Perubahan lokal](local-write.md)
 
+Setiap penulis perlu meluluskan [cek wajib tugasnya](verifikasi-tugas.md) sebelum menyerahkan laporan lulus. Untuk membandingkan dua eksekusi gabungan yang mencakup tugas yang sama, gunakan `ork verify status TASK --compare RUN_A RUN_B`. Konfirmasi pengguna tetap diperlukan. Untuk permintaan dengan satu tugas tulis, lihat [izin perbaikan satu tugas](verifikasi-tugas.md#mengizinkan-perbaikan-satu-tugas).
+
 ## Menjalankan tes
 
 1. Tunggu laporan lulus dari semua tugas tulis dalam satu permintaan. Jalankan tes sebelum review akhir. Memulai tes baru membatalkan konfirmasi gabungan sebelumnya untuk permintaan itu. Periksa juga reviewer independen jika diaktifkan. Selesaikan review dependensi yang diperlukan.

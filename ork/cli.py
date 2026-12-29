@@ -7,6 +7,7 @@ import sys
 
 from . import (
     budgets,
+    catalog,
     changes,
     cleanup,
     dashboard,
@@ -17,6 +18,7 @@ from . import (
     hc,
     integration,
     jobs,
+    lab,
     limits,
     mcp,
     memory,
@@ -24,15 +26,21 @@ from . import (
     notifications,
     profiles,
     qa,
+    quality,
     recurring,
     reviews,
     scheduler,
     timeline,
+    verify,
     workflow,
 )
 from .store import Store, clean, need
 
 MODULES = {
+    "catalog": catalog,
+    "lab": lab,
+    "quality": quality,
+    "verify": verify,
     "handoff": handoff,
     "notifications": notifications,
     "recurring": recurring,
@@ -192,6 +200,9 @@ def handle(s, a):
             job=a.job,
             paths=a.path,
             profile=a.profile,
+            scenarios=a.scenario,
+            plan_hash=a.plan_hash,
+            qa_for=a.qa_for,
         )
     if cmd == "schedule":
         return scheduler.schedule(s, a.id, a.revision, a.priority, a.pause)
@@ -305,6 +316,11 @@ def main():
         help="File relatif untuk izin tulis otomatis. Ulangi untuk setiap file.",
     )
     p.add_argument("--profile", help="Nama dan revisi dari ork profile list, misalnya go@1")
+    p.add_argument(
+        "--scenario", action="append", help="Pilih ID opsional. Syarat wajib tetap dipakai."
+    )
+    p.add_argument("--plan-hash", help="Sidik jari dari ork verify preview")
+    p.add_argument("--qa-for", help="ID tugas penulis untuk QA terpisah")
     p.add_argument("--job", help="Kode pekerjaan worker, misalnya FE, BE, QA, DOCS")
     p.add_argument("--depends-on", action="append", help="ID tugas prasyarat. Bisa diulang.")
     p = add("schedule", "id", "revision")
@@ -359,6 +375,23 @@ def main():
                 if (
                     args.cmd == "integration"
                     and args.action in ("run", "retest")
+                    and value["state"] != "PASS"
+                ):
+                    sys.exit(2)
+                if args.cmd == "lab" and value.get("state") in (
+                    "BLOCKED",
+                    "REPRODUCED",
+                    "REGRESSION",
+                    "INCONCLUSIVE",
+                    "ERROR",
+                    "FAIL",
+                    "STALE",
+                    "CANCELLED",
+                ):
+                    sys.exit(2)
+                if (
+                    args.cmd == "verify"
+                    and args.action in ("run", "manual")
                     and value["state"] != "PASS"
                 ):
                     sys.exit(2)

@@ -242,8 +242,14 @@ class Browser(QaTask):
             "url": f"http://localhost:{self.site.server_port}/cookie",
             "steps": [{"action": "expect_text", "selector": "#cookie", "text": "Baru"}],
         }
-        for _ in range(2):
-            self.verify_report(qa.run(self.s, self.tid, plan), "PASS")
+        from ork import verify
+
+        reports = [qa.run(self.s, self.tid, plan) for _ in range(2)]
+        for report in reports:
+            self.verify_report(report, "PASS")
+        compared = verify.status(self.s, self.tid, [r["run_id"] for r in reports])["comparison"]
+        self.assertEqual([r["counts"]["FAIL"] for r in compared], [0, 0])
+        self.assertEqual(compared[0]["steps"][1]["actual"], "Baru")
         self.assertEqual(self.site.hits.count("/cookie"), 2)
 
     def test_failed_expectation_and_layout(self):

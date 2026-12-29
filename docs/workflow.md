@@ -15,6 +15,10 @@ Gunakan terminal kontrol terpisah. Contoh ini memakai alias `api` dan `ui`. Guna
 
 Tangkapan layar Herdr memakai data simulasi. Panel kiri menunjukkan urutan kerja. Panel kanan menunjukkan [diff](diff.md) dari contoh tugas terpisah.
 
+Untuk [verifikasi per tugas](verifikasi-tugas.md), isi **ID skenario opsional** saat mengedit tahap. Pisahkan ID dengan koma. Kolom kosong memilih semua yang cocok. Ketik `[]` untuk memilih hanya kriteria wajib. Di JSON, gunakan `"scenarios": []`. Pratinjau menampilkan versi, alasan, harapan dan kriteria yang dikecualikan. Panel menyertakan `plan_hash` saat membuat tugas. Untuk CLI, salin `verification.hash` ke `plan_hash` pada tahap penulis agar perubahan sesudah pratinjau ditolak.
+
+Untuk QA sebelum review, isi **Tahap penulis untuk QA terpisah** dengan ID tahap tulis dalam proyek yang sama. Kolom JSON-nya `qa_for`. Pilih pekerjaan `QA` tanpa file tulis dan hanya satu dependensi langsung pada penulis. Siapkan sedikitnya dua slot dan [ikuti urutan penulis dan QA](verifikasi-tugas.md#menggunakan-worker-qa-terpisah). Tahap QA biasa pada contoh di bawah tetap menunggu review dependensi.
+
 ## 1. Pilih templat dan edit draf
 
 Simpan draf di luar proyek sumber agar repo Git tetap bersih.

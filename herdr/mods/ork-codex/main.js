@@ -1,3 +1,4 @@
+import { verificationView } from "./verification.js";
 import { View, div, svg } from "gpui-kit";
 import { InputState, Input, ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { checking, exec, home, layout, props, run, settings, theme, watchFolder, window } from "herdr";
@@ -786,6 +787,7 @@ export default class OrkCodex extends View {
       view.child(reviewView(t,this,task));
     }
     if (task.checkout) view.child(diffView(t, this, task));
+    view.child(verificationView(t, this, task));
     view.child(reportView(t, task.report));
     if (task.state === "review" && task.integration_group?.length > 1) {
       const run = this.runEvidence?.request_id === task.request_id ? this.runEvidence : null;

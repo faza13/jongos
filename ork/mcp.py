@@ -7,16 +7,20 @@ import sys
 import time
 
 from . import (
+    catalog,
     dashboard,
     guidance,
     hc,
     integration,
     jobs,
+    lab,
     messages,
     profiles,
+    quality,
     recurring,
     scheduler,
     timeline,
+    verify,
     workflow,
 )
 from .store import encode, need
@@ -96,6 +100,10 @@ def tools(s, sid):
         {"task_id": STR, "message_id": STR, "message": STR, "reply_to": INT},
         ("reply_to",),
     )
+    catalog.register_mcp(s, sid, add)
+    lab.add_mcp(s, sid, add)
+    quality.add_tools(add, s, sid)
+    verify.register(s, sid, add)
     if a["task_id"]:
         w = jobs.Agent(s, sid)
 
@@ -336,6 +344,9 @@ def tools(s, sid):
         job=None,
         paths=None,
         profile=None,
+        scenarios=None,
+        plan_hash=None,
+        qa_for=None,
     ):
         need(
             mode != "write" or paths,
@@ -351,6 +362,9 @@ def tools(s, sid):
             job,
             paths,
             profile,
+            scenarios=scenarios,
+            plan_hash=plan_hash,
+            qa_for=qa_for,
             planner_id=sid,
         )
 
@@ -368,6 +382,9 @@ def tools(s, sid):
         paths=ARR,
         priority=INT,
         profile=STR,
+        scenarios=ARR,
+        plan_hash=STR,
+        qa_for=STR,
     )
     stages["items"]["required"] = ["id", "project", "job", "brief", "depends_on"]
     add(
@@ -420,6 +437,9 @@ def tools(s, sid):
             "request_id": STR,
             "project": STR,
             "slice_id": STR,
+            "scenarios": ARR,
+            "plan_hash": STR,
+            "qa_for": STR,
             "job": STR,
             "profile": {
                 **STR,
@@ -434,7 +454,7 @@ def tools(s, sid):
                 "description": "Write tasks only. Exact relative files to edit, create or delete. No directories or globs.",
             },
         },
-        ("mode", "depends_on", "job", "paths", "profile"),
+        ("mode", "depends_on", "job", "paths", "profile", "scenarios", "plan_hash", "qa_for"),
     )
     add(
         "schedule",

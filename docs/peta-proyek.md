@@ -52,7 +52,7 @@ Ork menyatukan parameter satu segmen seperti `:id`, `{order}`, dan `${orderId}` 
 
 ## Periksa cakupan hasil
 
-Ork membaca sumber UTF-8 berakhiran `.go`, `.php`, `.sql`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, dan `.vue`. Ork melewati repo Git bersarang, symlink, file dengan beberapa hard link, file khusus, dan nama tersembunyi. Filter nama juga melewati dependensi, hasil build, konfigurasi, tes, serta pola kredensial yang dikenali. Hasil hanya memuat nama dan lokasi yang dikenali. Hindari menaruh rahasia di nama file, jalur endpoint, atau nama koneksi.
+Ork membaca sumber UTF-8 berakhiran `.py`, `.go`, `.php`, `.sql`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, dan `.vue`. Ork melewati repo Git bersarang, symlink, file dengan beberapa hard link, file khusus, dan nama tersembunyi. Filter nama juga melewati dependensi, hasil build, konfigurasi, tes, serta pola kredensial yang dikenali. Hasil hanya memuat nama dan lokasi yang dikenali. Hindari menaruh rahasia di nama file, jalur endpoint, atau nama koneksi.
 
 Jika `truncated` bernilai `true`, kunci dalam `omitted` menunjukkan penyebabnya. Angka menunjukkan berapa kali Ork melewati data atau menghentikan penelusuran karena batas tersebut. Jumlah relasi yang terlewat bisa lebih besar.
 
@@ -70,3 +70,19 @@ Jika `truncated` bernilai `true`, kunci dalam `omitted` menunjukkan penyebabnya.
 Jika batas gabungan tercapai, ulangi perintah dengan lebih sedikit alias.
 
 Pengenalan pola membatasi jalur hingga 1.024 karakter dan segmen literal hingga 64 karakter. Ork memeriksa hingga 1.024 karakter dalam objek opsi pemanggilan. Pola yang tidak dikenali tidak menambah hitungan `omitted`. Untuk awalan implisit Laravel, URL gabungan, opsi dari variabel, atau fungsi pembungkus, telusuri juga kode secara langsung.
+
+## Memilih tes dari perubahan
+
+Untuk proyek Python, peta juga mengenali deklarasi fungsi dan kelas (`declares`), beberapa pendaftaran perintah CLI atau alat MCP dengan nama literal (`exposes`), deklarasi rute seperti `@router.get("/orders/{id}")` dan panggilan seperti `requests.get("/orders/7")`. Kode Python dibaca melalui AST tanpa mengimpor modul proyek. Kode yang belum valid atau pemanggilan dinamis dapat terlewat.
+
+Gunakan [katalog proyek](katalog-proyek.md) untuk membandingkan sumber dengan salinan kerja. Ganti alias, path, ID tugas dan ID permintaan sesuai proyekmu.
+
+```sh
+ork catalog impact api --path main.py --include ui
+ork catalog impact api --task TASK --include ui
+ork catalog impact api --request R1 --include ui
+```
+
+- `root` memeriksa path pilihan pada sumber. `checkout` memakai perubahan aktual pada salinan tugas. `integration` merakit ulang hasil tugas tulis dalam permintaan yang laporannya siap. Salinan gabungan sementara dibuang setelah pemindaian. Operasi ini tidak menjalankan atau mengonfirmasi tes gabungan.
+- `--include` menambah alias yang dipindai, misalnya pemanggil FE. Ork membandingkan definisi dan pemanggil dengan path dan titik masuk pada peta fitur. `suggestions` menggabungkan lokasi untuk ID tes yang sama di satu proyek. `reviewed` mencatat ketersediaan aturan yang ditinjau. Periksa lagi filter peran dan path melalui `ork verify preview`.
+- Bila rute baru belum dipetakan, rute dihapus, pemanggil dinamis atau pemindaian terpotong, pertimbangkan `wider_suite`. Hasil kosong tidak mengubah rencana atau menghapus pemeriksaan wajib. Tes pada alias lain memerlukan penugasan pada proyek yang sesuai.

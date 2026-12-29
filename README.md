@@ -4,7 +4,7 @@
 
 [Indeks dokumentasi](docs/README.md) · [Yang sudah dikerjakan](docs/riwayat-pengembangan.md) · [Backlog pengembangan](docs/backlog.md) · [Panduan penggunaan](docs/panduan-penggunaan.md)
 
-[Hasil uji 8 fase](docs/verification.md) · [Claudia dan dua worker di Herdr](docs/team-checks.json) · [Panduan pemulihan](docs/recovery.md) · [Sumber pekerjaan](docs/connectors.md)
+[Hasil dan batas pengujian](docs/verification.md) · [Claudia dan dua worker di Herdr](docs/team-checks.json) · [Panduan pemulihan](docs/recovery.md) · [Sumber pekerjaan](docs/connectors.md)
 
 Untuk merencanakan pekerjaan, minta Claudia membuat draf. Buka **Board → Alur kerja dan templat → Draf Claudia** untuk [mengedit tahap, memeriksa konflik dan memperkirakan slot](docs/workflow.md#merencanakan-pekerjaan-dengan-claudia). [Smart Queue](docs/smart-queue.md#kapasitas-reviewer) menyisakan kapasitas reviewer. **Monitor** menawarkan pelepasan sesi siaga dengan konfirmasi.
 
@@ -118,6 +118,14 @@ Ikon **↻** dengan keterangan **Segarkan** membaca ulang data lokal. Untuk meng
 - **Kanban** mengelompokkan pekerjaan berdasarkan status. **History** menampilkan durasi rata-rata, waktu tunggu keputusan, token Ork yang tercatat dan riwayat.
 - **Monitor** menampilkan slot worker, ruang disk data Ork, beban CPU komputer, kuota Codex lokal, token per sesi serta durasi, CPU dan RAM tiap worker yang terukur. Pilih [Salinan kerja → Periksa ruang](docs/cleanup.md) untuk melihat salinan yang bisa dihapus. Klik **Atur batas** untuk mengubah kapasitas dan ambang peringatan. Bawaan disk 90% terpakai dan CPU 90% selama sekitar 20 detik. [Panduan Monitor](docs/monitor.md).
 - Gunakan **Segarkan** untuk memperbarui kondisi proses yang berubah di luar Ork. Tombol **Intip** dan **Fokus** memeriksa ulang identitas terminal. Jika ragu, periksa `ork recover --preview`.
+
+## Memeriksa bukti satu tugas
+
+Gunakan `ork catalog scan ALIAS` untuk menemukan petunjuk pengujian. Setelah [menyetujui alat proyek](docs/katalog-proyek.md), jalankan `ork verify preview ALIAS --job FE --path src/form.js`. Sesuaikan alias, peran dan file. Periksa kriteria wajib sebelum membuat tugas.
+
+Di **Board → Detail tugas → Riwayat verifikasi**, pilih dua percobaan untuk membandingkan hasil. `ork verify status TASK` menunjukkan [bukti, penghambat dan cara menguji ulang](docs/verifikasi-tugas.md). Perubahan isi, arahan atau worker dapat membuat hasil lama usang. Untuk beberapa tugas tulis, konfirmasi [tes gabungan](docs/tes-gabungan.md) tetap diperlukan.
+
+Gunakan [lab API lokal](docs/laboratorium.md) untuk mengulang laporan dengan data fiktif. [Laporan mutu dan kapasitas](docs/mutu.md) membantu menilai aturan arsitektur, pekerjaan berulang dan waktu tunggu. Semua eksekusi berlangsung di komputer lokal.
 
 ## Dua repo dalam satu permintaan
 

@@ -958,10 +958,14 @@ test('Workflow template can be edited and previewed before queue and start', asy
   calls[2].result({...data,conflicts:['Konflik file a.txt']})
   render()
   assert.ok(texts.includes('Konflik file a.txt') && !clicks.has('create-flow'))
-  calls[2].result(data)
+  const verification={version:3,hash:'pinned',scenarios:[{id:'orders.get',kind:'command',reason:'Aturan BE',expected:'Status tersedia',required:true}]}
+  calls[2].result({...data,stages:[{...data.stages[0],verification}]})
   render()
+  assert.ok(texts.includes('orders.get · Wajib · Otomatis'))
+  assert.ok(texts.includes('Harapan · Status tersedia'))
   click('create-flow')
-  assert.deepEqual(calls[3].args,['workflow','create','--draft-json',args[3]])
+  assert.deepEqual(calls[3].args.slice(0,3),['workflow','create','--draft-json'])
+  assert.deepEqual(JSON.parse(calls[3].args[3]),{...draft,stages:[{...draft.stages[0],plan_hash:'pinned'}]})
   calls[3].result({...data,snapshot:'v',stages:[{...data.stages[0],revision:1,state:'queued',blockers:['Antrean manual']}]})
   render()
   assert.ok(texts.includes('Antrean manual'))
@@ -1073,20 +1077,25 @@ test('Editing a planned stage keeps an exact filename containing a comma',async 
   const calls=[]
   view.sync=(_,action)=>calls.push(action)
   const field=()=>{let value='';return {value:()=>value,set_value:v=>{value=v}}}
-  view.flowFields=Object.fromEntries(['request','project','job','profile','brief','depends_on','paths','priority','test_plan'].map(k=>[k,field()]))
+  view.flowFields=Object.fromEntries(['request','project','job','profile','brief','depends_on','paths','priority','test_plan','scenarios','qa_for'].map(k=>[k,field()]))
   const click=id=>{clicks.get(id)(null,{notify(){}});render()}
   render()
   click('open-flow')
   click('plan-R')
   calls[1].result({request_id:'R',test_plan:'cek',stages:[
-    {id:'be',project:'api',job:'BE',brief:'Isi',profile:'go@1',depends_on:[],paths:['a,b.txt']}]})
+    {id:'be',project:'api',job:'BE',brief:'Isi',profile:'go@1',depends_on:[],paths:['a,b.txt'],scenarios:[]},
+    {id:'check',project:'api',job:'QA',brief:'Uji',depends_on:['be'],qa_for:'be'}]})
   render()
   click('edit-be')
   view.flowFields.brief.set_value('Ubah')
   click('save-stage')
+  click('edit-check')
+  click('save-stage')
   click('preview-flow')
   assert.deepEqual(JSON.parse(calls[2].args[3]).stages[0].paths,['a,b.txt'])
   assert.equal(JSON.parse(calls[2].args[3]).stages[0].profile,'go@1')
+  assert.deepEqual(JSON.parse(calls[2].args[3]).stages[0].scenarios,[])
+  assert.equal(JSON.parse(calls[2].args[3]).stages[1].qa_for,'be')
 })
 
 test('Task timeline follows the request across projects, refreshes and closes', async t => {
@@ -1296,4 +1305,29 @@ test('Model settings guard old choices and task details separate observed from r
   assert.ok(texts.includes('QA · beta'))
   assert.ok(texts.includes('Perencana · Belum terverifikasi'))
   assert.ok(texts.includes('Pilihan · alpha · a1'))
+})
+
+test('Task detail opens verification history on demand and compares two runs', async () => {
+  const {view,render}=await createPanel('Board')
+  const calls=[]
+  view.sync=(_,action)=>calls.push(action)
+  view.detail={id:'job'}
+  render()
+  assert.deepEqual(calls,[])
+  clicks.get('verify-history')(null,{notify(){}})
+  assert.deepEqual(calls[0].args,['verify','status','job'])
+  const item={id:'form.save',expected:'Tersimpan',reason:'Formulir',required:true,kind:'qa'}
+  const current={scenario_id:item.id,run_id:'new',expected:item.expected,actual:'Tersimpan',mode:'direct',
+    state:'PASS',counts:{PASS:1,FAIL:0,SKIP:0},screenshots:['/private/hasil.png']}
+  const old={...current,run_id:'old',state:'STALE',actual:'Belum tersimpan'}
+  calls[0].result({task_id:'job',plan:{version:2,hash:'abc',scenarios:[item]},
+    criteria:[{id:item.id,state:'PASS',automatic:current}],runs:[current,old]})
+  render()
+  assert.ok(texts.includes('form.save · Wajib · Otomatis'))
+  assert.ok(texts.includes('Lulus 1 · Gagal 0 · Dilewati 0'))
+  assert.ok(texts.includes('/private/hasil.png'))
+  clicks.get('verify-old')(null,{notify(){}})
+  render()
+  for (const text of ['Aktual · Tersimpan','Aktual · Belum tersimpan','old · STALE']) assert.ok(texts.includes(text),text)
+  assert.equal(calls.length,1)
 })

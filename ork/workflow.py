@@ -9,7 +9,7 @@ from contextlib import nullcontext
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
-from . import conflicts, jobs, limits, models, profiles, scheduler, worktrees
+from . import conflicts, jobs, limits, models, profiles, scheduler, testplan, worktrees
 from .identity import job_for
 from .store import clean, encode, need, scoped_paths, slug, uid
 
@@ -133,7 +133,9 @@ def _read(file, text=None):
     for index, stage in enumerate(stages, 1):
         need(
             isinstance(stage, dict)
-            and required <= stage.keys() <= required | {"priority", "paths", "profile"},
+            and required
+            <= stage.keys()
+            <= required | {"priority", "paths", "profile", "scenarios", "plan_hash", "qa_for"},
             f"Tahap {index} wajib berisi id, project, job, brief dan depends_on. "
             "Kolom paths, profile dan priority bersifat opsional.",
         )
@@ -149,6 +151,8 @@ def _read(file, text=None):
             need(type(priority) is int and 0 <= priority <= 100, "Gunakan priority bulat 0–100")
             if "paths" in stage:
                 stage["paths"] = scoped_paths(stage["paths"])
+            if "qa_for" in stage:
+                slug(stage["qa_for"])
             parents = stage["depends_on"]
             need(
                 isinstance(parents, list) and all(isinstance(p, str) for p in parents),
@@ -179,10 +183,23 @@ def _levels(draft):
     return levels
 
 
+def _tests(s, stage):
+    return testplan.preview(
+        s,
+        stage["project"],
+        stage["job"],
+        stage.get("paths"),
+        stage.get("scenarios"),
+        stage.get("plan_hash"),
+    )
+
+
 def _preflight(s, stages, *, revision=False):
+    targets = {item["id"]: item for item in stages}
+    owners = set()
     for stage in stages:
         if "profile" in stage and not revision:
-            profiles.selected(s, stage["profile"])
+            profiles.selected(s, stage["profile"], stage["project"])
         alias = stage["project"]
         try:
             root = Path(s.project(alias)["root"])
@@ -190,6 +207,27 @@ def _preflight(s, stages, *, revision=False):
             raise ValueError(
                 f"Tahap {stage['id']}. Periksa alias {alias} di ork project list."
             ) from None
+        if not revision:
+            _tests(s, stage)
+            if "qa_for" in stage:
+                key = stage["qa_for"]
+                target = targets.get(key)
+                need(
+                    target
+                    and key not in owners
+                    and target["project"] == alias
+                    and "paths" in target
+                    and stage["depends_on"] == [key]
+                    and stage["job"] == "QA"
+                    and not stage.get("paths")
+                    and any(c["kind"] == "qa" for c in _tests(s, target)["scenarios"]),
+                    "QA terpisah harus bergantung hanya pada satu penulis di proyek sama dengan skenario QA. Hindari siklus review.",
+                )
+                need(
+                    limits.current(s)["max_workers"] >= 2,
+                    "QA terpisah memerlukan dua slot. Gunakan QA pada penulis.",
+                )
+                owners.add(key)
         for name in stage.get("paths", []):
             message = f"Tahap {stage['id']}. Gunakan nama file relatif tanpa symlink atau glob. Periksa {name!r}."
             need(
@@ -263,6 +301,9 @@ def _materialize(s, flow, stages, replacements=None):
             job=st["job"],
             paths=st.get("paths"),
             profile=st.get("profile"),
+            scenarios=st.get("scenarios"),
+            plan_hash=st.get("plan_hash"),
+            qa_for=tasks[st["qa_for"]] if st.get("qa_for") else None,
             previous_task=tasks[key] if replacements else None,
             planner_id=planner_id,
         )
@@ -412,6 +453,16 @@ def _view(s, draft, tasks, returns):
         for key in keys:
             st = stages[key]
             row = dict(st, level=level, mode=_mode(st))
+            selection = testplan.plan(s, tasks[key]["id"]) if tasks else _tests(s, st)
+            row["verification"] = testplan.public(selection)
+            if st.get("qa_for"):
+                target = st["qa_for"]
+                owner = (
+                    testplan.plan(s, tasks[target]["id"]) if tasks else _tests(s, stages[target])
+                )
+                detail = testplan.public(owner)
+                detail["scenarios"] = [c for c in detail["scenarios"] if c["kind"] == "qa"]
+                row["verification"] = detail
             rows.append(row)
             if not tasks:
                 row.update(
@@ -424,6 +475,10 @@ def _view(s, draft, tasks, returns):
             parents = {}
             for p in st["depends_on"]:
                 parent = tasks[p]
+                if st.get("qa_for") == p and (testplan.qa_owner(s, task["id"]) or {}).get(
+                    "snapshot"
+                ):
+                    continue
                 if parent["state"] != "done" and not (
                     parent["state"] == "review" and parent["reviewed"]
                 ):
@@ -446,7 +501,7 @@ def _view(s, draft, tasks, returns):
                 blocked_by=list(parents),
                 blockers=_blockers(s, task, parents, available, integration),
             )
-    widths = [len(keys) for keys in levels]
+    widths = [len(keys) + sum(bool(stages[k].get("qa_for")) for k in keys) for keys in levels]
     return {
         "request_id": draft["request_id"],
         "levels": levels,
@@ -546,6 +601,7 @@ def _revise(s, a):
         for name, tid in replaced.items():
             if tasks[name]["state"] != "done":
                 s.change(tid, "cancelled", f"Diganti karena revisi tahap {key}. {reason}")
+        s.event(a.task_id, "workflow_return", reason)
         flow["returns"].append(
             {
                 "stage": key,

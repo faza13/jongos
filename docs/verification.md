@@ -1,5 +1,46 @@
 # Verifikasi Ork di Herdr · 29 Desember 2026
 
+## ORK-028 sampai ORK-047
+
+Diuji pada 29 Desember 2026 di macOS dengan Python 3.12.13, dari basis `c6aa2db88dd95ccfc3ed7596f425731564550862` beserta perubahan lokal. [Checksum paket](../SHA256SUMS) mengidentifikasi isi yang diuji. [Backlog](backlog.md#pstack-dan-build-the-lever) memuat kriteria per butir dan [log keputusan](decisions.tsv) memuat keputusan sejak baris `start` pada 13.20.34 UTC.
+
+| ID | Bukti yang dapat diulang | Batas |
+|---|---|---|
+| 028–030 | [Tes verifikasi](../tests/test_verification.py) memeriksa seleksi stabil, penolakan hash usang dan eksekusi terpisah pada Git serta folder. Node meluluskan satu kasus Inbox. Nama hilang menghasilkan `FAIL` meski kode keluar 0. Kasus dilewati menghasilkan `SKIP`. Asersi yang sengaja diubah gagal. Isi berubah, arahan baru dan serah terima membatalkan kelulusan lama. | CLI, Git, Node dan file lokal dijalankan langsung. Panel, pelaksana dan konektor memakai simulasi. |
+| 031–033 | [Playwright](../tests/test_qa.py) dan [skenario penulis bersama QA](../tests/test_verification.py) memakai browser lokal, HTTP loopback dan PNG. Status “Belum tersimpan”, build keliru dan bukti yang dihapus menahan kelulusan. Catatan manual tidak menimpa hasil otomatis. [Tes gabungan](../tests/test_runs.py) membandingkan kode 0 dan 3 lalu mewajibkan konfirmasi sesudah lulus. [Diff](../tests/test_changes.py) menahan perubahan isi. | Formulir dan pengguna fiktif. Dua pasangan QA pada dua slot memakai reservasi lokal dengan worker simulasi. Tidak ada pengiriman ke layanan luar. |
+| 034–036, 038 | [Tes katalog](../tests/test_catalog.py) memeriksa konflik, alias, profil, versi alat, asal fitur, perubahan di checkout, hasil gabungan dan pemanggil lintas proyek. [Uji panduan](../tests/local_guides.py) membaca JSON dari panduan, mengaktifkan alat hanya di lokasi data sementara dan meluluskan empat kasus [peta Ork](../ork-features.json) melalui CLI. | Setiap kasus ditandai `simulation` karena melibatkan panel atau worker simulasi. Audit tidak menemukan masalah pada empat entri atau tautan skill. `omitted.file_bytes=1` karena `gpui-kit.d.ts` melebihi 256 KiB. Peta awal hanya mencakup empat fitur. |
+| 037, 039, 041, 044 | [Tes lab](../tests/test_lab.py) menjalankan [aplikasi lokal](../tests/lab_adapter.py), migrasi SQLite, login, dua server terpisah, antrean satu instance, respons dengan identitas salah, timeout dan pembatalan. Reproduksi awal menghasilkan `REPRODUCED` lalu `NOT_REPRODUCED` setelah perbaikan. Percobaan dengan harapan berbeda ditolak. Pembanding mengukur latensi API dan menyimpan trace. | Proses, HTTP dan pengukuran lokal dijalankan langsung. Data fiktif. Penggolongan cepat, lambat dan tidak meyakinkan juga memakai sampel terkendali. Belum mengukur performa aplikasi pengguna. |
+| 040, 042 | [Perbaikan](../tests/test_verification.py) menjaga cakupan dan menolak pemakaian ulang diagnosis. [Audit katalog](../tests/test_catalog.py) mempertahankan regresi sesudah pembatalan dan ketika bukti tes ulang hilang. | Waktu jadwal, pemulihan sesi dan pengiriman arahan disimulasikan. |
+| 043, 045, 046 | [Tes mutu](../tests/test_quality.py) memeriksa impor terlarang, duplikasi, pengecualian, lima percobaan pada satu tugas, versi alat, token yang tidak terukur dan urutan pembukaan kembali sebelum atau sesudah hasil lulus. | Perubahan Python dan basis data lokal diuji dengan data contoh. Tidak ada bukti penghematan token pada pekerjaan harian. |
+| 047 | [Eksperimen](../tests/local_capacity.py) menyelesaikan 60 dari 60 tugas contoh dalam lima putaran pada masing-masing batas. [Hasil dan keputusan](mutu.md#membandingkan-kapasitas-lokal) mempertahankan eksekusi lokal. [Tes dua worker](../tests/test_quality.py) memeriksa salinan terpisah, perubahan versi, pembatalan dan pengiriman ulang. | Model antrean memisahkan jenis tunggu. Eksperimen memakai jeda buatan dan koneksi putus disimulasikan. Tidak mengubah batas pengguna, mengukur biaya eksternal atau menguji cloud. |
+
+Sebelum perbaikan terakhir, 455 tes Python lulus. Review lanjutan menemukan lima kondisi yang belum dicakup. [Regresi verifikasi](../tests/test_verification.py) memeriksa keluaran `unittest` yang dilewati atau kosong, reviewer yang mengulang cek sesudah gagal dan tetap dapat mengirim `ISSUES`, respons API HTTP 422 dari build berbeda, serta pemulihan setelah proses uji berhenti mendadak. [Tes audit](../tests/test_catalog.py) menghapus rujukan ID skenario yang gagal dan memastikan kegagalan masih terlihat sampai tes ulang lulus.
+
+Sesudah perbaikan, **458 tes Python** lulus di lingkungan Playwright. Sebanyak 50 modul diuji dalam tiga kelompok terpisah dengan 177, 148 dan 133 tes. Jumlahnya cocok dengan `unittest` discovery dan tidak ada tes dilewati. Enam pemeriksaan khusus diulang lagi, termasuk validasi HTTP 422 dan respons sukses HTTP 200.
+
+**54 tes panel** lulus dengan simulasi Node. Pengujian panel juga memastikan penyuntingan tahap mempertahankan `scenarios: []`, `qa_for` dan hash pilihan saat tugas dibuat. Ruff, `git diff --check` dan pemeriksaan checksum untuk 185 berkas paket lulus. Pemeriksaan 626 tautan relatif di README, panduan verifikasi proyek dan dokumen Markdown di `docs/` tidak menemukan tujuan atau bagian yang hilang.
+
+Pemeriksaan pemasangan memakai `HOME` sementara. `herdr-app check` lulus pada mod sumber dan hasil pemasangan. JavaScript terpasang cocok dengan sumber dan launcher melaporkan `database=ok`. Pratinjau contoh memberi `form.colors` dan `form.save` untuk penulis, serta `form.save` untuk QA. Tugas yang dibuat dengan hash rencana menunjukkan `PENDING` sebelum pengujian. Sesi dan instalasi panel harian tidak diganti. Klik langsung di aplikasi Herdr dan alur penuh dengan akun konektor nyata belum diuji.
+
+CLI melaporkan satu kasus lulus, nol gagal dan nol dilewati untuk masing-masing simulasi `handoff.same-scope`, `inbox.manual-sync`, `integration.repair` dan `review.content-change`. Setiap ID Python menggunakan `unittest -v` dengan nama lengkap. Kasus Inbox memakai TAP. Review log oleh Codex terbatas pada sumber dan log tes yang tersedia. Pemasangan, percobaan kapasitas dan keluaran empat kasus diperiksa terpisah oleh pelaksana.
+
+Untuk mengulang dari root proyek, gunakan [lingkungan QA browser](qa-browser.md#menyiapkan-lingkungan-uji). Jalankan contoh panduan hanya dari sumber yang kamu percayai karena perintah tes benar-benar dijalankan.
+
+```sh
+PYTHON="$HOME/.local/share/ork/qa-venv/bin/python"
+"$PYTHON" -B -m unittest discover -s tests -v
+"$PYTHON" -B -m tests.local_guides
+"$PYTHON" -B -m tests.local_capacity
+node --test tests/panel.mjs
+herdr-app check herdr/mods/ork-codex
+uvx --offline ruff check .
+uvx --offline ruff format --check .
+git diff --check
+shasum -a 256 -c SHA256SUMS
+```
+
+## Pengujian terdahulu
+
 **Pilot awal R1–R4** — Empat permintaan uji menghasilkan tujuh laporan yang ditinjau, tiga keputusan yang kembali ke sesi asal, dan 19 konfirmasi penerimaan. Seluruh tujuh tugas berstatus `done`. Setelah pengujian, semua sesi uji dilepas. Setelah uji integrasi, Inbox harian berisi 107 referensi unik dan nol tugas Ork. Layout `ork-codex` aktif.
 
 [Laporan dua worker](live-checks.txt) · [Riwayat keputusan](pilot-events.json) · [Panel sebelum sinkronisasi](empty.png) · [Panduan penggunaan](../README.md)

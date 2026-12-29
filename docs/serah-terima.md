@@ -27,6 +27,8 @@ ork handoff ID_TUGAS --next 'Uji ulang JSON dan laporkan semua perubahan' --conf
 
 Hasil peluncuran berisi `task_id` yang sama dan `attempt_id` baru. Konfirmasi hanya berlaku untuk isi, langkah dan revisi yang diperiksa. Perubahan file setelah pratinjau, konflik dengan penulis aktif, sumber Git kotor, basis bergeser, hasil dependensi berubah atau slot penuh menghentikan peluncuran. Pertahankan salinan lama dan periksa penyebab sebelum meninjau ulang. Untuk cakupan atau basis baru, buat tugas terpisah.
 
+Kelulusan percobaan terdahulu menjadi `STALE`. Worker baru membaca rencana, mengakui arahan dan [mengulang tes wajib](verifikasi-tugas.md#menguji-dan-membaca-hasil) pada salinan yang sama. Lihat riwayat kedua percobaan di `ork verify status ID_TUGAS`.
+
 ## Konteks yang diterima
 
 - Worker membaca `assignment.handoff` melalui MCP. Isinya mencakup instruksi terakhir, alasan berhenti, hingga lima catatan progres terbaru, tes, keputusan, ringkasan laporan terakhir, temuan reviewer, file terkait dan langkah berikutnya. Jawaban yang belum ada tetap kosong. Bila masih diperlukan, worker mengajukan pertanyaan baru melalui Inbox.

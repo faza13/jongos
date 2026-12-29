@@ -264,6 +264,10 @@ def _preview(s, tid):
     pins = None
     try:
         edits = _inspect(s, task, grant, project, view)
+        from . import verify
+
+        if task["state"] in ("review", "done"):
+            view["violations"].extend(verify.summary(s, task)["blockers"])
         if task["state"] == "done" and not view["violations"]:
             result, payload = jobs._write_result(s, task)
             view["report_id"] = result["report_id"]

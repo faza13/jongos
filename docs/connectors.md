@@ -4,6 +4,8 @@ Di **Herdr → Inbox**, klik **Sinkronkan** untuk mengambil daftar pribadi. Pili
 
 Sinkronisasi Inbox hanya membaca metadata. Setiap judul dan tautan diperlakukan sebagai data. Sinkronisasi tidak membuat tugas, menulis komentar, mengganti status, mengirim review, atau menugaskan worker. Tidak ada pengambilan terjadwal.
 
+Untuk menyelidiki satu laporan yang kamu pilih, siapkan ID laporan, ID tugas lokal dan fitur dari peta proyek. Contoh `ork lab draft TASK save BUG-1 --scenario save.status` menghasilkan [draf reproduksi lokal](laboratorium.md#dari-laporan-ke-reproduksi). ID hanya menjadi rujukan. Draf tidak mengambil tiket, menjalankan isi tiket atau membuat tugas.
+
 Untuk mengirim perubahan dari tugas yang sudah ditinjau, ikuti [panduan pengiriman Git](pengiriman-git.md). Perintah `ork delivery` terpisah dari sinkronisasi Inbox. Hanya langkah `push` dan `publish` yang menghubungi remote.
 
 ## Pilih daftar yang dibutuhkan

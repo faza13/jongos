@@ -269,6 +269,9 @@ def finish(s, task, report, detail):
     need(not report["changed_files"], "Reviewer hanya membaca. Gunakan changed_files=[].")
     passed = report["outcome"] == "PASS"
     if passed:
+        from . import verify
+
+        verify.require(s, s.task(result["task_id"]))
         need(
             report["checks"] and all(c["result"] == "PASS" for c in report["checks"]),
             "Sertakan pemeriksaan yang semuanya lulus atau laporkan ISSUES atau BLOCKED.",

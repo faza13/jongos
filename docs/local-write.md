@@ -4,6 +4,8 @@
 
 Semua alias menerima tugas analisis dan perubahan. Daftarkan dengan `ork project add ALIAS PATH`, tambahkan `--no-git` untuk folder biasa. Proyek lama langsung tersedia. Flag lama `--mode write` masih diterima untuk kompatibilitas skrip. Flag pendaftaran `--mode read` ditolak agar skrip lama yang mengharapkan pembatasan baca berhenti dengan jelas.
 
+Sebelum membuat tugas tulis, periksa [rencana tes](verifikasi-tugas.md) dengan `ork verify preview ALIAS --job DEV --path FILE`. Persetujuan alat atau aturan tidak memperluas `paths`. Tes otomatis memakai salinan sementara. Hasil dan gambar disimpan di luar proyek. Salinan baca untuk QA terpisah berada di `$ORK_HOME/qa-inputs` dan dipertahankan untuk pencocokan bukti. Gunakan hanya proyek dan perintah tepercaya karena proses berjalan dengan hak akun lokal.
+
 Untuk tugas perubahan, Claudia menyertakan `paths` pada `create_task`. Ork menentukan sendiri SHA atau sidik jari saat ini. Tiap path merujuk satu file relatif. Direktori, glob, symlink, komponen `..` dan metadata Git ditolak. Tugas baru, izin dan event `auto_grant` dicatat dalam transaksi SQLite yang sama. Jika persiapan gagal, perubahan di SQLite dibatalkan. Setelah gangguan mendadak, periksa folder kerja di disk sebelum membersihkan apa pun.
 
 Pengulangan dengan request, proyek, bagian, pekerjaan dan cakupan yang sama memakai tugas serta salinan lama. Perubahan daftar file memerlukan tugas baru. Ork memeriksa basis dan kondisi salinan sebelum worker diluncurkan, lalu membandingkan hasil dengan daftar yang disetujui saat review.

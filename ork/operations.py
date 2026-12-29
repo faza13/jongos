@@ -28,7 +28,11 @@ def approve_scope(s, tid, revision, base, paths):
 def prepare_grant(s, task, base, paths, *, automatic):
     """Prepare exactly one checkout inside the caller's SQLite transaction."""
     need(s.db.in_transaction and task["mode"] == "write", "Tugas tulis tidak cocok")
+    from . import testplan
+
     tid = task["id"]
+    if not testplan.plan(s, tid):
+        testplan.pin(s, task, paths)
     project = s.project(task["project"])
     root = Path(project["root"])
     parent = s.home / "checkouts"

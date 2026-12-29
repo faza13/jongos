@@ -10,6 +10,10 @@ class Roles(Base):
             set(actions),
             {
                 "assignment",
+                "verification_status",
+                "project_catalog",
+                "lab_draft",
+                "lab_history",
                 "ack",
                 "progress",
                 "request_decision",

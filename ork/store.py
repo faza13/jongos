@@ -232,7 +232,10 @@ class Store:
         self.sql("""CREATE TABLE IF NOT EXISTS checkpoints(
             token TEXT NOT NULL, path TEXT NOT NULL, content BLOB, mode INTEGER,
             after_hash TEXT, after_mode INTEGER, PRIMARY KEY(token,path))""")
-        from . import models, recurring, reviews
+        from . import catalog, models, recurring, reviews, testplan
+
+        catalog.install(self)
+        testplan.install(self)
 
         reviews.setup(self)
         recurring.install(self)
@@ -454,10 +457,13 @@ class Store:
         paths=None,
         profile=None,
         *,
+        scenarios=None,
+        plan_hash=None,
+        qa_for=None,
         previous_task=None,
         planner_id=None,
     ):
-        from . import profiles
+        from . import profiles, testplan
 
         key = (slug(request_id), slug(project), slug(slice_id))
         details = (clean(brief), mode, encode(depends_on or []), job_for(job, slice_id))
@@ -474,6 +480,16 @@ class Store:
                 optional=True,
             )
             if existing:
+                pinned = testplan.plan(self, existing["id"])
+                link = testplan.qa_owner(self, existing["id"])
+                need((link and link["owner"]) == qa_for, "Penulis QA berubah.")
+                if scenarios is not None or plan_hash is not None:
+                    need(
+                        pinned
+                        and pinned
+                        == testplan.preview(self, project, details[3], paths, scenarios, plan_hash),
+                        "Rencana tugas berbeda. Gunakan ID baru.",
+                    )
                 need(
                     (profiles.assigned(self, existing["id"]) or {}).get("ref") == profile,
                     "Profil tugas berbeda. Gunakan ID bagian baru.",
@@ -509,7 +525,7 @@ class Store:
             )
             if profile is not None:
                 if previous_task is None:
-                    profiles.selected(self, profile)
+                    profiles.selected(self, profile, project)
                 else:
                     need(
                         (profiles.assigned(self, previous_task) or {}).get("ref") == profile,
@@ -522,6 +538,14 @@ class Store:
                 models.planned(self, tid, planner_id)
             self.event(tid, "queued", brief)
             task = self.task(tid)
+            if paths or mode == "read":
+                testplan.pin(self, task, paths, scenarios, plan_hash, previous_task)
+            else:
+                need(
+                    scenarios is None and plan_hash is None, "Lengkapi cakupan sebelum memilih tes."
+                )
+            if qa_for is not None:
+                testplan.bind(self, task, qa_for)
             if paths is not None:
                 from .operations import prepare_grant
 

@@ -6,6 +6,8 @@ Review akhir oleh Claudia mempertahankan hasil di [salinan kerja](local-write.md
 
 Di **Board → Detail tugas → Lihat diff**, buka nama file untuk membaca perubahan. Untuk diff yang panjang, gunakan **Sebelumnya** dan **Berikutnya**. Periksa file biner atau teks yang terpotong langsung di salinan. Jika semua pemeriksaan lulus, pilih **Terima → Terapkan ke sumber** atau **Tolak → Konfirmasi tolak**. Gunakan **Muat ulang** bila sumber atau salinan berubah.
 
+Pada review dan sesudahnya, periksa `violations`. Ork memeriksa lagi isi yang dilaporkan dan [bukti wajib](verifikasi-tugas.md#konfirmasi-manual-dan-penghambat-review) di pratinjau dan saat penerapan. Mengganti isi pada jalur yang sama atau menghapus artefak wajib dapat menahan penerapan meski tugas sudah `done`.
+
 ## Periksa pratinjau
 
 1. Ganti `ID_TUGAS` dengan ID tugas yang memiliki izin file.
