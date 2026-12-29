@@ -2,9 +2,46 @@
 
 [Indeks dokumentasi](README.md) · [Riwayat pengembangan](riwayat-pengembangan.md) · [Hasil verifikasi](verification.md)
 
-Per 29 Desember 2026, **delapan pekerjaan lanjutan sudah tersedia di kode lokal**. Bersama ORK-001 dan ORK-002, sepuluh pekerjaan sudah diimplementasikan. Lihat [hasil dan batas pengujian](verification.md#delapan-fitur-lanjutan) untuk membedakan pemeriksaan langsung dan simulasi.
+Per 29 Desember 2026, Ork memiliki **16 usulan baru** dan **10 fitur yang sudah diimplementasikan**. Enam usulan berprioritas tinggi, enam berprioritas sedang dan empat masuk pengembangan lanjutan.
+
+## Usulan fitur
+
+Semua usulan berstatus **Diusulkan**. Nomor 1–16 mengikuti urutan usulan. Gunakan ID ORK saat merujuk pekerjaan agar rujukan tetap jelas jika prioritas berubah. Jadwal implementasi belum ditetapkan.
+
+### Prioritas tinggi · 1–6
+
+| No. | ID | Fitur | Kriteria selesai |
+|---|---|---|---|
+| 1 | ORK-012 | AI Project Planner | Dari satu permintaan, Claudia menyusun draf [workflow](workflow.md) berisi pembagian tugas, proyek, worker, dependensi, perkiraan kebutuhan slot dan rencana tes. Pengguna dapat mengedit draf sebelum menjalankannya. |
+| 2 | ORK-013 | Automatic Integration Testing | Ork menggabungkan hasil beberapa worker di lingkungan sementara, menjalankan tes BE dan FE, lalu menampilkan perintah, hasil dan revisi yang diuji. Pengguna memeriksa bukti sebelum mengonfirmasi [tes gabungan](local-write.md). |
+| 3 | ORK-014 | Conflict Detection | Sebelum worker mulai, Ork membandingkan daftar file tugas tulis pada sumber yang sama. Jika jalur bertumpang tindih, pratinjau menunjukkan file dan tugas terkait agar pengguna dapat membagi ulang pekerjaan. |
+| 4 | ORK-015 | Self-Healing Workflow | Saat tes gagal, Claudia menelusuri penyebabnya, mengembalikan temuan ke worker terkait dan menguji ulang perbaikan. Saat batas percobaan tercapai, Ork berhenti dan menampilkan riwayat kegagalan. |
+| 5 | ORK-016 | Smart Worker Management | [Smart Queue](smart-queue.md) menyesuaikan pembagian slot dengan kebutuhan tahap berikutnya, menyisakan kapasitas untuk reviewer dan menawarkan pelepasan sesi siaga yang sudah selesai. Pelepasan memerlukan persetujuan pengguna. |
+| 6 | ORK-017 | Checkpoint & Rollback | Sebelum [menerapkan diff](diff.md), Ork menyimpan kondisi file yang terdampak. Pengguna dapat meninjau dan mengonfirmasi pemulihan. Ork memperingatkan jika ada suntingan yang lebih baru dan melindunginya dari penimpaan. |
+
+### Prioritas sedang · 7–12
+
+| No. | ID | Fitur | Kriteria selesai |
+|---|---|---|---|
+| 7 | ORK-018 | Agent Live Timeline | Pengguna dapat mengikuti urutan aktivitas seluruh worker dalam satu permintaan, termasuk file yang dikerjakan, tes, diskusi dan kendala. Setiap entri menunjukkan waktu, worker dan tugas asal. |
+| 8 | ORK-019 | Project Knowledge Graph | Ork memetakan hubungan antar-repo, layanan, endpoint dan basis data. Saat sebuah endpoint berubah, Claudia dapat menunjukkan pemanggil yang terdampak beserta rujukan ke kode sumber. |
+| 9 | ORK-020 | Browser QA Agent | Worker membuka aplikasi di lingkungan uji, mencoba alur formulir dan memeriksa tampilan. Laporan memuat langkah, hasil yang diharapkan, hasil aktual dan tangkapan layar. |
+| 10 | ORK-021 | Git Delivery Center | Ork menyiapkan branch, pesan commit dan draf PR/MR yang memuat perubahan serta hasil tes. Pengguna dapat menyunting draf dan menentukan kapan melakukan push atau menerbitkan PR/MR. |
+| 11 | ORK-022 | Token Budget Management | Pengguna dapat menetapkan anggaran token per permintaan, proyek atau worker. [Monitor](monitor.md) memperingatkan sebelum batas tercapai dan menandai penggunaan yang belum terukur. |
+| 12 | ORK-023 | Reusable Worker Profiles | Pengguna dapat menyimpan dan memakai ulang profil spesialis seperti Go Backend, Laravel, Nuxt, DBA, QA dan UI Designer. Setiap profil memuat instruksi dan daftar skill yang dapat ditinjau sebelum penugasan. |
+
+### Pengembangan lanjutan · 13–16
+
+| No. | ID | Fitur | Kriteria selesai |
+|---|---|---|---|
+| 13 | ORK-024 | Scheduled Agent | Pengguna dapat menjadwalkan pemeriksaan dependensi, audit kualitas kode atau laporan mingguan, menjeda jadwal dan melihat hasil setiap pelaksanaan. |
+| 14 | ORK-025 | Desktop Notifications | macOS memberi tahu pengguna saat tugas selesai, gagal, terhambat atau membutuhkan keputusan. Notifikasi menyebut proyek dan tugas serta membuka detail yang sesuai di Ork. |
+| 15 | ORK-026 | Session Handoff | Worker pengganti menerima ringkasan konteks, progres, keputusan, file terkait dan langkah tersisa. Ia dapat melanjutkan tugas dari hasil terakhir dengan cakupan izin yang sama. |
+| 16 | ORK-027 | Multi-Model Support | Pengguna dapat memilih model yang tersedia secara terpisah untuk perencana, pelaksana, reviewer dan QA. Detail tugas mencatat model yang benar-benar digunakan oleh setiap peran. |
 
 ## Delapan fitur lanjutan
+
+Delapan fitur berikut sudah tersedia bersama ORK-001 dan ORK-002. Lihat [hasil dan batas pengujian](verification.md#delapan-fitur-lanjutan) untuk membedakan pemeriksaan langsung dan simulasi.
 
 ### Prioritas tinggi
 

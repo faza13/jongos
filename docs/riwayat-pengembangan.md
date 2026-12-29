@@ -6,6 +6,8 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+**Perencanaan ORK-012 hingga ORK-027.** [Backlog](backlog.md#usulan-fitur) mencatat 16 usulan beserta prioritas dan kriteria selesai. ID tetap memudahkan tim merujuk pekerjaan jika urutan prioritas berubah. Semua usulan masih menunggu penjadwalan. Pencatatan ini tidak mengubah perilaku Ork.
+
 ### Delapan fitur lanjutan
 
 - **ORK-003 dan ORK-008.** Untuk menjawab pertanyaan teknis tanpa membuat keputusan baru di Inbox, worker aktif dapat berkirim pesan dalam satu permintaan. Claudia bisa menelusuri dan membalas percakapan. [Memori proyek](kolaborasi.md) menyimpan keputusan untuk tugas berikutnya hanya setelah pengguna menyetujui isinya. Penyuntingan mengembalikan catatan ke draf.
