@@ -1,5 +1,11 @@
 # Pemulihan sesi dan kendali pengguna
 
+## Menelusuri pekerjaan lintas tahap
+
+- Jika pesan teknis belum terbaca, periksa `runtime_current` dan status peserta. Minta Claudia mengambil `messages` dengan ID permintaan dan nomor event terakhir. Pertanyaan keputusan tetap masuk ke **Inbox**.
+- Jika hasil belum bisa ditinjau, lihat `ork code-review status ID_TUGAS`. Pertahankan sesi pelaksana agar dapat menerima temuan dan periksa slot reviewer. Untuk [workflow](workflow.md), baca `ork workflow status ID_PERMINTAAN` dan alasan pada `blockers` sebelum menjadwalkan lagi.
+- Jika penerapan terputus, ikuti [pemulihan file dan cadangan](diff.md#jika-penerapan-terhenti). Jangan menghapus salinan yang masih dibutuhkan. Mulai pemeriksaan disk dengan [pratinjau saja](cleanup.md) lewat `ork cleanup --preview`.
+
 ## Saat pekerjaan tampak berhenti
 
 1. Buka Board dan tekan **Segarkan**. Periksa tab dengan status terhambat. Jawab dialog Codex di tab aslinya hanya bila kamu menyetujuinya. Gunakan Inbox untuk pertanyaan bisnis.
@@ -30,7 +36,7 @@ Untuk tugas terjadwal tanpa percobaan, pastikan dependensi siap dan ada slot. `o
 
 ## Memperbarui Claudia tanpa kehilangan percakapan
 
-Untuk [Smart Queue](smart-queue.md), review dependensi dan [panduan PStack otomatis](pstack.md), periksa `ork doctor` dan `ork status`. Jika `coordinator.runtime_current=false`, perbarui sesi Claudia saat siaga. `ork start` biasa hanya memfokuskan sesi lama. Pembaruan Claudia tidak mengubah worker aktif. Worker dengan `runtime_current=false` tetap menyelesaikan tugas dengan alat yang dimuat saat peluncuran.
+Untuk [pesan antar-worker](kolaborasi.md), [review kode otomatis](review.md), [Smart Queue](smart-queue.md), review dependensi dan [panduan PStack otomatis](pstack.md), periksa `ork doctor` dan `ork status`. Jika `coordinator.runtime_current=false`, perbarui sesi Claudia saat siaga. `ork start` biasa hanya memfokuskan sesi lama. Pembaruan Claudia tidak mengubah worker aktif. Worker dengan `runtime_current=false` tetap menyelesaikan tugas dengan alat yang dimuat saat peluncuran.
 
 Jika tugas tulis tertahan dengan pesan lama “Data tidak ditemukan”, lihat **Board → Koordinator global**. Bila ada peringatan versi lama, simpan draf yang belum dikirim dan tunggu sampai Claudia siaga. Segarkan dengan **↻** bila perlu. Pilih **Perbarui Claudia → Lanjutkan** atau gunakan `ork start --refresh`. Jangan membuat tugas baru. Setelah sesi diperbarui, minta Claudia [melanjutkan tugas tulis lama](local-write.md) berdasarkan ID yang sudah ada.
 

@@ -36,7 +36,7 @@ Untuk beberapa tugas tulis, catat tes gabungan di **Board → Detail tugas → T
 
 - Sidik jari menggabungkan nama relatif, jenis, izin dan hash isi file. Perubahan waktu tanpa perubahan isi diabaikan. Dalam mode baca, Ork mencatat target teks symlink tanpa membukanya dan melewati metadata `.git` di repo bersarang.
 - Mode tulis membuat satu salinan di direktori data privat. Folder sumber dan salinan harus terpisah, bebas symlink, berkas khusus dan repo Git bersarang. Ork menguji kesamaan isi sebelum worker dijalankan. Isi tersembunyi ikut disalin, termasuk file konfigurasi lokal. Pilih folder yang sesuai.
-- Daftar persetujuan membatasi perubahan yang dapat lolos review. Direktori kerja worker adalah salinan proyek. Codex berjalan dengan Full Access dan secara teknis dapat mengakses file di luar salinan. Tinjau hasil sebelum memindahkan perubahan yang diterima ke folder asal. Tidak ada penerapan otomatis.
+- Daftar persetujuan membatasi perubahan yang dapat lolos review. Direktori kerja worker adalah salinan proyek. Codex berjalan dengan Full Access dan secara teknis dapat mengakses file di luar salinan. Aktifkan [review kode otomatis](review.md) sebelum laporan pertama jika diperlukan. Setelah review akhir, buka **Board → Detail tugas → Lihat diff** untuk [menerapkan atau menolak hasil](diff.md). Status `done` sendiri tidak mengubah sumber. Periksa [panduan pembersihan](cleanup.md) sebelum menghapus salinan.
 - Ork menolak hasil bila sumber berubah, ada perbedaan di luar cakupan, atau daftar file laporan tidak cocok. Untuk permintaan dengan beberapa tugas tulis, termasuk campuran Git dan folder, jalankan tes gabungan dan catat hasilnya di Herdr. Ork memeriksa kembali hasil saat review.
 
 ## Git worktree

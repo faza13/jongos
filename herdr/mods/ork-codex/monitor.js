@@ -1,3 +1,4 @@
+import { cleanupView } from "./changes.js";
 import { div } from "gpui-kit";
 import { notify, shared, setShared } from "herdr";
 import { row, col, card, section, line, body, dot, button, stamp } from "./ui.js";
@@ -128,6 +129,18 @@ function period(minutes, fallback) {
   return minutes + " menit";
 }
 
+function workerStats(t, session) {
+  const seconds = session.duration_seconds;
+  const elapsed = Number.isSafeInteger(seconds)
+    ? Math.floor(seconds / 3600) + "j " + Math.floor(seconds / 60) % 60 + "m " + seconds % 60 + "d"
+    : "belum terukur";
+  const cpu = Number.isFinite(session.cpu_percent) ? decimal(session.cpu_percent) + "%" : "—";
+  const ram = Number.isFinite(session.rss_bytes) ? decimal(session.rss_bytes / 1048576) + " MiB" : "—";
+  return col(2)
+    .child(body("Durasi " + elapsed + " · " + session.task_count + " tugas", t.foreground))
+    .child(body("CPU " + cpu + " · RAM " + ram, t.muted));
+}
+
 function usageCard(t, view) {
   const data = view.usage, quota = data?.quota;
   const box = card(t).gap(9);
@@ -155,11 +168,12 @@ function usageCard(t, view) {
     box.child(col(3).pt(6).border_t(1).border_color(t.border)
       .child(row().child(line(session.display_name, t.foreground).font_medium().flex_1())
         .child(line(tokens(session.total_tokens), t.accent).font_semibold()))
+      .when(!!session.task_id, el => el.child(workerStats(t, session)))
       .child(body(session.total_tokens == null ? "Belum terukur" :
         "Masuk " + tokens(session.input_tokens) + " · Keluar " + tokens(session.output_tokens) +
         " · Cache " + tokens(session.cached_input_tokens) + " · " + stamp(session.timestamp), t.muted)));
   }
-  return box;
+  return box.child(body("CPU dan RAM hanya untuk proses Codex worker. Tanda — berarti belum terukur. Biaya belum tersedia.", t.muted));
 }
 
 export function monitorView(t, view) {
@@ -175,6 +189,7 @@ export function monitorView(t, view) {
         "Batas " + limits.disk_percent + "%", system?.alerts.includes("disk")))
       .child(meter(t, "CPU keseluruhan", system?.cpu_percent,
         "Batas " + limits.cpu_percent + "% selama sekitar 20 detik", system?.alerts.includes("cpu"))))
+    .child(cleanupView(t, view))
     .child(section(t, "Penggunaan Codex"))
     .child(usageCard(t, view));
   return panel;

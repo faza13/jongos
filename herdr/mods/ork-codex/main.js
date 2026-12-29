@@ -6,6 +6,9 @@ import { dashboard, filterData, verified, verifiedTarget, canAnswer, ideaProblem
 import { row, col, line, agentLine, body, card, icon, dot, scroll, click, button, section, empty, folderHint,
   status, stamp, reportView } from "./ui.js";
 
+import { openNotes, notesView } from "./memory.js";
+import { openWorkflow, workflowFields, workflowView } from "./workflow.js";
+import { diffView, reviewView } from "./changes.js";
 import { explorerSnapshot, explorerView } from "./explorer.js";
 import { hostState, monitorView, pollHost, pollUsage, tokens, warnings } from "./monitor.js";
 
@@ -99,10 +102,12 @@ export default class OrkCodex extends View {
     this.limit = 40;
     this.width = 402;
     this.lanes = ScrollHandle.new();
+    this.flowFields = workflowFields(this);
     this.search = InputState.new({ placeholder: "Cari tugas, nama, peran, atau ID" });
+    this.note = InputState.new({ placeholder: "Isi catatan tanpa kredensial" });
     this.idea = InputState.new({ placeholder: "Tulis ide untuk koordinator" });
     this.checks = InputState.new({ placeholder: "Nama tes dan bukti hasil" });
-    for (const field of [this.search, this.idea, this.checks]) {
+    for (const field of [this.search, this.idea, this.checks, this.note]) {
       field.on("change", (_e, cx) => { this.limit = 40; cx.notify(); });
       field.on("focus", (_e, cx) => { this.typing = field; cx.notify(); });
       field.on("blur", (_e, cx) => { if (this.typing === field) this.typing = null; cx.notify(); });
@@ -234,7 +239,18 @@ export default class OrkCodex extends View {
     }
   }
 
-  async write({ args }) {
+  async write({ args, result: receive }) {
+    if (receive) {
+      this.message = "";
+      try {
+        const response = await ork(args);
+        if (response.code === 0) receive(JSON.parse(response.stdout));
+        else this.message = response.stderr?.trim().slice(0, 400) || "Periksa data terbaru lalu coba lagi.";
+      } catch {
+        this.message = "Hasil belum terkonfirmasi. Periksa status dan muat ulang sebelum mencoba lagi.";
+      }
+      return;
+    }
     if (args[0] === "limits") {
       this.message = "Batas belum tersimpan. Periksa pengaturan terbaru.";
       try {
@@ -294,6 +310,10 @@ export default class OrkCodex extends View {
 
   select(tab, detail = null) {
     this.upgrade = null;
+    this.diff = null;
+    this.cleanup = null;
+    this.flow = null;
+    this.book = null;
     this.tab = tab;
     if (this.detail?.id !== detail?.id && this.checks) {
       this.checks.blur();
@@ -364,7 +384,7 @@ export default class OrkCodex extends View {
       .when(!!this.detail, el => el.child(row()
         .child(button(t, "back", "‹  " + this.tab, () => this.select(this.tab)))
         .child(line("Detail tugas", t.muted))))
-      .when(!this.detail && !!this.data && this.tab !== "Monitor", el => el.child(row()
+      .when(!this.detail && !this.flow && !this.book && !!this.data && this.tab !== "Monitor", el => el.child(row()
         .child(this.input(t, this.search))
         .when(!!this.search.value(), e => e.child(click(row().size(20).justify_center().rounded(6), t, "clear", () => this.search.set_value(""))
           .accessibility_label("Hapus pencarian").child(icon("x", t.muted))))
@@ -458,6 +478,12 @@ export default class OrkCodex extends View {
       .child(line("Slot worker · semua proyek", t.foreground, 11.5).flex_1())
       .child(line(capacity.active_workers + " / " + capacity.max_workers, t.foreground).font_semibold())
       .child(icon("chevron-right", t.muted, 12)));
+    if (count) board.child(row(4)
+      .child(button(t, "open-flow", "Alur kerja dan templat", !this.busy && !this.error && (cx => openWorkflow(this,cx))))
+      .child(button(t, "open-notes", "Memori proyek", !this.busy && !this.error && (cx => {
+        if (this.project) openNotes(this,cx,this.project);
+        else this.book = {};
+      }))));
     board.child(section(t, "Agen", f.workers.length));
     if (!f.workers.length) board.child(line("Belum ada agen" + (this.project || this.search.value() ? " yang cocok." : "."), t.muted));
     for (const [i, w] of f.workers.entries()) {
@@ -683,6 +709,10 @@ export default class OrkCodex extends View {
     }
     if (!task) return view;
     for (const q of d.open.filter(q => q.task_id === id)) view.child(this.decision(t, q));
+    if (task.code_review || (task.mode === "write" && ["queued","starting","running","needs_decision"].includes(task.state))) {
+      view.child(reviewView(t,this,task));
+    }
+    if (task.checkout) view.child(diffView(t, this, task));
     view.child(reportView(t, task.report));
     if (task.state === "review" && task.integration_group?.length > 1) {
       const value = this.checks.value().trim();
@@ -710,6 +740,8 @@ export default class OrkCodex extends View {
 
   content(t) {
     if (!this.data) return this.error ? empty(t, "Data belum bisa dimuat", this.error) : empty(t, "Memuat data Ork…");
+    if (this.book) return notesView(t,this);
+    if (this.flow) return workflowView(t,this);
     if (this.detail) return this.details(t);
     if (this.picking) return this.projects(t);
     if (this.tab === "Monitor") return monitorView(t, this);

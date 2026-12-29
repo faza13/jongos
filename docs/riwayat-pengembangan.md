@@ -6,6 +6,20 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Delapan fitur lanjutan
+
+- **ORK-003 dan ORK-008.** Untuk menjawab pertanyaan teknis tanpa membuat keputusan baru di Inbox, worker aktif dapat berkirim pesan dalam satu permintaan. Claudia bisa menelusuri dan membalas percakapan. [Memori proyek](kolaborasi.md) menyimpan keputusan untuk tugas berikutnya hanya setelah pengguna menyetujui isinya. Penyuntingan mengembalikan catatan ke draf.
+- **ORK-004.** [Reviewer independen](review.md) memeriksa hasil dan tes sebelum Claudia menyetujui dependensi atau menutup tugas. Temuan menyebut file dan baris. Perbaikan kembali ke pelaksana dan memulai pemeriksaan baru. Aktivasi per tugas menjaga kapasitas antrean yang sudah berjalan.
+- **ORK-005 dan ORK-009.** [Workflow dan lima templat](workflow.md) memperlihatkan cabang paralel, prasyarat serta alasan menunggu. Pratinjau, pembuatan tugas dan penjadwalan dipisahkan agar pengguna bisa memeriksa izin file sebelum worker mulai. Revisi mempertahankan kewajiban review kode.
+- **ORK-006.** [Diff](diff.md) mengikat keputusan pada isi yang ditinjau dan memeriksa ulang basis Git atau folder. Penerapan bersama menjaga agar hasil pertama tidak menghalangi hasil lain pada proyek yang sama. Penolakan mempertahankan sumber dan salinan.
+- **ORK-010 dan ORK-011.** [Monitor](monitor.md) menunjukkan durasi, tugas, CPU dan RAM tiap proses worker yang terverifikasi. Biaya tanpa data tarif tetap kosong. [Pratinjau salinan](cleanup.md) memisahkan ruang yang bisa dibebaskan dari data yang dilindungi. Penghapusan memerlukan pilihan dan konfirmasi terbaru.
+
+[Hasil pengujian dan batas simulasi](verification.md#delapan-fitur-lanjutan) · [Panduan penggunaan](panduan-penggunaan.md#menyiapkan-pekerjaan-berikutnya)
+
+### Perubahan sebelumnya
+
+**ORK-007 · ClickUp to Task.** Usulan membuat tugas Ork dari tiket ClickUp dikeluarkan dari [backlog](backlog.md) atas permintaan pengguna. [Sinkronisasi ClickUp di Inbox](connectors.md) tetap tersedia untuk membaca referensi tiket.
+
 **Pembacaan Board, Claudia dan Inbox.** Perintah `ork inbox` sebelumnya memuat seluruh Board untuk mengambil daftar keputusan. Kini perintah itu hanya membaca keputusan. Claudia tidak memuat isi laporan, riwayat atau item eksternal yang tidak ditampilkan kepadanya. Board mengambil izin tulis dan arahan worker bersama data terkait, lalu mencari semua anggota kelompok integrasi berdasarkan permintaan. Board dan Smart Queue juga menggunakan aturan yang sama untuk `auto_dispatch`, termasuk pada prioritas nol. Format data dan cara memakai Ork tetap sama. [Perbandingan sebelum dan sesudah refactor](verification.md#refactor-sesi-dan-board).
 
 **Pemulihan dan pelepasan sesi.** Ork kini memakai satu transaksi yang sama untuk menutup sesi dan membersihkan pesan serta keputusan worker yang belum selesai. Penyebabnya tetap tercatat sebagai `closed` atau `detached`. Pemeriksaan saat terminal hilang mencegah pelepasan sesi yang identitasnya berubah. CLI dan MCP memakai satu aturan kelayakan, dengan izin melepas worker berstatus `blocked` khusus untuk operator. Periksa dengan `python3 -B -m unittest tests.test_recovery tests.test_delivery tests.test_limits tests.test_scheduler tests.test_startup tests.test_mcp`.

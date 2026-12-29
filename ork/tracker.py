@@ -47,12 +47,11 @@ def _verified(s, sessions):
                 yield session
 
 
-def _logs(s, sessions):
+def _logs(verified):
     """Associate PIDs and open files in a single lsof query. Ambiguity fails closed."""
     tool = shutil.which("lsof")
     if not tool:
         return {}
-    verified = list(_verified(s, sessions))
     pids = Counter(a["pid"] for a in verified)
     files = {pid: set() for pid, n in pids.items() if n == 1}
     if not files:
@@ -107,12 +106,55 @@ def _thread(path, cwd):
     return None
 
 
+def _processes(verified):
+    counts = Counter(a["pid"] for a in verified)
+    owners = {a["pid"]: a["id"] for a in verified if a["task_id"] and counts[a["pid"]] == 1}
+    if not owners:
+        return {}
+    try:
+        output = subprocess.run(
+            ["ps", "-p", ",".join(map(str, owners)), "-o", "pid=,etime=,pcpu=,rss=,comm="],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=True,
+            stdin=subprocess.DEVNULL,
+            env={**os.environ, "LC_ALL": "C"},
+        ).stdout
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {}
+    rows = {}
+    for line in output.splitlines():
+        fields = line.split(maxsplit=4)
+        if len(fields) != 5 or Path(fields[4]).name != "codex":
+            continue
+        pid, elapsed, cpu, rss, _ = fields
+        match = re.fullmatch(r"(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)", elapsed)
+        if not (
+            match
+            and pid.isdecimal()
+            and int(pid) in owners
+            and rss.isdecimal()
+            and re.fullmatch(r"\d+(?:\.\d+)?", cpu)
+        ):
+            continue
+        days, hours, minutes, seconds = map(int, match.groups("0"))
+        rows[owners[int(pid)]] = {
+            "cpu_percent": float(cpu),
+            "rss_bytes": int(rss) * 1024,
+            "duration_seconds": ((days * 24 + hours) * 60 + minutes) * 60 + seconds,
+        }
+    return rows
+
+
 def snapshot(s):
     sessions = s.rows(
         "SELECT id,task_id,display_name,root,terminal,pid,created_ms FROM sessions "
         "WHERE active ORDER BY task_id IS NOT NULL,rowid"
     )
-    logs = _logs(s, sessions)
+    verified = list(_verified(s, sessions))
+    processes = _processes(verified)
+    logs = _logs(verified)
     threads = {a["id"]: _thread(logs[a["id"]], a["root"]) for a in sessions if a["id"] in logs}
     owners = Counter(threads.values())
     latest = usage.latest_usage()
@@ -141,6 +183,11 @@ def snapshot(s):
         rows.append(
             dict(
                 session_id=sid,
+                task_count=int(a["task_id"] is not None),
+                duration_seconds=processes.get(sid, {}).get("duration_seconds"),
+                cpu_percent=processes.get(sid, {}).get("cpu_percent"),
+                rss_bytes=processes.get(sid, {}).get("rss_bytes"),
+                cost=None,
                 display_name=a["display_name"],
                 task_id=a["task_id"],
                 timestamp=data.get("timestamp"),

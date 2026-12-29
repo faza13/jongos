@@ -12,7 +12,9 @@ Misalnya proyek `api` dan `ui` sama-sama memakai `states.json`. Kirim satu permi
 2. Di **Herdr → Ork → Board → Detail tugas** milik FE, periksa **Smart Queue · Prioritas 80** dan **Dependensi**. FE masih `queued` saat BE bekerja.
 3. Claudia membuka laporan BE dan memeriksa bukti, perubahan serta tes sebelum memanggil `review_dependency`. Ork mencatat **Review dependensi**. BE tetap `review`. Laporan bermasalah, cek gagal atau dilewati, dan perubahan di luar cakupan tidak dapat lolos.
 4. Begitu ada slot, FE mulai. Penugasan FE memuat lokasi salinan BE di `dependency_results` sebagai rujukan baca saja. FE mengubah salinannya sendiri. Perubahan isi BE sesudah pemeriksaan bisa menahan FE atau menggagalkan pemeriksaan gabungan.
-5. Setelah kedua laporan siap, uji kedua hasil bersama. Hanya jika lulus, buka **Board → Detail tugas → Tes gabungan**, tulis nama tes, hasil dan bukti lalu klik **Catat tes lulus**. Claudia dapat menyelesaikan review kedua tugas. Status `done` tidak memindahkan perubahan ke proyek sumber.
+5. Setelah kedua laporan siap, uji kedua hasil bersama. Hanya jika lulus, buka **Board → Detail tugas → Tes gabungan**, tulis nama tes, hasil dan bukti lalu klik **Catat tes lulus**. Claudia dapat menyelesaikan review kedua tugas. Status `done` tidak memindahkan perubahan ke proyek sumber. Gunakan [Lihat diff](diff.md) untuk menerima atau menolak hasil.
+
+Untuk alur bercabang, buka **Board → Alur kerja dan templat**. [Workflow](workflow.md) memakai antrean dan pemeriksaan dependensi yang sama. Jika [review kode otomatis](review.md) diaktifkan, tunggu hasil reviewer sebelum menyetujui dependensi. Sisakan slot untuk reviewer.
 
 Jika hanya ada satu slot, BE tetap memakainya sampai kamu melepas sesinya. Setelah **Review dependensi** tercatat dan terminal BE siaga, kamu dapat menjalankan `ork release ID_SESI_BE` dari terminal kontrol. Ambil `workers[].session_id` dari `ork status`. Salinan dan laporan tetap tersedia. Untuk beberapa tugas tulis independen yang menunggu slot dalam satu permintaan, hasil yang sudah diperiksa juga dapat dilepas dengan cara ini. Worker independen tidak menerima salinan satu sama lain.
 

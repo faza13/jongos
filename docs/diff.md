@@ -1,0 +1,96 @@
+# Meninjau dan menerapkan hasil tugas tulis
+
+Jalankan perintah di terminal kontrol terpisah. Gunakan ID tugas tulis dari `ork status`.
+Satu keputusan berlaku untuk semua perubahan dalam satu tugas dan hanya bisa dicatat sekali.
+Review akhir oleh Claudia mempertahankan hasil di [salinan kerja](local-write.md).
+
+Di **Board → Detail tugas → Lihat diff**, buka nama file untuk membaca perubahan. Untuk diff yang panjang, gunakan **Sebelumnya** dan **Berikutnya**. Periksa file biner atau teks yang terpotong langsung di salinan. Jika semua pemeriksaan lulus, pilih **Terima → Terapkan ke sumber** atau **Tolak → Konfirmasi tolak**. Gunakan **Muat ulang** bila sumber atau salinan berubah.
+
+## Periksa pratinjau
+
+1. Ganti `ID_TUGAS` dengan ID tugas yang memiliki izin file.
+
+   ```sh
+   ork diff ID_TUGAS
+   ```
+
+   `ork diff ID_TUGAS --preview --json` memberikan hasil yang sama. Pratinjau tidak
+   mengubah sumber, indeks Git, salinan, atau keputusan. Isi diff bisa memuat informasi privat.
+
+2. Cocokkan `project`, `base_sha`, dan `report_id` dengan tugas. Periksa setiap entri
+   dalam `files`. Kolom `path` berisi jalur relatif. Kolom `status` menunjukkan file baru
+   (`added`), diubah (`modified`), dihapus (`deleted`), atau diblokir (`blocked`).
+   Penggantian nama muncul sebagai penghapusan dan penambahan.
+3. Baca `diff`. Baris berawalan `-` berasal dari sumber. Baris berawalan `+` berasal dari
+   salinan. Untuk file yang bisa diperiksa, bandingkan `before` dan `after`. Keduanya
+   memuat izin `mode` dalam oktal, ukuran `size` dalam byte, dan `sha256`.
+   Nilai `null` berarti file tidak ada pada sisi itu.
+4. Jika `diff` kosong, periksa perubahan izin dan ukuran. Untuk `binary=true` atau
+   `truncated=true`, periksa file langsung di **Board → Detail tugas → Folder kerja**
+   sebelum memutuskan. Ork melewati tampilan teks biner dan teks dengan ukuran gabungan
+   di atas 256 KiB per file. Sidik jari tetap mencakup seluruh isi.
+5. Periksa `violations` pada tugas dan pada setiap file. Ork menyembunyikan isi file yang
+   diblokir. Jika pemeriksaan folder gagal, daftar `files` bisa kosong. Tunggu status
+   `state="done"` dan periksa `can_apply` atau `can_reject` sebelum memilih tindakan.
+
+## Pilih satu tindakan
+
+Salin nilai lengkap `fingerprint` dari pratinjau yang sudah kamu periksa untuk mengganti
+`FINGERPRINT`. Jangan mengambil sidik jari baru secara otomatis saat menjalankan tindakan.
+
+- Jika `can_apply=true`, jalankan `ork diff ID_TUGAS --apply FINGERPRINT` untuk menerapkan
+  perubahan ke sumber. `--accept` memiliki arti yang sama. Hasilnya `decision="applied"`.
+  Periksa file di sumber. Untuk Git, gunakan `git status` dan `git diff`. File baru bisa
+  berstatus untracked. Ork tidak melakukan stage, commit, atau push.
+- Jika `can_reject=true`, jalankan `ork diff ID_TUGAS --reject FINGERPRINT` untuk menolak.
+  Hasilnya `decision="rejected"`. Sumber tetap utuh.
+
+Kedua tindakan mempertahankan salinan dan status `done`. Setelah itu, `ork diff ID_TUGAS`
+menampilkan keputusan, `fingerprint`, dan daftar `paths`. Ork tidak menyimpan teks diff
+dalam keputusan. Nilai `files` menjadi `[]` dan kedua tindakan dinonaktifkan.
+
+## Jika Ork memblokir tindakan
+
+| Kondisi | Langkah berikutnya |
+| --- | --- |
+| Pratinjau usang | Jalankan `ork diff ID_TUGAS` lagi. Baca ulang perubahan, cakupan, dan laporan. |
+| File di luar izin, tautan, file khusus, atau laporan berbeda | Periksa sumber dan salinan. Gunakan tugas baru jika cakupan berubah. |
+| Git berubah | Periksa HEAD, perubahan lokal, file yang diabaikan Git di tujuan, dan indeks worktree. Ork membandingkan byte file sumber dengan blob basis. Filter Git atau konversi akhir baris bisa membuatnya berbeda. |
+| Folder biasa berubah | Simpan pekerjaan lokal. Jika basis berubah, buat tugas baru dari sumber terkini. Perubahan di luar daftar izin juga mengubah sidik jari folder. |
+| Beberapa tugas tulis dalam satu permintaan | Tunggu [tes gabungan dan review akhir](local-write.md) semua tugas terkait. Saat menerapkan tugas pertama, Ork memeriksa hasil gabungan dan mencatat hash tiap hasil. Untuk tugas berikutnya, Ork mencocokkan hasilnya dengan hash itu dan memeriksa basis sumber lagi. |
+
+Untuk satu tugas tulis, Ork mencocokkan isi dengan hash yang dicatat saat review akhir.
+Hasil lama tanpa hash tersebut tidak bisa diterapkan lewat panel atau CLI. Pertahankan salinan dan periksa hasil lama secara terpisah.
+
+## Menerapkan beberapa tugas pada satu proyek
+
+Jika `related_ids` terisi, klik **Tinjau bersama** atau jalankan perintah berikut. Ganti `FINGERPRINT` dengan nilai pratinjau gabungan setelah memeriksa seluruh file.
+
+```sh
+ork diff ID_TUGAS --group
+ork diff ID_TUGAS --group --apply FINGERPRINT
+```
+
+Pratinjau menampilkan `task_ids` dan `task_id` pada setiap file. Ork memeriksa semua hasil tanpa keputusan pada proyek dan permintaan yang sama. Jalur yang bertumpang tindih, basis berbeda atau perubahan setelah pratinjau menghentikan penerapan. Ork menerapkan semua jalur bersama lalu mencatat keputusan per tugas. Dengan begitu, perubahan pertama tidak membuat basis tugas kedua usang.
+
+Untuk menolak satu tugas, buka pratinjau tunggal tanpa `--group`, gunakan nilai `fingerprint` tunggal, lalu tinjau ulang sisa hasil sebelum menerapkan. Uji kembali kombinasi yang akan digunakan jika ada hasil yang ditolak. Ulangi pemeriksaan terpisah untuk setiap proyek lain.
+
+## Jika penerapan terhenti
+
+Hindari mengedit sumber selama penerapan. Ork memeriksa ulang tujuan dan menyimpan
+file lama sementara di `.ork-diff-*` di akar sumber. Sistem file perlu mendukung
+tautan keras untuk memasang file tanpa menimpa file baru. Ork membuat folder induk
+yang diperlukan dan mempertahankan folder lama setelah penghapusan file.
+
+Jika penulisan atau pencatatan keputusan gagal, Ork mencoba memulihkan file dalam
+urutan terbalik. Gangguan proses mendadak atau perubahan serentak bisa menyisakan
+sebagian hasil. Jika ada pesan pemulihan atau cadangan tersisa, lakukan langkah berikut.
+
+1. Hentikan penyuntingan dan simpan salinan aman dari sumber serta folder cadangan.
+2. Periksa `decision` dengan `ork diff ID_TUGAS`. Jika nilainya `applied`, keputusan
+   sudah tercatat meskipun pembersihan cadangan gagal.
+3. Cocokkan urutan jalur di `paths.json` dengan nomor file mulai dari nol.
+   Misalnya, `0.old` berisi file lama untuk jalur pertama jika file itu sudah dipindahkan.
+   `0.new` bisa berbagi isi dengan file yang terpasang. Bandingkan dengan salinan kerja.
+4. Pertahankan suntingan lokal saat memulihkan file. Periksa kembali kondisi sumber
+   dan keputusan sebelum mencoba tindakan lain.

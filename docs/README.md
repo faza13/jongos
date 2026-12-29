@@ -7,6 +7,11 @@ Ork menjalankan beberapa agen Codex di Herdr. **Claudia** adalah koordinator yan
 | Mengetahui perubahan terbaru dan rilis sebelumnya | [Riwayat pengembangan dan batas pengujian](riwayat-pengembangan.md) |
 | Melihat prioritas fitur, kriteria selesai dan pekerjaan yang ditutup | [Backlog pengembangan Ork](backlog.md) |
 | Memasang Ork dan mencoba tugas pertama | [Panduan penggunaan dari awal sampai review](panduan-penggunaan.md) |
+| Menyusun tahapan, mengedit lima templat atau mengembalikan revisi | [Workflow dari Board dan CLI](workflow.md) |
+| Mengirim pertanyaan teknis dan menyimpan keputusan yang disetujui | [Pesan antar-worker dan memori proyek](kolaborasi.md) |
+| Meminta reviewer independen dan menangani temuan | [Review kode otomatis](review.md) |
+| Memeriksa perubahan, menerapkan atau menolak hasil | [Diff per tugas dan gabungan](diff.md) |
+| Memeriksa ruang dan menghapus salinan yang aman | [Pembersihan salinan](cleanup.md) |
 | Menjalankan BE lalu FE, mengatur prioritas atau menjeda jadwal | [Smart Queue dan review dependensi](smart-queue.md) |
 | Mengatur jumlah worker dan peringatan, melihat kuota Codex dan token | [Monitor, kapasitas dan penggunaan](monitor.md) |
 | Memahami pemilihan skill untuk Claudia dan worker | [PStack melalui MCP Ork](pstack.md) |
@@ -26,6 +31,6 @@ Di terminal biasa, jalankan `ork project list` lalu `ork start`. Pilih alias dar
 
 Di Herdr, pilih nama agen pada **Explorer** di kiri untuk membuka terminalnya. Klik **Ork** di kanan atas, lalu buka **Board** untuk membaca laporan atau **Inbox** untuk menjawab pertanyaan.
 
-Untuk tugas tulis, lihat lokasi hasil di **Board → Detail tugas → Folder kerja**. Setelah review, perubahan tetap berada di salinan kerja sampai kamu memindahkannya ke sumber.
+Untuk tugas tulis, lihat lokasi hasil di **Board → Detail tugas → Folder kerja**. Setelah review, perubahan tetap berada di salinan kerja sampai kamu memilih **Lihat diff → Terima → Terapkan ke sumber**.
 
 [Hasil uji Claudia dan dua worker](team-checks.json) · [Letak tombol Ork](sidebar.png) · [Referensi utama proyek](../README.md)

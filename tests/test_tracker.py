@@ -31,6 +31,8 @@ class Tracker(unittest.TestCase):
     def run_probe(self, args, **kw):
         self.assertLessEqual(kw["timeout"], 2)
         self.assertTrue(kw["check"])
+        if args[0] == "ps":
+            return subprocess.CompletedProcess(args, 0, stdout="")
         if args[0] == "/mock/lsof":
             self.assertEqual(args[1:3], ["-nP", "-p"])
             self.assertEqual(args[4:], ["-Fn"])
@@ -192,3 +194,28 @@ class Tracker(unittest.TestCase):
         extra = self.s.create("r", "project", "extra", "Check")
         with self.assertRaisesRegex(ValueError, "32/32"):
             self.s.reserve(extra["id"], 1)
+
+    def test_process_metrics_only_for_verified_unique_worker_pid(self):
+        self.attach(14, worker=True)
+        self.attach(15, worker=True)
+        self.terminals["t15"]["foreground"]["pid"] = 999
+
+        def probe(args, **kw):
+            if args[0] == "ps":
+                self.assertEqual(args[2], "14")
+                return subprocess.CompletedProcess(
+                    args, 0, stdout=" 14 1-02:03:04 120.3 4096 /bin/codex\n"
+                )
+            return self.run_probe(args, **kw)
+
+        with patch("ork.tracker.subprocess.run", side_effect=probe):
+            one, two = tracker.snapshot(self.s)["sessions"]
+        self.assertEqual(one["duration_seconds"], 93784)
+        self.assertEqual(one["cpu_percent"], 120.3)
+        self.assertEqual(one["rss_bytes"], 4194304)
+        self.assertEqual(one["task_count"], 1)
+        self.assertIsNone(one["cost"])
+        self.assertIsNone(two["cpu_percent"])
+        self.assertIsNone(two["rss_bytes"])
+        self.assertIsNone(two["duration_seconds"])
+        self.assertEqual(two["task_count"], 1)

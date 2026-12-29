@@ -14,7 +14,7 @@ Panduan ini memakai satu file contoh. Di akhir latihan, kamu bisa melihat lapora
 
 ## 1. Periksa instalasi
 
-Jika `ork` sudah tersedia, langsung jalankan `ork doctor`. Untuk instalasi pertama, siapkan Python 3.12+, Git, Herdr Core (`hc`), Herdr App dan Codex CLI yang sudah login. Buka Herdr App sekali agar konfigurasi awal terbentuk.
+Jika `ork` sudah tersedia, jalankan `ork doctor`. Setelah memperbarui kode panel, jalankan ulang `python3 install.py` dari folder sumber untuk menyamakan mod Herdr dengan CLI. Jika **Board** menandai Claudia versi lama, [perbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan). Untuk instalasi pertama, siapkan Python 3.12+, Git, Herdr Core (`hc`), Herdr App dan Codex CLI yang sudah login. Buka Herdr App sekali agar konfigurasi awal terbentuk.
 
 Jalankan perintah berikut dari folder sumber Ork yang berisi `install.py`.
 
@@ -89,7 +89,7 @@ Dua baris terakhir seharusnya menunjukkan perubahan ini.
 +approved
 ```
 
-Kode keluar `1` dari `diff` menunjukkan kedua file berbeda. Sumber tetap berisi `pending` dan salinan berisi `approved`. **Ork tidak menerapkan hasil ke sumber secara otomatis.** Tinjau perbedaannya sebelum memindahkan perubahan yang kamu terima.
+Kode keluar `1` dari `diff` menunjukkan kedua file berbeda. Sumber tetap berisi `pending` dan salinan berisi `approved`. **Ork tidak menerapkan hasil ke sumber secara otomatis.** Setelah tugas berstatus `done`, buka **Board → Detail tugas → Lihat diff**. Bila ingin mengubah sumber menjadi `approved`, pilih **Terima → Terapkan ke sumber**. Jika ingin mempertahankan `pending`, pilih **Tolak → Konfirmasi tolak**. [Panduan diff](diff.md).
 
 ## 5. Selesaikan sesi latihan
 
@@ -100,6 +100,17 @@ ork release ID_SESI
 ```
 
 Perintah ini menutup terminal worker dan membebaskan satu slot. Riwayat tugas dan salinan kerja tetap tersimpan. Jangan gunakan ID Claudia, ID tugas atau nama tab untuk melepas worker. Jika ingin menonaktifkan alias latihan setelah semua tugas dan sesi terkait selesai, jalankan `ork project remove latihan`. Folder asal tetap ada.
+
+## Menyiapkan pekerjaan berikutnya
+
+| Kebutuhan | Langkah |
+|---|---|
+| Membagi pekerjaan | Buka **Board → Alur kerja dan templat**, pilih templat, edit setiap tahap, lalu pilih **Pratinjau → Buat tugas**. Saat siap, klik **Jadwalkan tahap baru**. [Contoh BE dan FE paralel](workflow.md). |
+| Bertukar informasi | Minta FE menanyakan kontrak API kepada BE dalam permintaan yang sama. Claudia dapat membaca dan membalas [pesan teknis](kolaborasi.md). |
+| Mengingat keputusan | Buka **Board → Memori proyek**, pilih alias dan jenis catatan. Klik **Simpan draf** lalu **Setujui** setelah isi benar. [Aturan persetujuan](kolaborasi.md#menyimpan-keputusan-proyek). |
+| Memeriksa implementasi | Sebelum laporan pertama, pilih **Board → Detail tugas → Aktifkan review kode**. Siapkan slot untuk reviewer. [Cara menangani temuan](review.md). |
+| Meninjau hasil | Pilih **Board → Detail tugas → Lihat diff**. Gunakan **Tinjau bersama** bila beberapa tugas dalam permintaan yang sama mengubah proyek itu. [Keputusan dan pemulihan](diff.md). |
+| Memeriksa kapasitas | Buka **Monitor → Token Ork** untuk [durasi, CPU dan RAM](monitor.md). Pilih **Salinan kerja → Periksa ruang** untuk [memeriksa salinan lama](cleanup.md) sebelum memilih apa yang dihapus. |
 
 ## Menggunakan proyek sendiri
 

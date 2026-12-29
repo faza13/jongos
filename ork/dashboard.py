@@ -159,18 +159,30 @@ def _tasks(s, include_reports):
     report = ",r.body AS report" if include_reports else ""
     tasks = s.rows(f"""SELECT t.*,a.terminal,a.display_name,r.id report_id{report},
         q.priority,q.error queue_error,dr.verdict dependency_verdict,
-        g.checkout,g.approval,g.paths,g.base_sha
+        g.checkout,g.approval,g.paths,g.base_sha,
+        cr.task_id review_enabled,rr.round review_round,rr.review_task_id,rt.state reviewer_state
         FROM tasks t
         LEFT JOIN sessions a ON t.attempt_id=a.id LEFT JOIN reports r ON a.id=r.attempt_id
         LEFT JOIN schedules q ON t.id=q.task_id AND t.revision=q.revision
         LEFT JOIN dependency_reviews dr ON dr.task_id=t.id AND dr.report_id=r.id
         LEFT JOIN grants g ON g.task_id=t.id
+        LEFT JOIN code_review_requests cr ON cr.task_id=t.id
+        LEFT JOIN code_review_rounds rr ON rr.task_id=cr.task_id
+            AND rr.round=(SELECT max(round) FROM code_review_rounds WHERE task_id=cr.task_id)
+        LEFT JOIN tasks rt ON rt.id=rr.review_task_id
         ORDER BY t.updated_at DESC,t.rowid DESC LIMIT 250""")
     review_requests = {
         t["request_id"] for t in tasks if t["mode"] == "write" and t["state"] == "review"
     }
     groups = _integration_groups_by_request(s, review_requests)
     for task in tasks:
+        review = {
+            "round": task.pop("review_round"),
+            "review_task_id": task.pop("review_task_id"),
+            "state": task.pop("reviewer_state"),
+        }
+        if task.pop("review_enabled"):
+            task["code_review"] = review
         task["auto_dispatch"] = scheduler.auto_dispatch(task)
         verdict = task.pop("dependency_verdict")
         task["dependency_review"] = (
@@ -223,6 +235,12 @@ def _snapshot(s, live, *, include_reports):
 
 def status(s, live=False):
     data = _snapshot(s, live, include_reports=True)
+    data["workflows"] = [
+        row["request_id"]
+        for row in s.rows(
+            "SELECT substr(key,10) request_id FROM metadata WHERE key GLOB 'workflow:*' ORDER BY rowid DESC"
+        )
+    ]
     data["history"] = s.rows("""SELECT e.*,a.display_name FROM events e
            LEFT JOIN tasks t ON t.id=e.task_id LEFT JOIN sessions a ON a.id=t.attempt_id
            ORDER BY e.id DESC LIMIT 120""")

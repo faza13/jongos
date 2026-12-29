@@ -785,7 +785,7 @@ test('Monitor distinguishes local quota, expired periods, missing counters and m
         primary:{used_percent:30,window_minutes:300,resets_at:Math.ceil(Date.now()/1000)+1000},
         secondary:{used_percent:91,window_minutes:10080,resets_at:10}},
       sessions:[{display_name:'Claudia',total_tokens:1000,input_tokens:900,output_tokens:100,cached_input_tokens:800},
-        {display_name:'Bea',total_tokens:null}]})}
+        {display_name:'Bea',task_id:'t9',task_count:1,duration_seconds:3602,cpu_percent:122.4,rss_bytes:4194304,total_tokens:null}]})}
   }
   let pending
   const cx={spawn(fn){pending=fn(cx)},notify(){}}
@@ -797,6 +797,7 @@ test('Monitor distinguishes local quota, expired periods, missing counters and m
   assert.ok(texts.includes('15.400') && texts.includes('1.000') && texts.includes('Belum terukur'))
   assert.ok(texts.includes('1/2 sesi aktif terukur') && texts.some(text=>text.startsWith('Sisa 70%')))
   assert.ok(texts.includes('Kuota 5 jam terpakai') && texts.some(text=>text.includes('Periode berakhir')))
+  assert.ok(texts.includes('Durasi 1j 0m 2d · 1 tugas') && texts.includes('CPU 122,4% · RAM 4 MiB'))
   assert.ok(!texts.includes('91%') && texts.includes('Disk tersisa 12 GB'))
   assert.ok(texts.some(s=>s.includes('Sisa 12 GB dari 200 GB')))
   exec=async()=>({code:1})
@@ -832,4 +833,156 @@ test('Title bar monitors even with a hidden sidebar and avoids repeated warning 
   view.closed=true
   await poll()
   assert.equal(count,5)
+})
+
+test('Diff Viewer binds the confirmed decision to one preview and highlights violations', async t=>{
+  const task={id:'t1',checkout:'/tmp/edit',project:'ui',state:'done',title:'Ubah'}
+  const data={...JSON.parse(panel()),tasks:[task],workers:[],decisions:[]}
+  const {view,render}=await createPanel('Board',data)
+  view.detail={id:'t1'}
+  const previous=exec, calls=[]
+  t.after(()=>{exec=previous})
+  let pending
+  const cx={spawn(fn){pending=fn(cx)},notify(){}}
+  const preview={task_id:'t1',fingerprint:'hash1',files:[{path:'a.txt',status:'modified',diff:'-a\n+b'}],
+    can_apply:false,can_reject:false,violations:['Di luar cakupan']}
+  exec=async (_,args)=>{
+    if(args[0]==='dashboard') return {code:0,stdout:JSON.stringify(data)}
+    calls.push(args)
+    return {code:0,stdout:JSON.stringify(args[2]==='--preview'?preview:{decision:'applied'})}
+  }
+  async function click(id) {clicks.get(id)(null,cx);await pending;render()}
+  render()
+  await click('preview-diff')
+  assert.ok(texts.includes('+b') && texts.includes('Di luar cakupan') && !clicks.has('apply-diff'))
+  Object.assign(preview,{can_apply:true,can_reject:true,violations:[]})
+  await click('preview-diff')
+  await click('reject-diff')
+  await click('cancel-diff')
+  await click('apply-diff')
+  const old=clicks.get('confirm-diff')
+  await click('preview-diff')
+  old(null,cx)
+  assert.equal(calls.length,3)
+  await click('apply-diff')
+  await click('confirm-diff')
+  assert.deepEqual(calls[3],['diff','t1','--apply','hash1'])
+  assert.ok(texts.includes('Perubahan diterapkan ke sumber.'))
+})
+
+test('Review activation and applying related tasks use the displayed revision and group',async ()=>{
+  const task={id:'t1',checkout:'/tmp/edit',project:'ui',state:'queued',mode:'write',revision:3,title:'Ubah'}
+  const {view,render}=await createPanel('Board',{...JSON.parse(panel()),tasks:[task],workers:[],decisions:[]})
+  view.detail={id:'t1'}
+  const calls=[]
+  view.sync=(_,action)=>calls.push(action)
+  const click=id=>{clicks.get(id)(null,{notify(){}});render()}
+  render()
+  click('enable-review')
+  assert.deepEqual(calls.shift().args,['code-review','enable','t1','3'])
+  click('preview-diff')
+  const preview={task_id:'t1',files:[],fingerprint:'one',can_apply:false,can_reject:true,related_ids:['t2']}
+  calls.shift().result(preview)
+  render()
+  assert.ok(!clicks.has('apply-diff'))
+  click('group-diff')
+  const group=calls.shift()
+  assert.deepEqual(group.args,['diff','t1','--preview','--group'])
+  group.result({...preview,related_ids:null,task_ids:['t1','t2'],can_apply:true,can_reject:false,fingerprint:'both'})
+  render()
+  assert.ok(texts.some(t=>t.includes('t1, t2')) && !clicks.has('reject-diff'))
+  click('apply-diff')
+  click('confirm-diff')
+  assert.deepEqual(calls.shift().args,['diff','t1','--apply','both','--group'])
+})
+
+test('Cleanup protects unavailable copies and confirms only selected IDs',async t=>{
+  const {view,render}=await createPanel('Monitor',{limits})
+  const calls=[]
+  view.sync=(_,action)=>calls.push(action)
+  const click=id=>{clicks.get(id)(null,{notify(){}});render()}
+  render()
+  click('preview-cleanup')
+  assert.deepEqual(calls[0].args,['cleanup','--preview'])
+  calls[0].result({digest:'digest',sessions:[],reclaimable_bytes:16,checkouts:[
+    {id:'a',project:'api',removable:false,reason:'Sesi aktif'},
+    {id:'b',project:'ui',removable:true,size_bytes:16}]})
+  render()
+  assert.ok(texts.includes('Sesi aktif') && !clicks.has('pick-a'))
+  click('pick-b')
+  click('delete-selection')
+  assert.equal(calls.length,1)
+  click('confirm-cleanup')
+  assert.deepEqual(calls[1].args,['cleanup','--apply','--confirm','digest','--id','b'])
+})
+
+test('Workflow template can be edited and previewed before queue and start', async ()=>{
+  const {view,render}=await createPanel('Board',{projects:[{alias:"api"}]})
+  const calls=[]
+  view.sync=(_,action)=>calls.push(action)
+  const field=()=>{let value='';return {value:()=>value,set_value:v=>{value=v}}}
+  view.flowFields=Object.fromEntries(['request','project','job','brief','depends_on','paths','priority'].map(k=>[k,field()]))
+  const click=id=>{assert.ok(clicks.has(id),id);clicks.get(id)(null,{notify(){}});render()}
+  render()
+  click('open-flow')
+  assert.deepEqual(calls[0].args,['workflow','templates'])
+  calls[0].result({templates:[{id:'feature',name:'Implementasi fitur'}]})
+  view.flowFields.request.set_value('R1')
+  render()
+  click('template-feature')
+  assert.deepEqual(calls[1].args,['workflow','template','feature','R1','api'])
+  calls[1].result({request_id:'R1',stages:[{id:'be',project:'api',job:'BE',brief:'Kerjakan',depends_on:[]}]})
+  render()
+  click('edit-be')
+  view.flowFields.job.set_value('DATA')
+  view.flowFields.paths.set_value('a.txt, b.txt')
+  render()
+  click('save-stage')
+  click('preview-flow')
+  const args=calls[2].args
+  assert.deepEqual(args.slice(0,3),['workflow','preview','--draft-json'])
+  const draft=JSON.parse(args[3])
+  assert.equal(draft.stages[0].job,'DATA')
+  assert.deepEqual(draft.stages[0].paths,['a.txt','b.txt'])
+  const data={request_id:'R1',levels:[['be']],stages:[{...draft.stages[0],blocked_by:[],blockers:[],state:'draft'}]}
+  calls[2].result(data)
+  render()
+  click('create-flow')
+  assert.deepEqual(calls[3].args,['workflow','create','--draft-json',args[3]])
+  calls[3].result({...data,snapshot:'v',stages:[{...data.stages[0],revision:1,state:'queued',blockers:['Antrean manual']}]})
+  render()
+  assert.ok(texts.includes('Antrean manual'))
+  click('start-flow')
+  assert.deepEqual(calls[4].args,['workflow','start','R1','--expected','v'])
+})
+
+test('Project Memory uses the selected alias and requires approval again after editing', async ()=>{
+  const {view,render}=await createPanel('Board',{projects:[{alias:'api'},{alias:'ui'}]})
+  let value=''
+  view.note={value:()=>value,set_value:v=>{value=v}}
+  const calls=[]
+  view.sync=(_,action)=>calls.push(action)
+  const click=id=>{assert.ok(clicks.has(id),id);clicks.get(id)(null,{notify(){}});render()}
+  render()
+  click('open-notes')
+  click('notes-api')
+  assert.deepEqual(calls[0].args,['memory','list','api'])
+  const note={id:'n1',kind:'api',approved:1,text:'GET /a',revision:2}
+  calls[0].result([note])
+  render()
+  click('edit-note-n1')
+  value='GET /b'
+  render()
+  click('save-note')
+  assert.deepEqual(calls[1].args,['memory','edit','--','api','n1','2','GET /b'])
+  calls[1].result({...note,approved:0,text:value,revision:3})
+  render()
+  click('approve-note-n1')
+  assert.deepEqual(calls[2].args,['memory','approve','--','api','n1','3'])
+  calls[2].result({...note,approved:1,text:'GET /b',revision:4})
+  render()
+  click('remove-note-n1')
+  assert.equal(calls.length,3)
+  click('delete-note')
+  assert.deepEqual(calls[3].args,['memory','delete','--','api','n1','4'])
 })

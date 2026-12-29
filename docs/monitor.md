@@ -4,6 +4,25 @@
 
 Buka **Herdr → Ork → Monitor**. Dari **Board** kamu juga bisa mengeklik **Slot worker · semua proyek** atau peringatan di bawah daftar tab. Angka di Monitor berlaku untuk semua proyek dalam satu lokasi data Ork, meski kamu sedang memfilter Board.
 
+![Monitor dengan satu worker dan contoh pengaturan batas di sebelah kanan](monitor.png)
+
+Herdr menampilkan data simulasi pada gambar ini. Di kiri, satu dari empat slot terpakai. Di kanan, perubahan batas menjadi enam masih berupa draf.
+
+## Memeriksa satu worker
+
+Di bagian **Token Ork**, cari nama worker. Jalankan `ork usage` untuk melihat angka di `sessions`.
+
+| Panel | Arti |
+|---|---|
+| Durasi | Waktu sejak proses Codex berjalan, termasuk waktu siaga. Nilai CLI dalam `duration_seconds`. |
+| Jumlah tugas | Satu penugasan per sesi worker aktif. Di CLI, `task_count` untuk koordinator bernilai nol. |
+| CPU | Persentase proses dari `ps` dalam `cpu_percent`. Nilai bisa melampaui 100% bila beberapa inti digunakan. |
+| RAM | Memori fisik proses (RSS) dalam MiB. Nilai CLI dalam `rss_bytes`. |
+
+Ork hanya mengukur proses Codex worker yang bisa dicocokkan ke satu sesi terverifikasi. Proses anak seperti perintah tes tidak dijumlahkan. Tanda **—** atau **belum terukur** berarti sampel tidak tersedia. Tanpa data tarif yang memadai, biaya tetap tidak tersedia.
+
+Jika ruang menipis, buka **Salinan kerja → Periksa ruang**. Periksa lokasi dan alasan perlindungan sebelum [menghapus pilihan](cleanup.md).
+
 ## Mengatur batas
 
 Pilih **Atur batas**, gunakan **−** dan **+**, lalu pilih **Simpan**. Pilih **Batal** untuk membuang draf. Jika terminal lain mengubah pengaturan saat draf terbuka, batalkan dan buka kembali agar pengaturan terbaru tetap aman.

@@ -5,7 +5,7 @@ import secrets
 import sqlite3
 import subprocess
 import tempfile
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -178,6 +178,19 @@ class Store:
                     self.sql("PRAGMA user_version=4")
                     self.event(None, "registry", "Persetujuan otomatis berdasarkan file tugas")
         # Additive so registered workers from v4 can acknowledge a revised brief in place.
+        self.sql("""CREATE TABLE IF NOT EXISTS project_notes(
+            id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects,
+            kind TEXT NOT NULL, text TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
+            approved INTEGER NOT NULL DEFAULT 0)""")
+        self.sql(
+            "CREATE INDEX IF NOT EXISTS project_notes_by_alias ON project_notes(project,approved)"
+        )
+        self.sql("""CREATE TABLE IF NOT EXISTS messages(
+            event_id INTEGER PRIMARY KEY REFERENCES events, request_id TEXT NOT NULL,
+            sender TEXT NOT NULL REFERENCES sessions, message_id TEXT NOT NULL,
+            target_task TEXT NOT NULL REFERENCES tasks, reply_to INTEGER REFERENCES messages,
+            message TEXT NOT NULL, UNIQUE(sender,message_id))""")
+        self.sql("CREATE INDEX IF NOT EXISTS request_messages ON messages(request_id,event_id)")
         self.sql("""CREATE TABLE IF NOT EXISTS steering(
             attempt_id TEXT NOT NULL REFERENCES sessions, message_id TEXT NOT NULL,
             message TEXT NOT NULL, revision INTEGER NOT NULL, event_id INTEGER NOT NULL UNIQUE REFERENCES events,
@@ -195,6 +208,9 @@ class Store:
         self.sql("""CREATE TABLE IF NOT EXISTS schedules(
             task_id TEXT PRIMARY KEY REFERENCES tasks, revision INTEGER NOT NULL,
             priority INTEGER NOT NULL CHECK(priority BETWEEN 0 AND 100), error TEXT)""")
+        from . import reviews
+
+        reviews.setup(self)
         # Existing coordinators may still run the four-slot code in memory.
         # Enforce a lowered limit even before they are refreshed.
         self.sql("""CREATE TRIGGER IF NOT EXISTS enforce_worker_limit
@@ -403,7 +419,8 @@ class Store:
         if paths is not None:
             need(mode == "write", "Tugas baca tidak menerima paths")
             paths = scoped_paths(paths)
-        with self.tx():
+        # A workflow creates its entire graph in one enclosing transaction.
+        with nullcontext() if self.db.in_transaction else self.tx():
             self.project(project)
             existing = self.one(
                 "SELECT * FROM tasks WHERE request_id=? AND project=? AND slice_id=?",

@@ -106,9 +106,11 @@ Ikon **↻** dengan keterangan **Segarkan** membaca ulang data lokal. Untuk meng
 ![Tombol Ork di kanan atas, ikon Segarkan dan panah penutup di bawahnya](docs/sidebar.png)
 
 - **Board** menampilkan agen, tugas, dan pesan yang belum dikonfirmasi. Klik kartu untuk melihat izin tulis otomatis, daftar file, lokasi salinan, hasil tes dan bukti. Status proses bisa siaga sementara tugas masih menunggu keputusan.
+- Dari **Board**, buka [Alur kerja dan templat](docs/workflow.md) untuk menyusun tahap paralel dan dependensi. Gunakan [Memori proyek](docs/kolaborasi.md) untuk menyetujui catatan. Worker dalam satu permintaan dapat bertukar pesan teknis yang juga terlihat oleh Claudia.
+- Di **Detail tugas**, [aktifkan review kode](docs/review.md) sebelum laporan pertama. Setelah review akhir, [Lihat diff](docs/diff.md) untuk menerima atau menolak hasil.
 - **Inbox** menampilkan pertanyaan, pilihan, riwayat jawaban, ide dan referensi. Pilih satu opsi lalu klik **Kirim jawaban**. Koordinator meneruskan keputusan ke worker asal. Dialog kepercayaan folder dan izin alat tetap muncul langsung di tab Codex terkait.
 - **Kanban** mengelompokkan pekerjaan berdasarkan status. **History** menampilkan durasi rata-rata, waktu tunggu keputusan, token Ork yang tercatat dan riwayat.
-- **Monitor** menampilkan slot worker, ruang disk data Ork, beban CPU komputer, kuota Codex lokal dan token per sesi Ork. Klik **Atur batas** untuk mengubah kapasitas dan ambang peringatan. Bawaan disk 90% terpakai dan CPU 90% selama sekitar 20 detik. [Panduan Monitor](docs/monitor.md).
+- **Monitor** menampilkan slot worker, ruang disk data Ork, beban CPU komputer, kuota Codex lokal, token per sesi serta durasi, CPU dan RAM tiap worker yang terukur. Pilih [Salinan kerja → Periksa ruang](docs/cleanup.md) untuk melihat salinan yang bisa dihapus. Klik **Atur batas** untuk mengubah kapasitas dan ambang peringatan. Bawaan disk 90% terpakai dan CPU 90% selama sekitar 20 detik. [Panduan Monitor](docs/monitor.md).
 - Gunakan **Segarkan** untuk memperbarui kondisi proses yang berubah di luar Ork. Tombol **Intip** dan **Fokus** memeriksa ulang identitas terminal. Jika ragu, periksa `ork recover --preview`.
 
 ## Dua repo dalam satu permintaan
@@ -146,7 +148,8 @@ Contoh pesan untuk Claudia
 1. Claudia mengenali permintaan analisis atau perubahan. Untuk analisis, worker membaca proyek tanpa membuat salinan. Jika cakupan perubahan belum jelas, Claudia dapat meminta worker baca menemukan file yang relevan.
 2. Claudia membuat tugas perubahan melalui MCP `create_task` dengan `mode=write` dan daftar file relatif di `paths`. Ork memeriksa lokasi, mencatat basis dan izin, lalu membuat worktree Git terpisah atau salinan folder biasa. Tugas bisa langsung dijalankan tanpa `ork approve-write`.
 3. Lihat **Herdr → Board → Detail tugas**. Label **Izin tulis otomatis** menampilkan jumlah file. Daftar file dan folder kerja ada di bawahnya. Claudia mengulas laporan, bukti dan tes. Ork memeriksa perubahan terhadap cakupan yang dicatat.
-4. Jika ada beberapa tugas tulis dalam satu permintaan, jalankan tes gabungan pada salinan yang sesuai. Setelah semua laporan siap dan tes gabungan lulus, buka salah satu tugas berstatus **Ditinjau**, isi **Tes gabungan** dengan nama tes dan bukti, lalu pilih **Catat tes lulus**. Claudia menerima hasilnya. Langkah ini memverifikasi hasil gabungan dan hanya diperlukan untuk beberapa tugas tulis. Satu tugas tulis dapat langsung ditinjau.
+4. Jika ada beberapa tugas tulis dalam satu permintaan, jalankan tes gabungan pada salinan yang sesuai. Setelah semua laporan siap dan tes gabungan lulus, buka salah satu tugas berstatus **Ditinjau**, isi **Tes gabungan** dengan nama tes dan bukti, lalu pilih **Catat tes lulus**. Claudia menerima hasilnya. Langkah ini memverifikasi hasil gabungan dan hanya diperlukan untuk beberapa tugas tulis. Satu tugas tulis dapat ditinjau setelah pemeriksaan yang aktif lulus.
+5. Setelah review akhir, pilih **Lihat diff**. Jika ada beberapa hasil untuk proyek yang sama, klik **Tinjau bersama**. Periksa file sebelum memilih **Terima → Terapkan ke sumber** atau **Tolak → Konfirmasi tolak**.
 
 **Jika tugas lama tertahan di antrean**, minta Claudia melanjutkan ID tugas yang sama. Untuk tugas tulis dengan `approval=needs_scope`, Claudia menentukan file yang relevan dan menyertakannya saat `dispatch`. Ork menyiapkan izin otomatis dan salinan kerja tanpa tugas pengganti atau persetujuan terminal. Jika worker sudah berjalan, Claudia cukup mengikuti perkembangannya.
 
@@ -189,4 +192,4 @@ node --test tests/panel.mjs
 herdr-app check herdr/mods/ork-codex
 ```
 
-Pengujian Python menggunakan repo sementara dan simulasi konektor. Node dipakai untuk pengujian model panel saja. Lihat [catatan verifikasi](docs/verification.md) untuk hasil terpisah pada terminal nyata.
+Pengujian Python menggunakan repo sementara dan simulasi konektor. Node menguji tampilan, interaksi dan perintah panel dengan antarmuka Herdr yang disimulasikan. Lihat [catatan verifikasi](docs/verification.md) untuk hasil terpisah pada terminal nyata.

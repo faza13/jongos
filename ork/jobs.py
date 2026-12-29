@@ -3,13 +3,17 @@ import json
 from collections import deque
 from pathlib import Path
 
+from . import reviews
 from .store import clean, encode, git, need, now, slug, uid
 
 
-def _validate_evidence(root, evidence):
+def _validate_evidence(root, evidence, *, review=None):
     for item in evidence:
         rel = Path(item["path"])
         path = root / rel
+        if review and not path.exists() and item["path"] in review["changed_files"]:
+            reviews.validate_deleted_line(review, item)
+            continue
         need(
             not rel.is_absolute()
             and ".." not in rel.parts
@@ -38,10 +42,16 @@ class Agent:
         return a, t
 
     def assignment(self):
+        from .memory import approved
+        from .messages import peers
+
         a, t = self.context()
         grant = self.s.one("SELECT paths FROM grants WHERE task_id=?", t["id"], optional=True)
         return {
             "task_id": t["id"],
+            "request_id": t["request_id"],
+            "peers": peers(self.s, t),
+            "project_memory": approved(self.s, t["project"]),
             "attempt_id": a["id"],
             "project": t["project"],
             "display_name": a["display_name"],
@@ -54,6 +64,7 @@ class Agent:
             "state": t["state"],
             "paths": json.loads(grant["paths"]) if grant else [],
             "dependency_results": dependency_results(self.s, t),
+            **reviews.assignment(self.s, t),
         }
 
     def ack(self, revision):
@@ -62,7 +73,11 @@ class Agent:
             need(revision == a["brief_rev"], "Revisi tidak cocok")
             if a["ack"] != revision:
                 self.s.sql("UPDATE sessions SET ack=? WHERE id=?", (revision, self.sid))
-                self.s.sql("UPDATE deliveries SET state='acked' WHERE target=?", (self.sid,))
+                self.s.sql(
+                    """UPDATE deliveries SET state='acked' WHERE target=?
+                    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.event_id=deliveries.event_id)""",
+                    (self.sid,),
+                )
                 if t["state"] == "running":
                     from .steering import announce_receipts
 
@@ -150,8 +165,14 @@ class Agent:
         body = clean(encode(report), 128000)
         with self.s.tx():
             a, t = self.context()
-            old = self.s.one("SELECT body FROM reports WHERE attempt_id=?", self.sid, optional=True)
+            old = self.s.one(
+                "SELECT attempt_id,body FROM reports WHERE attempt_id=? OR id=?",
+                self.sid,
+                report_id,
+                optional=True,
+            )
             if old:
+                need(old["attempt_id"] == self.sid, "ID laporan sudah dipakai. Gunakan ID baru.")
                 need(old["body"] == body, "Laporan sudah diserahkan")
                 return {"recorded": report_id}
             need(
@@ -165,11 +186,19 @@ class Agent:
                     evidence or any(c["result"] == "PASS" for c in checks),
                     "Sertakan bukti file atau hasil pemeriksaan yang lulus.",
                 )
-                _validate_evidence(Path(a["root"]), evidence)
+                review = reviews.target(self.s, t) if outcome == "ISSUES" and evidence else None
+                _validate_evidence(Path(a["root"]), evidence, review=review)
             self.s.sql("INSERT INTO reports VALUES(?,?,?)", (report_id, self.sid, body))
+            if reviews.finish(self.s, t, report):
+                return {"recorded": report_id}
             self.s.change(
                 t["id"], "blocked" if outcome == "BLOCKED" else "review", summary[:600], "lead"
             )
+            queued = reviews.enqueue(self.s, t, report)
+        if queued:
+            from .scheduler import drain
+
+            drain(self.s)
         return {"recorded": report_id}
 
 
@@ -185,6 +214,12 @@ def checkout_changes(s, task, root, base, paths):
 
 
 def _write_result(s, task, report_id=None):
+    result, payload = _write_snapshot(s, task, report_id)
+    reviews.require_pass(s, task, result, payload)
+    return result, payload
+
+
+def _write_snapshot(s, task, report_id=None):
     """Verify and serialize one output in the existing integration digest format."""
     row = s.one(
         """SELECT a.id,a.root,a.base_sha,r.id report_id,r.body,g.paths,d.digest
@@ -262,6 +297,8 @@ def _dependency_chain(s, task):
 
 
 def dependency_results(s, task):
+    if task["state"] == "queued":
+        reviews.target(s, task)
     results = []
     for dep, direct in _dependency_chain(s, task):
         result, _ = _write_result(s, dep)
@@ -362,7 +399,11 @@ def review(s, task_id, report_id, verdict):
                 )
             else:
                 dependency_results(s, t)
-                _write_result(s, t, report_id)
+                _, payload = _write_result(s, t, report_id)
+                s.sql(
+                    "INSERT INTO metadata(key,value) VALUES(?,?)",
+                    ("reviewed:" + task_id, hashlib.sha256(payload).hexdigest()),
+                )
         else:
             dependency_results(s, t)
         s.change(task_id, "done", clean(verdict, 1000))

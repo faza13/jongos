@@ -8,6 +8,23 @@ Tiga tangkapan layar arsip yang dirujuk [log keputusan](decisions.tsv) disimpan 
 
 Lingkungan uji memakai macOS, Python 3.12.13, Herdr Core 0.1.23, Herdr App 0.1.21 dan Codex CLI 0.180.0. Seluruh koordinator dan worker menggunakan Codex. Tidak ada pembanding model lain. Hasil waktu mencakup dialog izin, jeda pemeriksaan dan periode pengembangan.
 
+## Delapan fitur lanjutan
+
+Pemeriksaan untuk ORK-003 hingga ORK-006 serta ORK-008 hingga ORK-011 dilakukan setelah perubahan Smart Queue. Catatan versi terdahulu tetap menggambarkan kondisi saat pengujian masing-masing.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python3 -B -m unittest discover -s tests -v` | 306 tes lulus. Basis data, repo Git, worktree dan folder sementara dipakai untuk memeriksa perubahan file serta pemulihan. Peluncuran agen Ork, pembacaan proses dan laporan worker memakai simulasi dalam tes terkait. |
+| `node --test tests/panel.mjs` | 42 tes lulus. Termasuk penyuntingan templat dan memori, aktivasi reviewer, konfirmasi pratinjau tunggal dan gabungan serta pilihan pembersihan. Aksi panel dijalankan dengan pengganti antarmuka Herdr. |
+| `uvx --offline ruff check .` dan `uvx --offline ruff format --check .` | Pemeriksaan kode dan format lulus. |
+| `herdr-app check herdr/mods/ork-codex` | Mod sumber dan mod terpasang lulus pemeriksaan. Setelah `python3 -B install.py`, seluruh 13 file panel dan layout yang dipasang cocok dengan sumber. `ork doctor` melaporkan `database=ok`. |
+
+**Uji CLI terpasang.** Dengan `ork --home` dan proyek folder sementara, pengujian mendaftarkan alias, membuat dan menyetujui catatan, membaca lima templat, lalu membuat alur fitur. BE dan FE berada pada tingkat pertama, disusul QA, review dan dokumentasi. Review kode aktif sebelum penjadwalan. Diff menolak penerapan tugas yang masih antre dan pratinjau pembersihan melindungi salinannya. Tidak ada sesi yang dibuat dan sumber tetap utuh.
+
+**Bukti tampilan.** [Monitor dan Atur batas](monitor.png) serta [pratinjau alur dan diff](workflow.png) dirender oleh Herdr App dalam profil uji terpisah dengan data simulasi. Gambar menunjukkan tampilan panel. Interaksi tombol diuji melalui Node. Alur lengkap dari permintaan ke Claudia hingga penerapan hasil beberapa worker Codex belum dijalankan langsung dengan fitur baru. Biaya aktual juga belum diukur.
+
+**Kasus regresi.** [Pesan](../tests/test_messages.py) menguji balasan langsung ke Claudia dan isolasi permintaan. [Memori](../tests/test_memory.py) menguji persetujuan ulang. [Review](../tests/test_reviews.py) memeriksa temuan pada file terhapus. [Workflow](../tests/test_workflow.py) memeriksa penggantian tahap setelah revisi tanpa melewati reviewer. [Diff](../tests/test_changes.py) menguji dua hasil dalam satu sumber, jalur bertabrakan, perubahan setelah pratinjau dan pemulihan saat penulisan gagal. [Pembersihan](../tests/test_cleanup.py) menguji penghapusan terbatas pada salinan terpilih dan perlindungan sesi. [Pelacakan](../tests/test_tracker.py) menguji proses yang tidak bisa diatribusikan. [Uji lintas fitur](../tests/test_backlog.py) juga memeriksa agar jadwal usang tidak meluncurkan tugas.
+
 ## Refactor sesi dan Board
 
 Delapan tes tambahan lulus pada kode awal dan setelah refactor. Jalankan `python3 -B -m unittest tests.test_recovery tests.test_dashboard tests.test_scheduler` untuk memeriksa perilaku yang dipertahankan. [Tes pemulihan](../tests/test_recovery.py) membedakan tindakan operator dan Claudia. [Tes Board](../tests/test_dashboard.py) juga memeriksa tugas yang lebih lama dari 250 baris yang ditampilkan. [Tes Smart Queue](../tests/test_scheduler.py) mencakup prioritas nol, jeda dan pengambilan tugas.

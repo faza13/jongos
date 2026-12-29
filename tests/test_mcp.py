@@ -8,7 +8,16 @@ class Roles(Base):
         actions = tools(self.s, sid)
         self.assertEqual(
             set(actions),
-            {"assignment", "ack", "progress", "request_decision", "submit_report", "pstack_read"},
+            {
+                "assignment",
+                "ack",
+                "progress",
+                "request_decision",
+                "submit_report",
+                "pstack_read",
+                "messages",
+                "send_message",
+            },
         )
         self.assertNotIn("answer", actions)
 

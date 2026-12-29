@@ -5,8 +5,29 @@ import sqlite3
 import subprocess
 import sys
 
-from . import dashboard, guidance, hc, jobs, limits, mcp, scheduler
+from . import (
+    changes,
+    cleanup,
+    dashboard,
+    guidance,
+    hc,
+    jobs,
+    limits,
+    mcp,
+    memory,
+    reviews,
+    scheduler,
+    workflow,
+)
 from .store import Store, clean, need
+
+MODULES = {
+    "memory": memory,
+    "code-review": reviews,
+    "diff": changes,
+    "cleanup": cleanup,
+    "workflow": workflow,
+}
 
 
 def handle(s, a):
@@ -30,6 +51,8 @@ def handle(s, a):
             ),
             "Gunakan terminal kontrol terpisah",
         )
+    if cmd in MODULES:
+        return MODULES[cmd].handle(s, a)
     if cmd == "limits":
         return limits.configure(s, changes, expected_version=a.expected_version)
     if cmd == "usage":
@@ -186,6 +209,8 @@ def main():
             p.add_argument(field, type=int if field == "revision" else str)
         return p
 
+    for module in MODULES.values():
+        module.add_commands(commands)
     add("doctor")
     p = add("limits")
     p.description = "Lihat atau ubah kapasitas worker dan ambang peringatan di lokasi data Ork ini."
