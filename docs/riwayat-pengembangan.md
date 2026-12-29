@@ -6,6 +6,10 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Perencanaan verifikasi dan alat proyek
+
+Pada 29 Desember 2026, [backlog PStack dan Build the Lever](backlog.md#usulan-pstack-dan-build-the-lever) mencatat 20 usulan ORK-028 sampai ORK-047. Audit menemukan bahwa hasil QA dan isi file yang diuji belum selalu menentukan keputusan review. Enam usulan P0 mendahulukan pembuktian hasil tugas. Sembilan usulan P1 mencakup alat proyek, peta fitur, reproduksi dan perbaikan. Lima usulan P2 mencakup mutu, performa dan evaluasi kapasitas. Setiap usulan memiliki dependensi dan kriteria selesai yang bisa diuji. Pencatatan ini tidak menjadwalkan tugas atau mengubah perilaku aplikasi.
+
 ### Empat fitur lanjutan
 
 - **ORK-026.** [Serah terima](serah-terima.md) membantu melanjutkan tugas terhambat tanpa kehilangan perubahan lokal. Setelah pratinjau dan konfirmasi, worker pengganti menerima izin, folder, progres, keputusan, temuan dan langkah tersisa. History memakai identitas sesi saat event dibuat. Pemulihan memeriksa sesi yang aktif pada awal pemindaian dan mengabaikan penutupan ganda serta karantina yang sudah usang agar pengganti tetap berjalan.

@@ -5,7 +5,8 @@ Ork menjalankan beberapa agen Codex di Herdr. **Claudia** adalah koordinator yan
 | Saya ingin… | Buka |
 |---|---|
 | Mengetahui perubahan terbaru dan rilis sebelumnya | [Riwayat pengembangan dan batas pengujian](riwayat-pengembangan.md) |
-| Melihat prioritas fitur, kriteria selesai dan pekerjaan yang ditutup | [Backlog pengembangan Ork](backlog.md) |
+| Melihat usulan verifikasi, alat proyek, perbaikan dan pengukuran beserta prioritas dan kriteria selesai | [Backlog PStack dan Build the Lever](backlog.md#usulan-pstack-dan-build-the-lever) |
+| Menelusuri fitur yang sudah selesai dan panduan terkait | [Riwayat backlog Ork](backlog.md#empat-fitur-lanjutan-yang-sudah-tersedia) |
 | Memasang Ork dan mencoba tugas pertama | [Panduan penggunaan dari awal sampai review](panduan-penggunaan.md) |
 | Melanjutkan tugas terhambat dari salinan terakhir | [Serah terima tugas worker](serah-terima.md) |
 | Membuka tugas dari pemberitahuan di macOS | [Notifikasi tugas](notifikasi.md) |

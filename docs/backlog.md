@@ -2,7 +2,204 @@
 
 [Indeks dokumentasi](README.md) · [Riwayat pengembangan](riwayat-pengembangan.md) · [Hasil verifikasi](verification.md)
 
-Per 29 Desember 2026, **26 fitur sudah diimplementasikan** dan **tidak ada usulan tersisa**. ORK-007 [dikeluarkan dari daftar](riwayat-pengembangan.md#perubahan-sebelumnya). Nomor dan ID tetap mengikuti daftar awal.
+Per 29 Desember 2026, **20 usulan menunggu penjadwalan** dan [26 fitur sudah tersedia](#empat-fitur-lanjutan-yang-sudah-tersedia). ORK-007 tetap [dikeluarkan dari daftar](riwayat-pengembangan.md#perubahan-sebelumnya). ID lama dipertahankan.
+
+## Usulan PStack dan Build the Lever
+
+Audit pada revisi `dea384d` menemukan dua kondisi yang perlu ditangani lebih dulu. Dalam simulasi review, tugas tulis tunggal bisa mencapai `done` meski QA browser gagal jika worker hanya mencantumkan cek yang lulus. Isi file juga bisa berubah antara pengujian dan review tanpa mengubah daftar file. Fase pertama mengikat keputusan review dengan bukti pengujian pada isi yang tepat.
+
+| Fase | Prioritas pengembangan | ID | Jumlah | Hasil yang dituju |
+|---|---|---|---:|---|
+| [1. Verifikasi setiap tugas](#fase-1-verifikasi-setiap-tugas) | P0 · Dahulukan | ORK-028–033 | 6 | Reviewer dapat memastikan syarat wajib lulus pada versi yang akan diterapkan. |
+| [2. Alat dan peta fitur proyek](#fase-2-alat-dan-peta-fitur-proyek) | P1 · Tinggi | ORK-034–038 | 5 | Worker baru dapat menemukan, menjalankan dan mengulang skenario proyek. |
+| [3. Reproduksi dan perbaikan](#fase-3-reproduksi-dan-perbaikan) | P1 · Tinggi | ORK-039–042 | 4 | Agen dapat mengulang masalah, menguji perbaikan dan menjaga tes tetap relevan. |
+| [4. Mutu dan kapasitas](#fase-4-mutu-dan-kapasitas) | P2 · Lanjutan | ORK-043–047 | 5 | Tim dapat menilai kualitas, kinerja dan kebutuhan kapasitas berdasarkan pengukuran. |
+
+Prioritas di atas mengatur pengembangan produk. [Smart Queue](smart-queue.md#urutan-dan-izin) tetap memakai prioritas tugas 0–100. Semua butir ORK-028 sampai ORK-047 berstatus **Usulan**. Dependensi menunjukkan pekerjaan yang diperlukan agar kriteria selesai dapat dibuktikan. Nomor tiket tetap saat urutan kerja berubah.
+
+**Kriteria selesai.** Setiap kotak di bawah adalah satu pemeriksaan. Centang setelah ada bukti yang bisa diulang. Untuk menerapkan *Build the Lever*, mulai dari satu kasus nyata, gunakan atau buat alat paling sederhana yang bisa membuktikannya, lalu minta reviewer mengulang kasus itu. Catat perintah, revisi, hasil, batas simulasi dan tautan tes di [dokumentasi verifikasi](verification.md). Ikuti [aturan dokumentasi dan checksum](../AGENTS.md). Pertahankan izin per file, sesi aktif serta persetujuan pengguna untuk tes gabungan, penerapan dan publikasi.
+
+## Fase 1 Verifikasi setiap tugas
+
+### ORK-028 Rencana tes per kriteria
+
+**P0** · Tanpa dependensi baru. Perluas [draf Claudia](workflow.md#merencanakan-pekerjaan-dengan-claudia) agar pengguna tahu perilaku apa yang harus terbukti sebelum worker mulai.
+
+- [ ] Ork memilih tes awal berdasarkan jenis tugas, daftar file dan aturan proyek yang sudah ditinjau. Dengan masukan dan versi aturan yang sama, daftar tes dan alasan pemilihannya tetap sama.
+- [ ] Pratinjau tugas tunggal dan workflow menampilkan setiap kriteria, ID skenario, versi rencana, hasil yang diharapkan, sifat wajib atau opsional dan cara pemeriksaan otomatis atau manual. `test_plan` tetap bisa dibaca sebagai uraian.
+- [ ] Ork menolak ID yang tidak dikenal, duplikat atau usang sebelum eksekusi. Teks tiket, memori, log dan perintah yang baru ditambahkan worker tidak otomatis menjadi perintah tepercaya.
+- [ ] Perubahan pilihan terlihat di pratinjau. Tugas berjalan tetap mengacu ke rencana yang dipilih. Tugas baca, dokumentasi dan tugas lama tanpa rencana tetap bisa ditinjau dengan batas bukti yang jelas.
+
+### ORK-029 Eksekusi tes untuk satu tugas
+
+**P0** · Bergantung pada ORK-028. Gunakan kembali kemampuan [tes gabungan](tes-gabungan.md) untuk menguji pekerjaan sebelum laporan pertama, termasuk saat hanya ada satu tugas tulis.
+
+- [ ] Worker yang sudah mengakui arahan terbaru dapat menjalankan skenario terpilih lewat MCP. Operator dapat mengulangnya lewat CLI pada salinan uji terpisah untuk Git maupun folder biasa. Sumber dan salinan kerja tidak menerima berkas hasil tes.
+- [ ] Setiap eksekusi menghasilkan ID, durasi, perintah yang aman ditampilkan, kode keluar dan hasil per kasus. Bedakan kegagalan perilaku, perintah tidak tersedia, waktu habis dan pembatalan.
+- [ ] Tes bernama hanya lulus jika kasus target benar-benar berjalan dan lulus. Pada [simulasi Inbox](../tests/panel.mjs), kasus asli lulus. Nama tes yang hilang menghasilkan kegagalan meskipun Node mengembalikan kode 0. Asersi yang sengaja dibuat salah juga gagal.
+- [ ] Tes satu tugas tidak menggantikan tes gabungan untuk beberapa tugas tulis. [Uji dua proyek dan dua tugas dalam satu proyek](../tests/test_runs.py) tetap lulus.
+
+### ORK-030 Ikatan bukti dengan isi yang diuji
+
+**P0** · Bergantung pada ORK-029. Simpan sidik jari input sebelum pengujian, terpisah dari sidik jari laporan dan keputusan review.
+
+- [ ] Hasil memuat `run_id`, `task_id`, `attempt_id`, revisi arahan, basis Git atau sidik jari folder, hash isi, versi dan hash rencana serta ID skenario. Untuk aplikasi berjalan, identitas build yang merespons harus dapat dicocokkan.
+- [ ] Ork memeriksa ulang bukti saat tes berakhir, saat `submit_report`, review dependensi, review akhir, pratinjau diff dan penerapan. Perubahan isi di path yang sama membuat bukti `STALE` dan menahan penerapan sampai pengujian ulang.
+- [ ] Perubahan status normal mempertahankan bukti. Arahan baru, penggantian worker, perubahan rencana atau build yang berbeda tidak mewarisi kelulusan lama. [Uji perubahan sesudah review](../tests/test_changes.py) tetap melindungi sumber.
+
+### ORK-031 Pengumpulan dan penelusuran bukti
+
+**P0** · Bergantung pada ORK-030. Satukan hasil CLI, API, tes gabungan dan QA agar reviewer dapat menelusuri setiap keputusan dari [linimasa](kolaborasi.md#linimasa-permintaan).
+
+- [ ] Dari detail tugas, reviewer dapat membuka riwayat per `run_id`, melihat kriteria, harapan, hasil aktual, jumlah kasus lulus, gagal dan dilewati serta membandingkan dua percobaan. CLI dan MCP merujuk ke bukti yang sama.
+- [ ] JSON, cuplikan log dan gambar disimpan di lokasi privat di luar checkout. Rekaman atau trace bila tersedia mencantumkan asalnya. Data rahasia disamarkan sebelum ditampilkan. Pembersihan lingkungan uji mempertahankan bukti.
+- [ ] Artefak wajib yang hilang atau berubah ditandai dan tidak dapat mendukung kelulusan. Laporan membedakan simulasi, eksekusi langsung dan observasi manual, termasuk setelah sesi dilepas.
+
+### ORK-032 Hasil QA browser sebagai syarat review
+
+**P0** · Bergantung pada ORK-031. Hubungkan [QA browser](qa-browser.md) ke kriteria tugas yang diuji, termasuk ketika QA dijalankan oleh worker terpisah.
+
+- [ ] Skenario memeriksa dampak tindakan. Klik **Simpan** saja belum cukup. Pada formulir uji, “Tersimpan” lulus dan “Belum tersimpan” gagal. Bukti menunjukkan langkah, nilai aktual dan PNG.
+- [ ] Hasil QA menyebut tugas pemilik perubahan, percobaan QA, identitas build dan rencana. Bukti proyek lain, build salah atau arahan yang belum diakui tidak dapat memenuhi kriteria tersebut.
+- [ ] Uji alur penulis → QA terpisah → review. QA yang ditunjuk dapat menguji salinan baca terbatas sebelum review dependensi. Tugas turunan biasa tetap menunggu persetujuan. Pratinjau menolak alur yang membuat QA dan review saling menunggu.
+- [ ] Bila QA wajib gagal, Ork menolak kelulusan meski worker hanya mencantumkan `PASS` di `checks` dan menyebut kegagalan di `gaps`. Hasil uji ulang yang sah dapat memenuhi syarat QA. Batas loopback, satu origin, data fiktif dan pemblokiran WebSocket tetap diuji.
+
+### ORK-033 Keputusan review dan konfirmasi manual
+
+**P0** · Bergantung pada ORK-031 dan ORK-032. Terapkan aturan yang sama di [review dependensi](smart-queue.md), [review kode](review.md), review akhir dan [penerapan diff](diff.md).
+
+- [ ] Untuk kriteria otomatis wajib, hanya hasil terbaru yang lengkap dan cocok yang dapat meluluskan tugas. `FAIL`, `SKIP`, `ERROR`, `STALE`, hasil kosong atau masih berjalan menahan kelulusan. Laporan masalah dan hambatan tetap dapat dikirim.
+- [ ] Detail tugas, CLI dan MCP membedakan kelulusan terukur, konfirmasi manual, kegagalan, bukti usang dan pemeriksaan yang belum dijalankan. Setiap penghambat menunjukkan kriteria dan cara mengujinya kembali.
+- [ ] Untuk kriteria yang mengizinkan bukti manual, pengguna mencatat hasil tes terpisah. Jika bertentangan dengan hasil otomatis terakhir, tampilkan keduanya dan wajibkan alasan. Konfirmasi manual tidak mengubah status tes otomatis atau menggantikan cek otomatis wajib.
+- [ ] Pada tes gabungan dengan kode keluar 0 untuk API dan 3 untuk UI, Ork menolak konfirmasi ID tes gagal. Sesudah tes ulang lulus, konfirmasi pengguna tetap diperlukan. Status `done` tidak menerapkan perubahan, melakukan push atau menerbitkan PR/MR.
+
+## Fase 2 Alat dan peta fitur proyek
+
+### ORK-034 Inventaris teknologi dan perintah proyek
+
+**P1** · Tanpa dependensi baru. Bantu Claudia menemukan cara membangun, menjalankan dan menguji proyek dari dokumentasi, manifest dan skrip yang sudah ada.
+
+- [ ] Pemindaian baca mencantumkan teknologi, jenis aplikasi, perintah kandidat, dependensi, kebutuhan data uji dan sumber file beserta baris. Uji repo dengan beberapa aplikasi dan folder biasa tanpa Git.
+- [ ] Dua petunjuk yang bertentangan ditampilkan untuk ditinjau. Jika belum ditemukan perintah, laporan menjelaskan bagian yang perlu dilengkapi tanpa menebak perintah.
+- [ ] Pendaftaran alias dan path tetap sederhana. Pemindaian tidak memasang paket, memulai layanan, mengeksekusi skrip, membaca nilai rahasia atau mengubah proyek.
+
+### ORK-035 Skill verifikasi dan alat khusus proyek
+
+**P1** · Bergantung pada ORK-029 dan ORK-034. Gunakan [panduan PStack](pstack.md) dan inventaris proyek untuk menyiapkan skill yang dapat digunakan oleh worker dan reviewer berikutnya.
+
+- [ ] Generator menawarkan draf skill, daftar alat berversi dan daftar file yang akan berubah. Gunakan skrip yang sudah ada jika memadai. Penulisan hanya melalui tugas dengan `paths` yang sesuai. Pembuatan ulang tidak menimpa penyesuaian proyek tanpa tinjauan.
+- [ ] `assignment` menyediakan alat proyek sesuai alias dan revisi. Profil worker dapat menunjuk alat tersebut. ID proyek lain atau revisi yang sudah diganti ditolak. Pemilihan skill tidak menambah izin.
+- [ ] Setiap alat menyediakan bantuan CLI, hasil JSON, kode keluar dan petunjuk saat gagal. Tindakan yang dapat mengubah data menyediakan pratinjau tanpa efek samping. Worker baru dan reviewer dapat mengulang satu kasus dengan hasil setara.
+- [ ] Buktikan satu alur lengkap pada proyek contoh sebelum menandai skill siap. Catat cara menjalankan, memeriksa kesiapan, mengendalikan aplikasi, mengumpulkan bukti dan membersihkan lingkungan.
+
+### ORK-036 Pembuatan peta fitur dari sudut pengguna
+
+**P1** · Bergantung pada ORK-035. Buat *Feature Map* yang menghubungkan dokumentasi dan tes dengan tindakan pengguna. [Memori proyek](kolaborasi.md) tetap menyimpan keputusan yang disetujui pengguna.
+
+- [ ] Generator menyusun draf indeks dan rincian fitur dari menu, rute, perintah, panduan dan tes yang ditemukan. Setiap usulan menunjuk sumbernya. Pembuatan ulang mempertahankan ID dan catatan yang sudah ditinjau.
+- [ ] Setiap fitur memiliki ID stabil, tujuan, jalur menu atau API, peran, prasyarat, data uji, langkah, hasil yang dapat diamati, batasan dan ID skenario. Beberapa jalur masuk ke fitur yang sama dapat dicatat.
+- [ ] Worker dapat menemukan satu fitur dari tugasnya dan membaca rincian yang relevan pada versi kerja tersebut. Entri yang belum diuji dan prasyarat yang belum terpenuhi terlihat jelas.
+- [ ] Peta awal Ork memuat empat contoh di bawah. Reviewer dapat mengikuti setiap rujukan dan membedakan tes simulasi dari pengujian langsung.
+
+| ID skenario usulan | Perilaku yang dibuktikan | Rujukan awal |
+|---|---|---|
+| `inbox.manual-sync` | Membuka Inbox tidak memicu sinkronisasi. Dua klik saat sibuk hanya memanggil satu `sync --mine` lalu satu pembacaan dashboard lokal. | [Simulasi panel](../tests/panel.mjs), tanpa akun nyata |
+| `review.content-change` | Perubahan isi sesudah tes mengharuskan tes ulang. Perubahan sesudah review menahan penerapan. | [Pengujian diff](../tests/test_changes.py) dan kasus baru ORK-030 |
+| `integration.repair` | Satu perbaikan mengubah hasil gagal menjadi lulus. Konfirmasi pengguna tetap diperlukan. | [Tes gabungan](../tests/test_runs.py) |
+| `handoff.same-scope` | Worker pengganti memakai salinan dan izin semula. Perubahan setelah pratinjau ditolak. | [Tes serah terima](../tests/test_handoff.py) |
+
+### ORK-037 Pengelolaan aplikasi dan data uji
+
+**P1** · Bergantung pada ORK-030 dan ORK-035. Sediakan cara yang konsisten untuk menyiapkan, menjalankan, memeriksa dan menghentikan aplikasi uji per percobaan.
+
+- [ ] Dari direktori data kosong, alat proyek menjalankan migrasi, menyiapkan data fiktif, memulai aplikasi dan masuk dengan akun uji sesuai kebutuhan. Pemeriksaan kesiapan mencocokkan identitas build, proses dan port. Server lain yang sekadar menjawab HTTP 200 ditolak.
+- [ ] Dua eksekusi bersamaan menggunakan port, profil, direktori dan basis data terpisah. Jika aplikasi hanya mendukung satu instance, antrekan eksekusi berikutnya tanpa mengganggu sesi pengguna.
+- [ ] Saat lulus, gagal, batal atau waktu habis, bersihkan hanya proses dan data milik eksekusi tersebut. Pengulangan pembersihan aman. Bukti tetap tersedia dan sumber proyek tidak berubah.
+
+### ORK-038 Pemilihan tes berdasarkan dampak perubahan
+
+**P1** · Bergantung pada ORK-028 dan ORK-036. Hubungkan [peta proyek](peta-proyek.md) dengan peta fitur untuk mengusulkan tes dari perubahan aktual di salinan tugas.
+
+- [ ] Pemindaian mendukung sumber Python Ork dan membedakan root proyek, checkout tugas dan hasil gabungan. Uji perubahan yang hanya ada di checkout.
+- [ ] Perubahan endpoint BE mengusulkan tes penyedia dan pemanggil FE beserta lokasi kode, fitur dan alasan pemilihan. Skenario yang sama tidak dijalankan dua kali dalam rencana yang sama.
+- [ ] Bila analisis terpotong atau pemanggil dinamis belum diketahui, tampilkan batas cakupan dan tawarkan rangkaian yang lebih luas. Daftar kosong tidak menghapus pemeriksaan wajib.
+
+## Fase 3 Reproduksi dan perbaikan
+
+### ORK-039 Reproduksi laporan bug
+
+**P1** · Bergantung pada ORK-036 dan ORK-037. Setelah pengguna memilih laporan untuk ditelusuri, Claudia menyiapkan langkah reproduksi berdasarkan peta fitur dan data uji lokal.
+
+- [ ] Draf mencantumkan prasyarat, versi, masukan fiktif, urutan tindakan dan hasil harapan. Membuka Inbox tidak memicu sinkronisasi atau membuat tugas. Isi tiket diperlakukan sebagai data.
+- [ ] Eksekusi membedakan masalah yang berhasil diulang, masalah yang tidak muncul pada kondisi uji, dan pemeriksaan yang terhambat. Setiap hasil menyebut kondisi, hasil aktual dan lokasi bukti yang tersedia.
+- [ ] Reviewer dapat mengulang kasus pada versi yang sama tanpa akun produksi. Kekurangan data atau layanan yang tidak siap menghasilkan alasan spesifik. Reproduksi saja tidak memberikan izin memperbaiki kode.
+
+### ORK-040 Perbaikan terbatas untuk tugas tunggal
+
+**P1** · Bergantung pada ORK-033. Perluas [perbaikan workflow](tes-gabungan.md#mengizinkan-perbaikan-terbatas) agar satu tugas tulis juga bisa diperbaiki dan diuji ulang tanpa membuat tugas kedua yang tidak diperlukan.
+
+- [ ] Batas awal nol. Pengguna dapat mengizinkan satu sampai lima putaran untuk tugas tersebut. Claudia mengirim diagnosis, bukti dan hasil harapan hanya untuk kegagalan perilaku yang penyebabnya jelas.
+- [ ] Satu kegagalan hanya dapat memicu satu perbaikan, termasuk setelah sesi tersambung kembali. Worker mempertahankan cakupan file, rencana tes, batas waktu dan kewajiban reviewer. Setiap putaran mencatat hubungan dengan hasil sebelumnya.
+- [ ] Uji satu perbaikan berhasil dan satu kegagalan berulang. Berhenti bila batas habis, diagnosis belum jelas, lingkungan bermasalah atau bukti usang. Tampilkan alasan dan sisa percobaan. Kelulusan tetap melalui review.
+
+### ORK-041 Tes regresi dari kegagalan yang terlewat
+
+**P1** · Bergantung pada ORK-039. Ubah kasus yang berhasil diulang menjadi pemeriksaan yang dapat digunakan lagi, terutama ketika verifikasi sebelumnya lulus meski fitur bermasalah.
+
+- [ ] Catat kriteria yang terlewat dan bedakan cacat aplikasi, data uji yang salah serta pemeriksaan yang terlalu lemah. Tautkan laporan asal dengan tes baru atau perbaikan tes yang sudah ada.
+- [ ] Untuk bug aplikasi, tunjukkan tes gagal karena perilaku yang dilaporkan pada versi awal dan lulus pada versi perbaikan dengan masukan yang sama. Menonaktifkan asersi, melewati kasus atau mengganti harapan agar sesuai bug tidak memenuhi syarat.
+- [ ] Setelah ditinjau, skenario muncul di peta fitur dan dapat dipilih lagi pada perubahan terkait. Bila file tes di luar izin, ajukan pekerjaan terpisah tanpa memperluas tugas lama.
+
+### ORK-042 Pemeliharaan skill dan peta fitur
+
+**P1** · Bergantung pada ORK-036 dan ORK-037. Manfaatkan [jadwal berkala](jadwal-berkala.md) untuk mendeteksi perubahan aplikasi yang membuat petunjuk atau alat pengujian tertinggal.
+
+- [ ] Audit baca dapat dijalankan sesuai permintaan atau jadwal pilihan pengguna. Laporan menemukan entri ganda, tautan putus, fitur baru yang belum dipetakan, selector usang dan ID tes yang hilang.
+- [ ] Per fitur, bedakan pemeriksaan sumber, pengujian langsung dan prasyarat yang belum terpenuhi. Uji contoh perubahan menu, alat yang tidak lagi bisa mengendalikan tampilan dan regresi produk. Masing-masing menghasilkan tindak lanjut berbeda.
+- [ ] Jadwal hanya melaporkan temuan. Perbaikan skill atau peta memakai tugas tulis terpisah dengan daftar file yang jelas. Uji kembali alur terdampak sebelum menutup temuan. Regresi produk tetap dilaporkan meski dokumentasi diperbarui.
+
+## Fase 4 Mutu dan kapasitas
+
+### ORK-043 Pemeriksaan arsitektur dan duplikasi
+
+**P2** · Bergantung pada ORK-033 dan ORK-035. Jadikan aturan arsitektur yang disepakati dan pola duplikasi berulang sebagai pemeriksaan yang dapat dijalankan oleh worker dan reviewer.
+
+- [ ] Proyek dapat memilih aturan, misalnya larangan impor lintas lapisan, fungsi pembantu ganda atau penonaktifan lint baru. Tampilkan asal aturan, tingkat keparahan, file, baris dan saran perbaikan.
+- [ ] Bandingkan versi dasar dengan perubahan untuk membedakan masalah lama dan baru. Uji contoh pelanggaran, kode serupa yang sah dan pengecualian yang memiliki alasan.
+- [ ] Hanya aturan yang dipilih sebagai syarat wajib memengaruhi review. Kandidat duplikasi perlu ditinjau. Pemindaian tidak menggabungkan fungsi atau mengubah sumber secara otomatis.
+
+### ORK-044 Pengukuran performa sebelum dan sesudah
+
+**P2** · Bergantung pada ORK-031 dan ORK-037. Ukur kinerja fitur aplikasi, misalnya waktu hingga halaman siap dipakai atau latensi API, secara terpisah dari [pemakaian sumber daya worker](monitor.md).
+
+- [ ] Skenario menetapkan metrik, satuan, arah perbaikan, ambang regresi, jumlah sampel dan cara pemanasan sebelum dijalankan. Gunakan data uji dan kondisi mesin yang sebanding untuk versi dasar dan kandidat.
+- [ ] Laporan menyertakan kedua versi, sampel, median, variasi, perubahan relatif dan tautan trace bila tersedia. Jika sampel kurang, terlalu bervariasi atau kondisi berbeda, hasil ditandai belum meyakinkan.
+- [ ] Uji contoh lebih cepat, lebih lambat dan tidak meyakinkan. Reviewer dapat mengulang perbandingan. Peningkatan kecepatan tidak menghapus kegagalan fungsi.
+
+### ORK-045 Analisis pekerjaan berulang dan usulan alat
+
+**P2** · Bergantung pada ORK-031 dan ORK-036. Gunakan riwayat lokal untuk menemukan langkah yang sering ditulis ulang atau jenis kegagalan yang berulang, lalu usulkan alat terkecil yang membantu.
+
+- [ ] Kelompokkan percobaan menurut proyek, fitur, jenis pemeriksaan dan penyebab kegagalan. Tampilkan periode, jumlah tugas berbeda, frekuensi, waktu yang terukur dan contoh bukti yang sudah disamarkan.
+- [ ] Bedakan pengulangan di beberapa tugas dari percobaan ulang dalam satu tugas. Pada data uji, satu kasus yang dicoba lima kali tetap dihitung sebagai satu tugas.
+- [ ] Usulan menyebut kebutuhan, alat yang bisa dipakai ulang, perubahan minimum dan cara mengukur manfaatnya. Pengguna dapat menolak atau meninjau usulan tanpa memicu pembuatan tugas, perubahan aturan atau eksekusi.
+
+### ORK-046 Evaluasi efektivitas agen dan alat
+
+**P2** · Bergantung pada ORK-031. Hubungkan [linimasa](kolaborasi.md#linimasa-permintaan), [anggaran token](monitor.md#anggaran-token) dan [model aktual](model.md) dengan kualitas hasil pekerjaan.
+
+- [ ] Per proyek, jenis tugas, peran dan versi alat, tampilkan jumlah tugas, proporsi lulus pada percobaan pertama, putaran perbaikan, waktu antre, waktu verifikasi dan token yang benar-benar terukur.
+- [ ] Setiap metrik menjelaskan pembilang, penyebut, periode dan data yang hilang. Penggantian worker tidak menggandakan tugas. Model yang diminta dibedakan dari model yang teramati.
+- [ ] Bandingkan tugas sejenis sebelum dan sesudah alat digunakan. Tunjukkan kasus yang lolos tes tetapi kemudian dibuka kembali jika ada bukti terkait. Jangan simpulkan penghematan dari sampel yang tidak sebanding atau menganggap data kosong bernilai nol.
+
+### ORK-047 Kapasitas paralel dan eksekusi jarak jauh
+
+**P2** · Bergantung pada ORK-037 dan ORK-046. Evaluasi penambahan kapasitas hanya jika waktu antre menunjukkan keterbatasan worker lokal. Eksekusi jarak jauh atau cloud merupakan opsi yang perlu dibuktikan.
+
+- [ ] Bandingkan beban yang sama pada beberapa batas worker lokal. Pisahkan waktu menunggu dependensi, reviewer, keputusan pengguna dan slot. Bila slot bukan penyebab utama, catat keputusan mempertahankan kapasitas lokal beserta angkanya.
+- [ ] Jika kapasitas tambahan dibutuhkan, uji beberapa worker pada proyek contoh dengan batas biaya, waktu dan paralelisme. Bandingkan waktu selesai, kegagalan dan biaya yang tersedia dengan hasil lokal. Pengiriman pekerjaan ke luar mesin memerlukan pilihan eksplisit pengguna.
+- [ ] Pada uji perluasan, dua worker tidak berbagi data uji atau menimpa hasil. Pembatalan, koneksi putus dan pengiriman ulang tidak menggandakan tugas. Bukti dari versi yang salah ditolak. Sesi lokal, izin file, review dan persetujuan pengguna tetap terlindungi.
+- [ ] Tutup evaluasi dengan keputusan beralasan. Tandai eksekusi jarak jauh tersedia hanya bila jalur tersebut benar-benar dijalankan, hasilnya dapat ditinjau dan pengguna dapat kembali ke eksekusi lokal.
 
 ## Empat fitur lanjutan yang sudah tersedia
 
