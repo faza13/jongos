@@ -1,0 +1,52 @@
+# Smart Queue dan review dependensi
+
+[Indeks](README.md) · [Panduan penggunaan](panduan-penggunaan.md) · [Perubahan lokal](local-write.md) · [Pemulihan](recovery.md)
+
+## Menjalankan tugas berurutan
+
+Misalnya proyek `api` dan `ui` sama-sama memakai `states.json`. Kirim satu permintaan ke Claudia.
+
+> Tambahkan status cancelled di states.json proyek api. Setelah hasil BE diperiksa, minta FE di proyek ui menyesuaikan states.json dengan hasil BE. Jalankan keduanya dalam satu permintaan dengan prioritas 80. Beri tahu saya saat keduanya siap diuji bersama.
+
+1. Claudia membuat dua tugas dengan `request_id` yang sama, mencantumkan ID BE di `depends_on` milik FE, lalu menjadwalkan keduanya. Masing-masing mendapat salinan dan cakupan sendiri.
+2. Di **Herdr → Ork → Board → Detail tugas** milik FE, periksa **Smart Queue · Prioritas 80** dan **Dependensi**. FE masih `queued` saat BE bekerja.
+3. Claudia membuka laporan BE dan memeriksa bukti, perubahan serta tes sebelum memanggil `review_dependency`. Ork mencatat **Review dependensi**. BE tetap `review`. Laporan bermasalah, cek gagal atau dilewati, dan perubahan di luar cakupan tidak dapat lolos.
+4. Begitu ada slot, FE mulai. Penugasan FE memuat lokasi salinan BE di `dependency_results` sebagai rujukan baca saja. FE mengubah salinannya sendiri. Perubahan isi BE sesudah pemeriksaan bisa menahan FE atau menggagalkan pemeriksaan gabungan.
+5. Setelah kedua laporan siap, uji kedua hasil bersama. Hanya jika lulus, buka **Board → Detail tugas → Tes gabungan**, tulis nama tes, hasil dan bukti lalu klik **Catat tes lulus**. Claudia dapat menyelesaikan review kedua tugas. Status `done` tidak memindahkan perubahan ke proyek sumber.
+
+Jika hanya ada satu slot, BE tetap memakainya sampai kamu melepas sesinya. Setelah **Review dependensi** tercatat dan terminal BE siaga, kamu dapat menjalankan `ork release ID_SESI_BE` dari terminal kontrol. Ambil `workers[].session_id` dari `ork status`. Salinan dan laporan tetap tersedia. Untuk beberapa tugas tulis independen yang menunggu slot dalam satu permintaan, hasil yang sudah diperiksa juga dapat dilepas dengan cara ini. Worker independen tidak menerima salinan satu sama lain.
+
+## Urutan dan izin
+
+- Pembuatan tugas lewat `create_task` atau `ork queue` hanya memasukkan tugas ke antrean manual. Claudia memanggil `schedule` untuk pekerjaan yang diminta agar berjalan. Izin tulis mengikuti daftar file masing-masing. Tugas lama, ide dan referensi Inbox tidak ikut dijadwalkan.
+- Smart Queue mengambil tugas siap dengan angka prioritas terbesar terlebih dahulu, dari 0 sampai 100. Bawaan 50. Untuk nilai sama, tugas yang dibuat lebih awal mendapat giliran lebih dahulu. Tugas yang menunggu prasyarat tidak menghalangi tugas siap lainnya. Menaikkan prioritas tidak menghentikan worker yang sedang berjalan.
+- Setiap prasyarat harus selesai (`done`) atau berupa hasil tulis berstatus `review` yang sudah diperiksa khusus dalam permintaan yang sama. Hanya tugas yang bergantung langsung pada hasil tersebut yang menerima lokasinya. Prasyarat dari permintaan lain harus `done`.
+- Ork memeriksa antrean setelah penjadwalan, review dependensi, review akhir, kenaikan batas worker atau pelepasan slot. MCP Claudia yang terverifikasi juga memeriksa pekerjaan yang terlewat saat siaga. Tidak perlu layanan tambahan. Pemeriksaan ulang revisi dan kapasitas saat reservasi mencegah dua pemicu mengambil tugas yang sama.
+- Satu sesi yang belum dilepas tetap memakai satu slot, termasuk sesi yang sudah selesai. Lihat [Monitor](monitor.md) untuk mengatur batas. Bila Claudia masih memakai versi lama, simpan draf lalu [perbarui saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan).
+
+## Dari terminal kontrol
+
+Contoh ini membuat dua tugas baru pada alias Git yang sudah terdaftar. Sesuaikan nama file dengan proyek latihan. Ganti ID dan revisi dengan nilai dari keluaran perintah atau `ork status`.
+
+```sh
+ork queue R1 api be 'Tambahkan status cancelled dan uji JSON' --job BE --path states.json
+ork queue R1 ui fe 'Sesuaikan dengan hasil BE dan uji JSON' --job FE --path states.json --depends-on ID_BE
+ork schedule ID_FE REVISI_FE --priority 80
+ork schedule ID_BE REVISI_BE --priority 80
+ork status
+```
+
+Ulangi `--depends-on` untuk beberapa prasyarat. BE dapat langsung masuk `starting`. FE menunjukkan `state=queued`, `auto_dispatch=true` dan `priority=80`. Saat Ork mengambil tugas, jadwal itu terpakai dan `attempt_id` terisi. Periksa riwayat melalui **History**.
+
+Untuk mengubah prioritas tugas yang masih antre, jalankan `ork schedule ID_TUGAS REVISI --priority 90`. Untuk kembali ke antrean manual, jalankan `ork schedule ID_TUGAS REVISI --pause`. Setiap perubahan memperbarui `revision`. Baca revisi terbaru sebelum mengubahnya lagi. Perintah `ork dispatch ID_TUGAS REVISI` tetap tersedia untuk peluncuran manual langsung.
+
+Jika kamu menangani review dari terminal, baca laporan BE dan periksa salinannya dahulu. Gunakan `ork review-dependency ID_BE ID_LAPORAN_BE 'Kontrak dan tes BE diperiksa'` setelah verifikasi. Untuk review akhir, tunggu laporan FE dan [catat tes gabungan yang benar-benar lulus](local-write.md#terminal-kontrol-opsional). Selesaikan tiap tugas dengan `ork review ID_TUGAS ID_LAPORAN 'Hasil dan bukti diperiksa'`.
+
+## Jika tugas tetap antre
+
+| Kondisi di `ork status` | Tindakan |
+|---|---|
+| `auto_dispatch=false`, tanpa `queue_error`, status `queued` | Tugas manual. Jadwalkan hanya pekerjaan yang ingin dijalankan. Untuk `approval=needs_scope`, [lengkapi file tugas lama](local-write.md#tugas-tulis-lama-tanpa-daftar-file). |
+| `auto_dispatch=true` | Cek `depends` dan `limits.available_workers`. Setelah gangguan, `ork run-queue` memeriksa ulang tugas terjadwal yang siap. Keluaran `started` hanya berisi peluncuran oleh perintah itu. |
+| `queue_error` terisi | Board menampilkan **Smart Queue dijeda** beserta prioritasnya. Periksa penyebab, salinan dan basis. Pertahankan bukti. Setelah masalah diperbaiki, jadwalkan ulang ID yang sama dengan revisi terkini. Jangan menimpa hasil yang sudah diperiksa. |
+| `attempt_id` terisi tetapi peluncuran belum terkonfirmasi | Jangan mengulang peluncuran. Ikuti [pemulihan sesi](recovery.md) mulai dari `ork recover --preview`. |

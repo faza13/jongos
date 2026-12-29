@@ -1,0 +1,31 @@
+# Dokumentasi Ork
+
+Ork menjalankan beberapa agen Codex di Herdr. **Claudia** adalah koordinator yang menerima permintaanmu. Ia membagi pekerjaan kepada agen pelaksana (worker), memeriksa laporan mereka, lalu merangkum hasilnya. Satu permintaan bisa mencakup beberapa proyek.
+
+| Saya ingin… | Buka |
+|---|---|
+| Mengetahui perubahan terbaru dan rilis sebelumnya | [Riwayat pengembangan dan batas pengujian](riwayat-pengembangan.md) |
+| Melihat prioritas fitur, kriteria selesai dan pekerjaan yang ditutup | [Backlog pengembangan Ork](backlog.md) |
+| Memasang Ork dan mencoba tugas pertama | [Panduan penggunaan dari awal sampai review](panduan-penggunaan.md) |
+| Menjalankan BE lalu FE, mengatur prioritas atau menjeda jadwal | [Smart Queue dan review dependensi](smart-queue.md) |
+| Mengatur jumlah worker dan peringatan, melihat kuota Codex dan token | [Monitor, kapasitas dan penggunaan](monitor.md) |
+| Memahami pemilihan skill untuk Claudia dan worker | [PStack melalui MCP Ork](pstack.md) |
+| Memahami izin per file, worktree Git, salinan folder dan tes gabungan | [Perubahan lokal](local-write.md) |
+| Mengambil daftar PR, MR atau tugas pribadi | [Sinkronisasi GitHub, GitLab dan ClickUp](connectors.md) |
+| Melanjutkan tugas macet, memperbarui Claudia atau memeriksa sesi yang hilang | [Pemulihan sesi](recovery.md) |
+| Menelusuri bukti uji dan alasan perubahan | [Verifikasi per versi](verification.md) · [Log keputusan](decisions.tsv) |
+| Memperbarui dokumentasi saat mengubah fitur | [Aturan kerja Ork](../AGENTS.md) |
+
+## Jika Ork sudah terpasang
+
+Claudia dan worker baru memakai **Full Access**, termasuk saat menganalisis proyek. Gunakan proyek tepercaya.
+
+Di terminal biasa, jalankan `ork project list` lalu `ork start`. Pilih alias dari daftar untuk menggantikan `aplikasi` dalam contoh pesan ini. Jika daftar masih kosong, ikuti [latihan dengan satu file](panduan-penggunaan.md).
+
+> Claudia, periksa proyek `aplikasi` tanpa mengubah file. Temukan cara menjalankan tes dari dokumentasi dan konfigurasi proyek. Tunjukkan file dan baris yang mendukung jawabanmu.
+
+Di Herdr, pilih nama agen pada **Explorer** di kiri untuk membuka terminalnya. Klik **Ork** di kanan atas, lalu buka **Board** untuk membaca laporan atau **Inbox** untuk menjawab pertanyaan.
+
+Untuk tugas tulis, lihat lokasi hasil di **Board → Detail tugas → Folder kerja**. Setelah review, perubahan tetap berada di salinan kerja sampai kamu memindahkannya ke sumber.
+
+[Hasil uji Claudia dan dua worker](team-checks.json) · [Letak tombol Ork](sidebar.png) · [Referensi utama proyek](../README.md)

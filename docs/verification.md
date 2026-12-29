@@ -1,0 +1,219 @@
+# Verifikasi Ork di Herdr · 29 Desember 2026
+
+**Pilot awal R1–R4** — Empat permintaan uji menghasilkan tujuh laporan yang ditinjau, tiga keputusan yang kembali ke sesi asal, dan 19 konfirmasi penerimaan. Seluruh tujuh tugas berstatus `done`. Setelah pengujian, semua sesi uji dilepas. Setelah uji integrasi, Inbox harian berisi 107 referensi unik dan nol tugas Ork. Layout `ork-codex` aktif.
+
+[Laporan dua worker](live-checks.txt) · [Riwayat keputusan](pilot-events.json) · [Panel sebelum sinkronisasi](empty.png) · [Panduan penggunaan](../README.md)
+
+Tiga tangkapan layar arsip yang dirujuk [log keputusan](decisions.tsv) disimpan lokal karena menampilkan jalur kerja. Paket publik menyertakan ringkasan uji dan catatan peristiwa.
+
+Lingkungan uji memakai macOS, Python 3.12.13, Herdr Core 0.1.23, Herdr App 0.1.21 dan Codex CLI 0.180.0. Seluruh koordinator dan worker menggunakan Codex. Tidak ada pembanding model lain. Hasil waktu mencakup dialog izin, jeda pemeriksaan dan periode pengembangan.
+
+## Smart Queue dan review dependensi
+
+**ORK-001 dan ORK-002 · 29 Desember 2026, setelah 1.7.0.** Sebelum perbaikan, dua repo Git sementara mereproduksi tiga penolakan dalam satu permintaan. FE menunggu dependensi, BE menunggu konfirmasi tes gabungan dan konfirmasi menunggu laporan FE. [Cara memakai Smart Queue](smart-queue.md).
+
+| Pemeriksaan | Hasil |
+|---|---|
+| [Review dependensi](../tests/test_dependencies.py) | BE tetap `review` setelah pemeriksaan sementara. FE mendapat rujukan baca ke hasil BE. Laporan bermasalah, tes gagal atau dilewati, perubahan di luar cakupan, prasyarat dibatalkan dan perubahan isi setelah pemeriksaan ditolak. Permintaan lain tetap menunggu `done`. |
+| [Penjadwalan](../tests/test_scheduler.py) | Dua pemicu dengan koneksi SQLite terpisah memperebutkan satu slot. Hanya tugas siap berprioritas tertinggi yang diluncurkan. Prioritas sama mengikuti urutan pembuatan. Cakupan yang belum lengkap, jeda, revisi usang dan penurunan kapasitas tidak memulai pekerja baru. Respons peluncuran hilang tidak memicu peluncuran kedua. |
+| Satu dan dua slot dengan peluncuran worker disimulasikan | FE mulai setelah review dependensi bila ada slot. Pada batas satu slot, sesi BE tetap aktif sampai dilepas secara eksplisit. Dua tugas tulis independen juga bisa bergantian tanpa berbagi hasil. Review akhir tetap ditolak sebelum konfirmasi tes gabungan. |
+| CLI dan MCP melalui masukan dan keluaran standar | Pada data sementara, `queue --depends-on`, `schedule`, `schedule --pause`, `review-dependency`, `run-queue`, `confirm-integration` dan `review` dipanggil lewat CLI. Worker membaca penugasan, mengakui revisi dan menyerahkan laporan lewat MCP. Dua peluncuran untuk dua tugas, isi JSON cocok, kedua tugas `done`, kedua sumber Git tetap bersih dan isinya sama dengan sebelum uji. |
+| Pemasangan lokal dan pembaruan Claudia | Herdr App melaporkan layout `ork-codex` tanpa galat. Setelah Claudia siaga diperbarui, ID percakapan Codex tetap sama, MCP terdaftar dan `runtime_current=true`. ID sesi, PID dan terminal worker harian beserta status dan revisi tugas tetap sama. Tidak ada tugas harian yang dijadwalkan. |
+
+**Cakupan bukti.** Git, SQLite, CLI dan protokol MCP dijalankan di lingkungan uji lokal. Peluncuran Herdr Core dan perilaku worker Codex dalam uji BE–FE disimulasikan, termasuk pencatatan bukti tes gabungan pada data uji. Pemeriksaan Board menggunakan [tes panel](../tests/panel.mjs). Pembaruan versi Claudia dan verifikasi sesi memakai instalasi harian secara langsung. Skenario BE–FE belum dijalankan dengan dua worker Codex langsung di Herdr.
+
+**Pemeriksaan paket.** 231 tes Python dan 37 tes panel lulus. Ruff, pemeriksaan format dan `herdr-app check herdr/mods/ork-codex` lulus.
+
+## Monitor dan kapasitas worker
+
+**Uji langsung 29 Desember 2026, setelah 1.7.0.** Installer memeriksa mod dan memasang panel di Herdr App. Pemeriksaan `herdr-app status` sesudah pemasangan menunjukkan layout `ork-codex` tanpa error. Isi seluruh file JavaScript terpasang sama dengan sumber. Pengaturan harian tetap empat worker, peringatan disk 90% dan CPU 90%.
+
+| Pemeriksaan langsung | Hasil |
+|---|---|
+| Klik tombol Ork, peringatan disk dan **Atur batas** | Tombol berubah warna saat panel tertutup. Board menunjukkan satu dari empat slot terpakai. Peringatan membuka Monitor dengan tiga kontrol batas. Draf dibatalkan tanpa mengubah batas harian. |
+| Disk dan CPU di macOS | Panel menampilkan 94,2% terpakai dengan sisa sekitar 14,2 GB dari 245,1 GB. Beban CPU berubah pada sampel berikutnya. |
+| `ork monitor` di lokasi data sementara | Batas uji diturunkan ke 1% agar CPU tidak perlu dibebani. Pada detik 0 dan 10 hanya ada peringatan disk. Detik 20 memuat disk dan CPU. Setelah kedua batas dinaikkan ke 100%, daftar peringatan kosong. |
+| Kuota dan token | Monitor menampilkan periode tujuh hari, sisa kuota dan waktu reset dari catatan lokal. Kedua sesi aktif terukur. Total CLI dan panel sama pada sampel pembanding. |
+| Pemuatan ulang Claudia saat siaga | ID percakapan Codex tetap sama dan `runtime_current=true`. ID sesi, PID dan terminal worker serta status dan revisi tugas tetap sama. Dua percakapan tetap dihitung satu kali masing-masing sesudah pembaruan. |
+
+**Tes otomatis.** Sebanyak 214 tes Python dan 35 tes panel lulus, termasuk pengujian tiga pengambil tugas yang bersaing untuk satu slot, penurunan batas, perubahan pengaturan kedaluwarsa, 32 worker dan satu koordinator, penghitungan token saat percakapan dilanjutkan, pemeriksaan kuota dan peringatan tanpa pengulangan. Ruff, pemeriksaan format dan `herdr-app check herdr/mods/ork-codex` lulus.
+
+**Batas bukti.** Kapasitas 32 worker, data Linux, tombol **Simpan** dan pengiriman notifikasi singkat Herdr diuji melalui simulasi. Uji aplikasi memeriksa indikator, banner, isi Monitor, tombol **Atur batas** dan **Batal**. Uji CPU memakai pembacaan nyata dengan ambang rendah dan tidak membebani Mac hingga 90%. [Cara menggunakan Monitor](monitor.md).
+
+## PStack melalui MCP Ork
+
+**Uji langsung 29 Desember 2026, setelah 1.7.0.** `ork doctor` menemukan 60 skill dan 22 playbook di instalasi lokal. Jumlah ini menggambarkan katalog saat uji. [Panduan PStack](pstack.md) menjelaskan cara memeriksa instalasi lain.
+
+Uji menggunakan Codex CLI dan Herdr Core terpisah dengan direktori data Ork sementara. File `status.txt` berisi `pending` dan `approved`, masing-masing diakhiri LF. Tidak ada nama skill dalam permintaan uji. Pengujian dimulai dari fungsi peluncuran Claudia, tanpa membuka panel harian.
+
+| Skenario langsung | Hasil yang diamati |
+|---|---|
+| Satu worker QA menelusuri urutan status | Claudia dan worker membaca `playbooks/investigation` dan `unslop`. Review selesai. |
+| Dua worker baca untuk QA dan usulan dokumentasi | Claudia membaca panduan `swarm` yang disesuaikan dengan Ork. Kedua tugas mulai sebelum laporan pertama masuk. QA dan DOCS mengakui revisi 1. Kedua laporan berisi bukti baris 1 dan 2, hasil `PASS` dan daftar perubahan kosong. Kedua tugas berstatus `done`, tanpa pesan tertunda. Isi 17 byte tetap sama. |
+| Pemisahan orkestrasi | Konfigurasi efektif Codex untuk Claudia, QA dan DOCS hanya mengaktifkan server MCP `ork`. Hasil pemanggilan alat mencakup `auto_loaded` dan pembacaan panduan lewat `pstack_read`. Sesi uji dilepas dan Core uji dihentikan. |
+| Pembaruan Claudia harian | Setelah pemeriksaan sesi siaga dan kolom pesan kosong, `ork start --refresh` melanjutkan ID percakapan Codex yang sama. MCP terdaftar dan `runtime_current=true`. PID dan ID sesi worker lama serta ID, status dan revisi tugas tetap sama. |
+
+**Pemeriksaan lokal dan simulasi.** Sebanyak 184 tes Python dan 32 tes panel lulus. Ruff dan `herdr-app check herdr/mods/ork-codex` juga lulus. Tes otomatis mencakup semua kode kerja bawaan dan satu kode kustom, izin alat, penolakan file tidak sah, kegagalan katalog, pengiriman ulang panduan pada revisi baru dan peluncuran mode tulis. Uji percakapan langsung di atas hanya mencakup tugas baca QA dan DOCS. Klik tombol pembaruan panel untuk perubahan ini diuji melalui simulasi.
+
+## Explorer agen · versi 1.7.0
+
+Uji langsung di Herdr App memakai dua sesi Codex yang sudah berjalan. Explorer menampilkan Claudia dengan status **SIAGA** dan Gemma Triay [DEV] dengan status **KERJA** pada tahap Verifikasi. Ringkasan progres ikut diperbarui selama pengujian.
+
+| Interaksi di Herdr | Hasil |
+|---|---|
+| Tutup panel Ork di kanan | Explorer tetap terlihat di bawah Spaces. |
+| Klik nama proyek dua kali | Daftar worker terlipat lalu terbuka kembali. Jumlah worker tetap satu. |
+| Klik Claudia lalu kembali ke Gemma melalui Explorer | Tab aktif, sorotan dan **DIBUKA** berpindah sesuai pilihan. Tugas Gemma tetap berjalan pada sesi yang sama. |
+| Periksa kondisi akhir | `ork explorer --json` melaporkan dua sesi terverifikasi. `herdr-app status` menunjukkan layout `ork-codex`, fokus pada Gemma dan daftar galat kosong. |
+
+Tiga tes Python baru mencakup daftar kosong, penyaringan sesi, keputusan, pembatasan isi data dan penggantian terminal. Empat tes panel baru mencakup pengelompokan beberapa proyek, lipatan dan tampilan sempit, perubahan progres, klik ketika data sedang dimuat, respons usang dan penolakan fokus pada sesi yang berubah atau kembali menjadi shell. Skenario beberapa proyek dan penggantian terminal memakai simulasi agar sesi harian tetap berjalan.
+
+## Steering saat Codex bekerja · versi 1.6.0
+
+[Ringkasan uji langsung](steering-checks.json) mencatat satu pesan nyata dari Claudia ke Gemma Triay [DEV] pada 29 Desember 2026. Waktu pada tabel menggunakan WIB. File bukti memakai UTC dan tidak memuat isi percakapan atau lokasi proyek.
+
+| Waktu | Bukti |
+|---|---|
+| 16.04.38 | Claudia memanggil MCP `steer` sekali. Event 44 menambahkan instruksi Product Design dan `$impeccable` sebagai revisi 2. Herdr melaporkan `working`. |
+| 16.04.41 | Gemma memanggil `assignment` pada giliran yang masih berlangsung. |
+| 16.04.44 | Gemma memanggil `ack` untuk revisi 2. Status pengiriman menjadi `acked` dalam enam detik. |
+| 16.04.48 | Gemma menyebut kedua panduan melalui `progress` dan melaporkan bahwa uji browser berlanjut. |
+| Sesudah konfirmasi | Terlihat pemanggilan konteks Impeccable dan pembacaan panduan audit Product Design. Worker melaporkan pemeriksaan enam gambar. Proses, nomor giliran, terminal, ID tugas, percobaan, worktree dan basis tetap sama. |
+| 16.07.01 | Claudia memanggil `ack_event` untuk konfirmasi penerimaan, event 48. |
+
+Worker sudah berjalan sejak versi 1.5.2. Saat uji berlangsung, fungsi rekonsiliasi dipanggil satu kali untuk meneruskan konfirmasi dari worker lama ke Claudia, lalu dipanggil kembali untuk memeriksa bahwa pesan tidak terduplikasi. Versi akhir menjalankan rekonsiliasi dari MCP koordinator. Worker yang diluncurkan dengan kode baru membuat event konfirmasi saat `ack`. Pengujian ini memverifikasi pengiriman arahan selama pekerjaan berlangsung. Hasil akhir perubahan aplikasi belum ditinjau pada saat itu.
+
+**Make Operations Idempotent** mengikat ID pesan ke percobaan worker. **Prove It Works** membandingkan status SQLite dengan pemanggilan alat dan identitas proses Herdr. Tes regresi memeriksa pergantian shell, dialog, percobaan usang, ACK yang tiba sebelum respons Herdr, pengiriman tidak pasti, isi berbeda untuk ID yang sama, dan laporan terlalu dini.
+
+## Pemulihan tugas tulis dan Claudia · versi 1.5.2
+
+**Fix Root Causes** — Sesi lama mempertahankan proses MCP sejak Codex diluncurkan. Pemasangan versi baru di disk tidak mengganti alat yang sudah dimuat. Pada tugas tulis tanpa daftar file, pencarian izin kosong dahulu menghasilkan “Data tidak ditemukan”. Ork sekarang menandai sesi lama di Board dan membedakan tugas yang memerlukan daftar file dengan `needs_scope`.
+
+**Make Operations Idempotent** — Dua permintaan serentak untuk tugas yang sama menghasilkan satu izin, satu salinan dan satu peluncuran. Tes menolak revisi usang, dependensi yang belum selesai, path tidak sah, perluasan izin, penggantian terminal dengan shell, giliran baru dan identitas percakapan ambigu. Uji kegagalan saat meluncurkan ulang memastikan `ork start` berikutnya melanjutkan percakapan semula.
+
+**Prove It Works** — [Hasil uji langsung](upgrade-checks.json) berasal dari Herdr terpisah dengan Codex asli dan folder contoh tanpa Git. Claudia versi 1.5.1 dilanjutkan dengan versi baru. ID percakapan cocok sebelum dan sesudah pergantian proses. Claudia melengkapi daftar file saat dispatch melalui MCP. Delfi Brea [DOCS] menerima tugas yang sama, mengubah `example.txt` dari `Before` menjadi `After` di salinan, lalu mengirim laporan. Isi sumber tetap `Before`. Claudia menyetujui hasilnya, tugas berstatus `done` dan tidak ada pengiriman tertunda. Menjalankan pembaruan lagi menghasilkan `focused`.
+
+Uji kedua meneruskan sesi lama menggunakan identitas sesi dan nomor giliran dari Board. Konfirmasi dan pembatalan tombol diuji melalui simulasi panel. Peringatan versi lama terlihat di jendela uji Herdr. Pada instalasi harian, percakapan Codex lama berhasil dilanjutkan dengan model yang sama dan izin `danger-full-access` serta `never`. Worker Git yang sedang berjalan mempertahankan PID dan ID penugasannya. Verifikasi ini mencakup proses Ork, sedangkan pekerjaan aplikasi di worktree masih berlangsung saat pengujian.
+
+## Sidebar Ork · versi 1.5.1
+
+[Lihat tombol di Herdr](sidebar.png). Selama uji langsung, klik panah menutup sidebar dan memperluas area terminal. Klik **Ork** di bilah atas membuka panel kembali dengan lebar sebelumnya, 451 piksel logis. Tab yang terpilih tetap sama. Claudia dan Gemma tetap terverifikasi, dan Herdr tidak melaporkan kesalahan.
+
+Pada jendela uji terpisah, Herdr mempertahankan status tertutup setelah aplikasi uji dimulai ulang. Ikon **↻** sudah diklik di Herdr. Pengujian panel juga memeriksa bahwa aksi ini hanya memuat ulang data lokal, tombol penutup tetap tersedia ketika sibuk, dan tombol di bilah atas tidak menjalankan pemantau data kedua.
+
+**Experience First** menempatkan tombol pembuka di luar panel. **Prove It Works** memeriksa perilaku di jendela Herdr dengan sesi Codex yang sedang berjalan.
+
+## Persetujuan otomatis · versi 1.5.0
+
+[Hasil langsung di Herdr](auto-write-checks.json) mencatat dua permintaan terpisah. Di workspace uji, Claudia menjalankan dua worker Codex melalui MCP Ork. Dua tugas memperoleh izin otomatis dan tidak ada izin manual. Kedua laporan diterima, tidak ada event tertunda, dan tiga sesi uji telah dilepas.
+
+| Pengujian | Hasil |
+|---|---|
+| Martina [FE] | Worker menambahkan `reviewed` ke `states.json` di worktree Git dengan HEAD terlepas. Enam pemeriksaan lulus. Array asli tetap berisi satu nilai, `completed`. |
+| Delfi Brea [DOCS] | Worker mengubah `pending` menjadi `approved` di salinan `test.txt` tanpa Git. Empat pemeriksaan lulus. Sumber tetap `pending`. |
+| Migrasi | SQLite versi 4 menyimpan asal izin pada setiap tugas tulis yang disetujui. Dua alias lama tersedia tanpa pilihan mode. Satu tugas, empat catatan sesi, satu laporan, 27 event lama dan 107 referensi Inbox tetap utuh. |
+| Tes gabungan | Simulasi panel memeriksa bahwa tombol memerlukan bukti dan menolak tampilan lama. Uji CLI dengan dua salinan contoh menjalankan perintah yang dipakai tombol, mencocokkan isi kedua salinan, memeriksa sumber, dan menyelesaikan kedua review. Tombol belum diklik secara langsung di jendela asli. |
+| Batas izin | Uji negatif mencakup daftar kosong, direktori, glob, file di luar proyek, basis berubah, repo kotor, worktree yang dipindah ke branch, dan penambahan metadata Git dalam salinan folder. |
+
+**Boundary Discipline** memisahkan pendaftaran dari cakupan tugas. **Make Operations Idempotent** menjaga agar pengulangan tidak memperluas izin atau menduplikasi salinan. **Prove It Works** membandingkan sumber dan kedua salinan sesudah worker selesai. Bagian versi terdahulu di bawah merekam perilaku sebelum perubahan ini.
+
+## Full Access · versi 1.4.0
+
+[Hasil pengujian akses](access-checks.json) memuat nilai yang dibaca dari konteks lima giliran Codex. Setiap berkas catatan dicocokkan dengan PID proses Herdr dan direktori sesi uji. Ketiga proses memakai `danger-full-access` dan `never`. Tidak ada dialog izin perintah yang perlu dijawab dalam pengujian ini.
+
+| Uji | Hasil langsung |
+|---|---|
+| Claudia | Dijalankan dari `/tmp`. Pemanggilan kedua memfokuskan terminal yang sama. Ketiga giliran menggunakan Full Access. |
+| Martina [FE] | Worker baca memeriksa baris kedua di repo Git. Satu pemeriksaan lulus, tanpa perubahan file. |
+| Delfi Brea [DOCS] | Ork menolak peluncuran sebelum ada persetujuan. Sesudah persetujuan satu file, worker tulis mengubah `pending` menjadi `checked` di salinan folder. Ketiga pemeriksaan lulus. Isi file sumber tetap sama. |
+| Penutupan | Kedua laporan berstatus `done`, semua event diterima, dan ketiga sesi uji dilepas. Sesi harian dipertahankan. |
+
+**Boundary Discipline** menempatkan pengaturan akses pada peluncur Codex milik Ork. **Make Operations Idempotent** mempertahankan sesi aktif dan menampilkan petunjuk untuk sesi lama. **Prove It Works** memeriksa kebijakan yang dipakai setiap proses. Worktree, salinan folder, aturan peran dan review tetap berlaku. Full Access tidak menyediakan pembatasan sistem operasi untuk tugas baca.
+
+## Claudia, worker dan folder biasa · versi 1.3.0
+
+[Hasil per worker](team-checks.json)
+
+| Skenario | Hasil langsung |
+|---|---|
+| Koordinator | Tab, Board dan status MCP menampilkan Claudia. Identitas terminal tetap diperiksa dengan label, ID, PID, waktu pembuatan, proses dan direktori kerja. |
+| Martina [FE] | Membaca `states.json` baris 2 di repo Git contoh. Enam pemeriksaan lulus. Sandbox menolak penulisan cache xcrun dan pemeriksaan Git tetap selesai dengan kode 0. |
+| Bea González [QA] | Membaca `spec.txt` baris 2 di folder biasa. Tiga pemeriksaan lulus. Tugas dan review menggunakan sidik jari folder. |
+| Review gabungan | Claudia menerima dan meninjau kedua laporan, mengonfirmasi dua event dan menyimpulkan bahwa nilai `completed` sama. |
+| Delfi Brea [DOCS] | Pada uji tulis terpisah, operator menyetujui satu file contoh lalu menjalankan worker. Baris 2 salinan berubah menjadi `State: reviewed`. Pemeriksaan byte menunjukkan file asal tetap `State: pending`. Tiga pemeriksaan worker dan review operator lulus. Tidak terbentuk `.git`. |
+| Pembaruan Board | Panel awal masih mengawasi lokasi harian. Setelah perbaikan, panel mengikuti direktori notifikasi dari CLI dan berpindah ke revisi 19 tanpa klik Segarkan. Dua worker dan dua tugas selesai terlihat. |
+| Instalasi | SQLite versi 3 memuat jenis proyek, kode pekerjaan dan nama sesi. Pengujian migrasi mempertahankan riwayat lama. Dua alias Git dan 107 referensi harian masih tersedia saat instalasi. Nama tab sesi aktif diperbarui tanpa mengirim prompt, memilih izin, atau menghentikan sesi harian. |
+
+Semua sesi uji dilepas setelah pengecekan. Tes lokal juga mencakup dua peran yang sama secara bersamaan, pengulangan permintaan, perubahan sumber saat penyalinan, file di luar persetujuan, symlink, hardlink pada salinan, repo bersarang dan integrasi campuran folder dengan Git.
+
+## Registrasi proyek · versi 1.2.1
+
+Perintah `ork project add` pada folder induk beberapa repo sebelumnya hanya menghasilkan `CalledProcessError`. CLI sekarang meminta folder utama yang berisi `.git`. Jika pengguna memilih subfolder di dalam repo, CLI menunjukkan root yang terdeteksi. Jika Git gagal pada root, CLI menyarankan perintah diagnosis tanpa menyalin keluaran galat mentah.
+
+Tiga tes regresi memeriksa ketiga kondisi itu. Uji CLI di direktori data terisolasi memastikan folder induk ditolak tanpa menambahkan alias. Menambahkan repo aktif yang sama dua kali tetap menghasilkan satu alias baca-saja. Registrasi harian setelah perbaikan memuat `proyek` dan `repository`. Tidak ada tugas yang diluncurkan saat mendaftarkan alias.
+
+## Workspace global dan MCP · versi 1.2.0
+
+[Ringkasan uji langsung](global-checks.json) mencatat sesi dan event di lingkungan uji. Pengujian menggunakan `ORK_HOME` dan `HERDR_APP_HOME` terpisah. Tidak ada perubahan tingkat kepercayaan folder atau pilihan model Codex.
+
+| Skenario | Hasil yang diperiksa |
+|---|---|
+| Jalankan dari `~` saat App uji tertutup | Herdr terbuka dengan layout `ork-codex`. Codex berjalan di `$ORK_HOME/workspace`. |
+| Ulangi dari `/tmp` dan repo Git | Identitas koordinator sama, hasil `focused` dua kali. Pengujian terpisah dengan dua pemanggil serentak memakai satu reservasi. |
+| Koordinator berhenti, App uji ditutup | `ork start` membuka App lagi, menonaktifkan ikatan yang sudah selesai dan membuat satu koordinator baru. Dua alias dan empat tugas dari percobaan pertama tetap tersimpan. |
+| Pekerjaan lintas proyek | Dua worker untuk `api` dan dua untuk `ui`. Event 49–52 menunjukkan empat worker berjalan sebelum laporan pertama pada event 53. Semua laporan disetujui di event 57–60. Koordinator menerima empat konfirmasi dan merangkum bahwa hanya API memiliki status `failed`. Kedua checkout bersih di SHA asal. |
+| Override dan MCP | `ork start --cwd` membuka koordinator uji di root API. Alat `integrations`, `sync_mine` dan `references` berjalan melalui MCP Ork. GitHub memberikan nol PR review pribadi. Uji terpisah `github.search_prs` menghasilkan 197 PR pada dua halaman dengan nol perubahan saat diulang. |
+| Kontrol lokal | Melepas dan mengaktifkan kembali alias uji mempertahankan repo. `ork tools disable github` memblokir permintaan baru dan `enable` mengaktifkannya lagi. Tidak ada sesi uji tersisa. |
+| Terminal berubah menjadi shell | Simulasi identitas berubah, duplikat, terminal hilang dan nomor proses berbeda menolak fokus, pengiriman pesan dan penghentian otomatis. Tidak ada manipulasi shell pengguna. |
+
+Pada percobaan pertama, dua laporan Git merujuk `.` dan `.git/HEAD` sebagai bukti baris kode. Review menolaknya. Kedua tugas uji itu dibatalkan, riwayatnya dipertahankan. Validasi sekarang menolak path yang salah sebelum laporan terkunci. Pemeriksaan perintah tanpa bukti file menggunakan `checks`. Tabel di atas menggunakan permintaan baru dengan empat laporan yang diterima.
+
+Dalam instalasi harian, peluncuran dari `/tmp` memfokuskan koordinator yang sudah ada, tanpa mengetik atau menghentikannya. Sesi yang berjalan sebelum pembaruan memuat daftar alat baru pada peluncuran berikutnya. Satu alias dan 107 referensi tetap tersimpan. Layout harian melaporkan nol galat. Uji tutup dan buka kembali memakai jendela uji terpisah. Core bersama tetap berjalan.
+
+## Delapan fase
+
+| Fase | Hasil | Bukti |
+|---|---|---|
+| 1. Pilot dasar | Koordinator PStack t2 membaca dua laporan dari t3 dan t6. API mengembalikan satu status tambahan, `failed`. | [SHA dan baris](pilot.md) |
+| 2. Penyimpanan | SQLite privat, WAL, versi 2, empat slot, dependensi, pembatasan proyek dan reservasi serentak diuji. Integritas serta foreign key diperiksa setelah pengujian. | [Tes Python](python-tests.txt) |
+| 3. Delegasi | R1 dan R4 masing-masing mengoordinasikan dua Codex lewat MCP. Verifikasi ulang R4 memakai perintah terpasang, t17 sebagai koordinator, t18 untuk API dan t19 untuk UI. Kedua worker dikirim sebelum laporan pertama. | [Pemeriksaan laporan R4](live-checks.txt) |
+| 4. Inbox | Pertanyaan R1 dijawab lewat panel Herdr. R2 dan R3 memakai CLI yang sama dengan panel. Jawaban ganda pada revisi lama ditolak. R3 menguji pengiriman otomatis sampai review. | [Event 53 dan 56–60](pilot-events.json) |
+| 5. Pemulihan | Koordinator t9 diganti t12 dengan worker lama tetap hidup. Penggantian t12 ke t15 saat event 40 tertunda melanjutkan worker t13 yang sama. Proses shell pengganti dan hilangnya terminal diuji lewat simulasi. | [Panduan pemulihan](recovery.md) |
+| 6. Herdr | Board, Inbox, Kanban dan History terpasang. Klik pilihan dan Kirim jawaban diuji di App. Peralihan ke `main` lalu kembali ke `ork-codex` menghasilkan daftar error kosong. | [Tes panel](panel-tests.txt) dan [panel awal](empty.png) |
+| 7. Penulisan lokal | Dua worktree Git terpisah mengubah hanya `states.json`. Pemeriksa menguji keduanya bersama sebelum menerima laporan. Pemeriksaan lain memastikan perubahan setelah konfirmasi menggagalkan review. | [Diff dan tes gabungan](pair-test.txt) |
+| 8. Sumber pekerjaan | Ketiga sumber berhasil dibaca melalui MCP Codex. GitHub beralih dari `gh` ke MCP pada versi 1.2.0. Pembaruan parsial mempertahankan 93 referensi ClickUp selama batas harian berlaku. | [Bukti fase 8](phase8-checks.json) dan [panduan](connectors.md) |
+
+## Hasil yang dapat diperiksa
+
+- **R1** membuktikan API mendeklarasikan `completed` dan `failed`, sedangkan UI hanya mendeklarasikan `completed`. Dua penanda awal memerlukan bantuan manual. Herdr membedakan `done` dari `idle`. Pada versi ini membaca nol baris riwayat tidak menandai hasil sudah dilihat. Ork sekarang membaca satu baris pada terminal terverifikasi, membuang keluaran, memeriksa identitas lagi, lalu hanya mengirim bila idle.
+- **R2** menjalankan worker tulis di t13 dan t14. Jawaban diproses saat koordinator berganti. Kedua versi uji mendeklarasikan `completed`, `failed` dan `cancelled`. Simulasi polling berhenti pada ketiganya dan tetap berjalan untuk `queued` dan `processing`. Tes gabungan memakai JSON contoh. Belum ada pengujian aplikasi atau browser proyek nyata.
+- **R3** menguji pengiriman otomatis setelah perbaikan. Koordinator t15 menerima jawaban event 56 dan meneruskannya sebagai event 57. Worker t16 mengonfirmasi revisi 2, melapor pada event 59, dan koordinator menerima pada event 60. Dialog izin MCP tetap mengikuti pilihan pengguna untuk sesi uji.
+- **R4** mengulangi audit di checkout asli setelah perubahan terisolasi. SHA API `9caa1f1ec61600f4307fd06fe691f97fdec54d94` dan UI `7297fe5465fbc8fd462df5883c0a034011e2fa26` tetap sama. Kedua checkout bersih dan selisih asli masih terlihat.
+
+ID terminal di atas adalah catatan historis. Jangan memakainya sebagai tujuan perintah. [81 event yang diringkas](pilot-events.json) mencatat ACK akhir, tanpa menyalin isi layar atau tiket tim. [Metrik pilot](pilot-metrics.json) menunjukkan rata-rata durasi 146,9 detik dan waktu tunggu jawaban 48,3 detik. Angka ini hanya menggambarkan pilot.
+
+## Sumber eksternal dan batas verifikasi
+
+**Uji awal fase 8 pada versi 1.1.0** memakai dua basis data uji terpisah dan Inbox harian. [Ringkasan hasil tanpa judul dan URL pribadi](phase8-checks.json) mencatat waktu UTC untuk setiap sumber. Tabel ini menunjukkan dua cakupan yang berbeda.
+
+| Sumber | Pribadi | Cakupan eksplisit | Perubahan ketika masing-masing diulang |
+|---|---|---|---|
+| GitLab via MCP Codex | 14 MR sebagai reviewer | 12 MR pada satu proyek privat | 0 |
+| ClickUp via MCP Codex | 93 tugas untuk pengguna | 112 tugas aktif dalam dua halaman pada satu list | 0 |
+| GitHub via `gh` | 0 PR yang meminta review | 197 PR dari `herdrdev/herdr-core` | 0 |
+
+- Dua kali `ork sync --mine` menghasilkan 107 referensi. Pengulangan tidak menambah, mengubah atau menghapus data. Pengujian per cakupan memakai 321 URL unik. Pemeriksaan integritas SQLite dan foreign key lulus di ketiga basis data.
+- Klik **Inbox → Sinkronkan** di Herdr App menghasilkan 107 referensi pada penggunaan pertama. Pemeriksaan `ork status` menemukan 107 URL unik di Inbox harian, nol tugas dan nol worker aktif. Tidak ada penulisan ke layanan eksternal. Tujuh berkas instalasi sesuai dengan manifest dan App melaporkan nol galat.
+- Pengujian memakai sebagian kuota MCP ClickUp. Pada 28 Desember 2026 pukul 23.12 WIB, ClickUp melaporkan 100 dari 100 panggilan harian telah digunakan. Pembacaan terakhir yang berhasil di Inbox harian terjadi pukul 23.09.45 WIB. Waktu tunggu penyedia dicatat di penyimpanan lokal, ditambah satu menit sebagai jeda. Coba lagi secara manual pada 29 Desember 2026 pukul 13.50 WIB atau sesudahnya.
+- Awalnya pembatasan ClickUp menghentikan sinkronisasi gabungan. Setelah perbaikan, koordinator Codex di Herdr memanggil `ork.sync_mine` dan mendapat 14 MR GitLab serta 0 PR GitHub dari pembacaan baru, bersama 93 tugas ClickUp tersimpan. Pengujian CLI pukul 23.14.56 WIB mengonfirmasi kondisi ini, termasuk `complete=false` dan kode keluar 2. Data tersimpan bisa berubah di layanan asal selama jeda.
+- Uji dengan simulasi waktu membuktikan pencegahan panggilan selama jeda dan percobaan berikutnya setelah jeda. Pembacaan langsung setelah kuota pulih belum diuji. Tampilan peringatan parsial diuji pada model panel. Uji klik di App dilakukan saat kuota masih tersedia.
+
+Jalur opsional GitLab publik sebelumnya menghasilkan 103 MR melalui HTTPS anonim. Jalur opsional `--direct` untuk GitLab privat dan ClickUp diuji dengan simulasi. Integrasi MCP berhasil tanpa autentikasi `glab` aktif dan tanpa `CLICKUP_TOKEN`. Tidak ada pengukuran biaya atau token, perubahan produksi, push, pembuatan PR/MR atau deploy.
+
+## Mutu dan batas penggunaan
+
+[168 tes Python](python-tests.txt) dan [32 tes JavaScript](panel-tests.txt) lulus. Ruff, validasi mod asli, pemeriksaan basis data, verifikasi instalasi dan `pstack --doctor` lulus. Ringkasan uji komponen dan pilot di atas membedakan simulasi dari alur langsung. Untuk repo Git, pemeriksaan perubahan saat mode baca memakai status Git serta metadata file yang terlihat oleh Git. File diabaikan Git tidak tercakup. Untuk mode tulis, gunakan proyek tepercaya dan tinjau seluruh diff.
+
+[Log keputusan](decisions.tsv) mencatat perubahan dan kegagalan awal. Prinsip **Model the Domain** memisahkan status tugas dari status proses. **Boundary Discipline** membatasi akses penyedia ke lima alat MCP bertanda baca-saja. **Make Operations Idempotent** diterapkan pada penguncian startup, kunci permintaan, penolakan jawaban ganda dan pengulangan sinkronisasi tanpa duplikasi. **Separate Before Serializing Shared State** menghasilkan satu worktree terpisah per penulis. **Prove It Works** mendasari uji ulang melalui sesi Codex dan panel Herdr asli.
+
+Worktree uji tetap berada di `work/ork-pilot/checkouts/te8e421c59277b691` untuk API dan `work/ork-pilot/checkouts/t8d31d10c9e8b8ef3` untuk UI. Lokasinya relatif terhadap folder percakapan. Paket sumber hanya memuat kode, pengujian, dokumentasi dan bukti terpilih. Dua checkout tadi tidak diperlukan untuk menjalankan Ork.

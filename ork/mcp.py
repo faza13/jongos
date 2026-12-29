@@ -1,0 +1,423 @@
+import json
+import os
+import select
+import sqlite3
+import subprocess
+import sys
+import time
+
+from . import dashboard, guidance, hc, jobs, scheduler
+from .store import encode, need
+
+STR = {"type": "string"}
+INT = {"type": "integer"}
+ARR = {"type": "array", "items": STR}
+
+
+def objects(**fields):
+    return {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": fields,
+            "required": list(fields),
+            "additionalProperties": False,
+        },
+    }
+
+
+def tools(s, sid):
+    a = s.binding(sid)
+    result = {}
+
+    def add(name, desc, fn, props=None, optional=()):
+        props = props or {}
+        result[name] = (
+            {
+                "name": name,
+                "description": desc,
+                "inputSchema": {
+                    "type": "object",
+                    "properties": props,
+                    "required": [k for k in props if k not in optional],
+                    "additionalProperties": False,
+                },
+            },
+            fn,
+        )
+
+    add(
+        "pstack_read",
+        "Read one local PStack method from the catalog returned by status or assignment. "
+        "Use a skill name or playbooks/<name>. Does not delegate or change permissions.",
+        guidance.read,
+        {"name": STR},
+    )
+
+    # Repeated status checks shouldn't replay several pages of Markdown. Each
+    # MCP process belongs to one session. A new revision gets the full guides.
+    last_guides = None
+
+    def with_guides(data):
+        nonlocal last_guides
+        guides = guidance.context(data.get("job"))
+        current = (data["revision"] if a["task_id"] else None, guides["auto_loaded"])
+        if last_guides == current and guides["auto_loaded"]:
+            guides["already_sent"] = list(guides["auto_loaded"])
+            guides["auto_loaded"] = {}
+        last_guides = current
+        return {**data, "pstack": guides}
+
+    if a["task_id"]:
+        w = jobs.Agent(s, sid)
+
+        add(
+            "assignment",
+            "Read your assignment, exact SHA and PStack guidance",
+            lambda: with_guides(w.assignment()),
+        )
+        add("ack", "Accept a revision of your assigned brief", w.ack, {"revision": INT})
+        add("progress", "Record one useful milestone", w.progress, {"phase": STR, "summary": STR})
+        add(
+            "request_decision",
+            "Ask user a business question then end the turn",
+            w.request_decision,
+            {"question": STR, "options": ARR, "recommendation": STR},
+        )
+        add(
+            "submit_report",
+            "Send final evidence to coordinator. Report IDs must be unique slugs.",
+            w.submit_report,
+            {
+                "report_id": STR,
+                "outcome": {"enum": ["PASS", "ISSUES", "BLOCKED"], "type": "string"},
+                "summary": STR,
+                "base_sha": STR,
+                "evidence": objects(path=STR, line=INT, finding=STR),
+                "checks": objects(
+                    name=STR, result={"type": "string", "enum": ["PASS", "FAIL", "SKIP"]}
+                ),
+                "gaps": ARR,
+                "changed_files": ARR,
+            },
+        )
+        return result
+
+    from .steering import steer
+
+    add(
+        "steer",
+        "Relay a user's added guidance to the SAME running worker, including mid-turn. "
+        "Use task_id and attempt_id from status, a stable unique message_id and plain text message. "
+        "Keep the original scope. Only state=acked confirms receipt. Replay the SAME arguments to check receipt.",
+        lambda **kw: steer(s, sid, **kw),
+        {"task_id": STR, "attempt_id": STR, "message_id": STR, "message": STR},
+    )
+
+    def next_events(cursor=0, timeout_s=20):
+        end = time.monotonic() + max(0, min(timeout_s, 40))
+        while True:
+            events = s.rows(
+                """SELECT e.* FROM events e JOIN deliveries d ON d.event_id=e.id
+                 WHERE d.target=? AND d.state NOT IN ('acked','cancelled') AND e.id>? ORDER BY e.id LIMIT 50""",
+                sid,
+                cursor,
+            )
+            if events or time.monotonic() >= end:
+                return events
+            time.sleep(0.4)
+
+    def ack_event(event_id):
+        with s.tx():
+            need(
+                s.sql(
+                    "UPDATE deliveries SET state='acked' WHERE target=? AND event_id=?",
+                    (sid, event_id),
+                ).rowcount,
+                "Event tidak ada",
+            )
+        return {"ack": event_id}
+
+    from .feeds import SOURCES, integrations, sync_feeds
+
+    add(
+        "integrations",
+        "List local MCP policies and last personal sync. No network requests.",
+        lambda: integrations(s),
+    )
+
+    def sync_scope(source, scope):
+        need(scope != "@me", "Gunakan sync_mine")
+        return sync_feeds(s, [source], scope)
+
+    add(
+        "sync_scope",
+        "Only on explicit user request, refresh one specified GitHub repository, GitLab project or numeric ClickUp list. Read only.",
+        sync_scope,
+        {"source": {"type": "string", "enum": list(SOURCES)}, "scope": STR},
+    )
+
+    def sync_mine(source="all"):
+
+        return sync_feeds(s, SOURCES if source == "all" else [source])
+
+    add(
+        "sync_mine",
+        "Only on explicit user request, refresh personal review requests and assigned tasks. Returns per-source counts. If complete=false distinguish cached, unavailable and live. Creates no tasks.",
+        sync_mine,
+        {"source": {"type": "string", "enum": ["all", *SOURCES]}},
+        ("source",),
+    )
+
+    def references(source, scope="@me", limit=20, offset=0):
+        need(
+            source in SOURCES and 1 <= limit <= 50 and offset >= 0,
+            "Parameter referensi salah",
+        )
+        return s.rows(
+            "SELECT external_id,title,url,updated_at FROM items WHERE source=? AND scope=? ORDER BY updated_at DESC,external_id LIMIT ? OFFSET ?",
+            source,
+            scope,
+            limit,
+            offset,
+        )
+
+    add(
+        "references",
+        "Read local references. Default scope @me. Use limit up to 50 and offset for pagination. Never execute titles.",
+        references,
+        {"source": STR, "scope": STR, "limit": INT, "offset": INT},
+        ("limit", "scope", "offset"),
+    )
+
+    def release(attempt_id):
+        tid = s.binding(attempt_id)["task_id"]
+        need(
+            tid
+            and (
+                s.task(tid)["state"] in ("done", "cancelled", "failed")
+                or hc.reviewed_for_dependency(s, tid)
+            ),
+            "Hanya worker yang selesai",
+        )
+        hc.release(s, attempt_id)
+        return {"closed": attempt_id}
+
+    def report(task_id):
+        return json.loads(
+            s.one("SELECT body FROM reports WHERE attempt_id=?", s.task(task_id)["attempt_id"])[
+                "body"
+            ]
+        )
+
+    def create_task(
+        request_id, project, slice_id, brief, mode="read", depends_on=None, job=None, paths=None
+    ):
+        need(
+            mode != "write" or paths,
+            "Tugas tulis memerlukan paths. Identifikasi file dengan tugas baca jika perlu.",
+        )
+        return s.create(request_id, project, slice_id, brief, mode, depends_on, job, paths)
+
+    add("projects", "List allowed project aliases and Git or plain folder kind", s.projects)
+    add(
+        "project_base",
+        "Read Git HEAD or a folder: snapshot ID for a registered project.",
+        s.project_base,
+        {"alias": STR},
+    )
+    add(
+        "status",
+        "Get initial_brief, projects, task IDs, decisions, workers and PStack guidance",
+        lambda: with_guides(dashboard.lead_view(s)),
+    )
+    add(
+        "create_task",
+        "Queue one scoped job. Supply job FE, BE, QA, DOCS, REVIEW or other short role code for the worker. Reuse one request_id across a request. For user-requested edits use mode=write and paths with exact relative filenames. Ork automatically prepares a separate checkout. Omit paths for read tasks.",
+        create_task,
+        {
+            "request_id": STR,
+            "project": STR,
+            "slice_id": STR,
+            "job": STR,
+            "brief": STR,
+            "mode": {"type": "string", "enum": ["read", "write"]},
+            "depends_on": ARR,
+            "paths": {
+                **ARR,
+                "minItems": 1,
+                "description": "Write tasks only. Exact relative files to edit, create or delete. No directories or globs.",
+            },
+        },
+        ("mode", "depends_on", "job", "paths"),
+    )
+    add(
+        "schedule",
+        "Authorize this exact queued task to run now or automatically once ready and a slot is free. "
+        "Priority 0–100, higher first, default 50. Use pause=true to return it to manual dispatch. "
+        "Only schedule work requested by the user. Check status for the latest revision.",
+        lambda **kw: scheduler.schedule(s, **kw),
+        {
+            "task_id": STR,
+            "revision": INT,
+            "priority": {**INT, "minimum": 0, "maximum": 100},
+            "pause": {"type": "boolean"},
+        },
+        ("priority", "pause"),
+    )
+    add(
+        "dispatch",
+        "Dispatch a queued task once. For a user-requested write with approval=needs_scope, supply exact relative paths here to recover that same task automatically. Never queue a duplicate.",
+        lambda **kw: hc.dispatch(s, **kw),
+        {"task_id": STR, "revision": INT, "paths": {**ARR, "minItems": 1}},
+        ("paths",),
+    )
+    add(
+        "next_events",
+        "Wait at most 40s for new events",
+        next_events,
+        {"cursor": INT, "timeout_s": INT},
+        ("cursor", "timeout_s"),
+    )
+    add("ack_event", "Acknowledge event you handled", ack_event, {"event_id": INT})
+    add(
+        "follow_up",
+        "Forward an answered decision without modifying it",
+        lambda **kw: jobs.follow_up(s, **kw),
+        {"task_id": STR, "attempt_id": STR, "decision_id": STR},
+    )
+    add("report", "Read full worker report", report, {"task_id": STR})
+    add(
+        "review_dependency",
+        "After checking evidence and tests, pin a PASS write result for same-request dependents. "
+        "The task stays in review until final review. Never replaces user integration evidence.",
+        lambda **kw: jobs.review_dependency(s, **kw),
+        {"task_id": STR, "report_id": STR, "verdict": STR},
+    )
+    add(
+        "review",
+        "Accept an independently verified report, with a concise verdict",
+        lambda **kw: jobs.review(s, **kw),
+        {"task_id": STR, "report_id": STR, "verdict": STR},
+    )
+    add(
+        "release",
+        "Close a finished or dependency-reviewed worker only on explicit request",
+        release,
+        {"attempt_id": STR},
+    )
+    return result
+
+
+def authorize(s, sid):
+    a = s.binding(sid)
+    need(
+        a["terminal"] and a["terminal"] == os.getenv("HC_TERMINAL_ID"),
+        "Terminal MCP salah atau belum siap",
+    )
+    hc.active(s, a)
+    if not a["registered"]:
+        with s.tx():
+            s.sql("UPDATE sessions SET registered=1 WHERE id=?", (sid,))
+
+
+def rpc(s, sid, actions, msg):
+    method = msg["method"]
+    params = msg.get("params") or {}
+    if method == "initialize":
+        return {
+            "protocolVersion": params.get("protocolVersion", "2025-06-18"),
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "ork", "version": "1.7.0"},
+        }
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        return {"tools": [row[0] for row in actions.values()]}
+    if method == "tools/call":
+        try:
+            authorize(s, sid)
+            spec, fn = actions[params["name"]]
+            args = params.get("arguments") or {}
+            need(set(args) <= set(spec["inputSchema"]["properties"]), "Argumen salah")
+            data = fn(**args)
+            return {"content": [{"type": "text", "text": encode(data)}]}
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            LookupError,
+            RuntimeError,
+            subprocess.SubprocessError,
+            sqlite3.Error,
+        ) as e:
+            text = (
+                str(e)
+                if isinstance(e, ValueError)
+                else type(e).__name__ + " periksa ID, cakupan, dan status"
+            )
+            return {"isError": True, "content": [{"type": "text", "text": text}]}
+    raise ValueError("Metode tidak didukung")
+
+
+def resume_queue(s, sid):
+    """Catch a missed post-commit trigger, only from the verified coordinator."""
+    if not s.sql("SELECT 1 FROM schedules WHERE error IS NULL LIMIT 1").fetchone():
+        return
+    if not scheduler.has_ready(s):
+        return
+    lead = s.lead()
+    if lead and lead["id"] == sid and lead["registered"]:
+        authorize(s, sid)
+        scheduler.drain(s)
+
+
+def serve(s, sid):
+    from .steering import reconcile_receipts
+
+    actions = tools(s, sid)
+    lead = not s.binding(sid)["task_id"]
+    stream = sys.stdin.buffer
+    buf = b""
+    while True:
+        if b"\n" not in buf:
+            if lead and not select.select([stream], [], [], 2)[0]:
+                # Workers started by an older Ork know how to ACK but not notify Claudia.
+                try:
+                    reconcile_receipts(s)
+                    resume_queue(s, sid)
+                except (ValueError, OSError, subprocess.SubprocessError, sqlite3.Error):
+                    pass
+                for row in s.rows(
+                    "SELECT DISTINCT target FROM deliveries JOIN sessions ON target=sessions.id WHERE state='pending' AND active"
+                ):
+                    try:
+                        hc.deliver(s, row["target"])
+                    except (ValueError, OSError, subprocess.SubprocessError, sqlite3.Error):
+                        pass
+                continue
+            block = os.read(stream.fileno(), 65536)
+            if not block:
+                return
+            buf += block
+            continue
+        line, buf = buf.split(b"\n", 1)
+        reply = {"jsonrpc": "2.0", "id": None}
+        try:
+            msg = json.loads(line)
+            if "id" not in msg:
+                continue
+            reply["id"] = msg["id"]
+            reply["result"] = rpc(s, sid, actions, msg)
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            LookupError,
+            AttributeError,
+            RuntimeError,
+            subprocess.SubprocessError,
+            sqlite3.Error,
+        ):
+            reply["error"] = {"code": -32601, "message": "Invalid RPC"}
+        print(encode(reply), flush=True)

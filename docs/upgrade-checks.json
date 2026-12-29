@@ -1,0 +1,67 @@
+{
+  "version": "1.5.2",
+  "scenario": "upgrade-from-1.5.1",
+  "isolated": true,
+  "same_codex_thread": true,
+  "repeat_refresh": "focused",
+  "coordinator_launch_access": "full",
+  "worker_launch_access": "full",
+  "worker": "Delfi Brea [DOCS]",
+  "task_count": 1,
+  "worker_count": 1,
+  "approval": "automatic",
+  "state": "done",
+  "outcome": "PASS",
+  "changed_files": [
+    "example.txt"
+  ],
+  "pending_deliveries": 0,
+  "source_line": "Before",
+  "copy_line": "After",
+  "events": [
+    {
+      "kind": "auto_grant",
+      "total": 1
+    },
+    {
+      "kind": "closed",
+      "total": 1
+    },
+    {
+      "kind": "done",
+      "total": 1
+    },
+    {
+      "kind": "project",
+      "total": 1
+    },
+    {
+      "kind": "queued",
+      "total": 1
+    },
+    {
+      "kind": "registry",
+      "total": 1
+    },
+    {
+      "kind": "review",
+      "total": 1
+    },
+    {
+      "kind": "running",
+      "total": 1
+    },
+    {
+      "kind": "start",
+      "total": 2
+    },
+    {
+      "kind": "starting",
+      "total": 1
+    },
+    {
+      "kind": "terminal",
+      "total": 3
+    }
+  ]
+}

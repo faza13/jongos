@@ -1,0 +1,92 @@
+# Perubahan lokal dengan izin otomatis
+
+## Pendaftaran dan penugasan
+
+Semua alias menerima tugas analisis dan perubahan. Daftarkan dengan `ork project add ALIAS PATH`, tambahkan `--no-git` untuk folder biasa. Proyek lama langsung tersedia. Flag lama `--mode write` masih diterima untuk kompatibilitas skrip. Flag pendaftaran `--mode read` ditolak agar skrip lama yang mengharapkan pembatasan baca berhenti dengan jelas.
+
+Untuk tugas perubahan, Claudia menyertakan `paths` pada `create_task`. Ork menentukan sendiri SHA atau sidik jari saat ini. Tiap path merujuk satu file relatif. Direktori, glob, symlink, komponen `..` dan metadata Git ditolak. Tugas baru, izin dan event `auto_grant` dicatat dalam transaksi SQLite yang sama. Jika persiapan gagal, perubahan di SQLite dibatalkan. Setelah gangguan mendadak, periksa folder kerja di disk sebelum membersihkan apa pun.
+
+Pengulangan dengan request, proyek, bagian, pekerjaan dan cakupan yang sama memakai tugas serta salinan lama. Perubahan daftar file memerlukan tugas baru. Ork memeriksa basis dan kondisi salinan sebelum worker diluncurkan, lalu membandingkan hasil dengan daftar yang disetujui saat review.
+
+## Menggunakan hasil tugas lain
+
+Pada [Smart Queue](smart-queue.md), `schedule` memberi izin menjalankan satu revisi tugas. Tugas tulis harus sudah memiliki izin file. Ork memeriksa ulang cakupan, basis dan kondisi awal salinan saat reservasi. Jadwal tidak memperluas `paths`.
+
+Untuk tugas yang saling bergantung dalam satu permintaan, Claudia memeriksa laporan dan memanggil `review_dependency` setelah hasil tulis dan semua pemeriksaan lulus. Ork mengikat catatan ini dengan percobaan, basis, laporan dan isi perubahan. Worker yang bergantung langsung menerima `dependency_results` berisi `task_id`, `project`, `report_id`, `checkout`, `base_sha`, `changed_files` dan `read_only=true`. Ia hanya boleh membaca hasil itu. Aturan ini mengikuti batas Full Access yang sama dengan tugas baca. Ork memeriksa ulang hasil saat reservasi, pembacaan penugasan, tes gabungan dan review akhir.
+
+Review sementara juga memungkinkan pengguna melepas sesi siaga ketika tugas tulis lain dalam permintaan yang sama masih antre. Ork mempertahankan hasil di salinan semula. Status tugas tetap `review` dan konfirmasi tes gabungan tetap wajib untuk beberapa tugas tulis.
+
+## Tugas tulis lama tanpa daftar file
+
+Jika sesi sudah memakai alat terbaru, Claudia dapat melanjutkan tugas tulis yang diminta pengguna. Kolom `approval=needs_scope` pada status menunjukkan data yang belum lengkap. Claudia menentukan file, lalu memanggil MCP `dispatch` dengan `task_id`, `revision` dan `paths`. Contoh argumen untuk tugas dokumentasi yang sudah terdaftar
+
+```json
+{"task_id":"t0123456789abcdef","revision":1,"paths":["README.md"]}
+```
+
+Ork memeriksa status antrean, revisi, dependensi, kapasitas dan ketiadaan percobaan sebelumnya. Ork mencatat satu izin otomatis dan memeriksa kondisi salinan sebelum meluncurkan worker. Pengulangan dengan daftar file berbeda ditolak. Jika izin sudah ada, Claudia memanggil `dispatch` tanpa `paths`. Bila worker sudah mulai, cukup baca statusnya. Tugas lama tanpa jadwal tetap di antrean manual saat aplikasi dibuka.
+
+## Terminal kontrol opsional
+
+Untuk menjalankan proses yang sama dari CLI, gunakan `ork queue R1 ALIAS docs 'Perbaiki panduan' --path README.md`. Ulangi `--path` untuk setiap file. Untuk tugas tulis lama yang belum memiliki izin, perintah setara dengan pemulihan oleh Claudia adalah `ork dispatch ID_TUGAS REVISI --path README.md`. Perintah lama `ork approve-write` tetap tersedia untuk skrip yang sengaja menggunakan persetujuan manual.
+
+Untuk beberapa tugas tulis, catat tes gabungan di **Board → Detail tugas → Tes gabungan**. Operator juga bisa memakai `ork confirm-integration ID_PERMINTAAN 'Nama tes, hasil dan bukti'`. Ork mengikat hasil pada isi salinan, laporan dan basis, kemudian memeriksa ulang saat review.
+
+## Folder biasa
+
+- Sidik jari menggabungkan nama relatif, jenis, izin dan hash isi file. Perubahan waktu tanpa perubahan isi diabaikan. Dalam mode baca, Ork mencatat target teks symlink tanpa membukanya dan melewati metadata `.git` di repo bersarang.
+- Mode tulis membuat satu salinan di direktori data privat. Folder sumber dan salinan harus terpisah, bebas symlink, berkas khusus dan repo Git bersarang. Ork menguji kesamaan isi sebelum worker dijalankan. Isi tersembunyi ikut disalin, termasuk file konfigurasi lokal. Pilih folder yang sesuai.
+- Daftar persetujuan membatasi perubahan yang dapat lolos review. Direktori kerja worker adalah salinan proyek. Codex berjalan dengan Full Access dan secara teknis dapat mengakses file di luar salinan. Tinjau hasil sebelum memindahkan perubahan yang diterima ke folder asal. Tidak ada penerapan otomatis.
+- Ork menolak hasil bila sumber berubah, ada perbedaan di luar cakupan, atau daftar file laporan tidak cocok. Untuk permintaan dengan beberapa tugas tulis, termasuk campuran Git dan folder, jalankan tes gabungan dan catat hasilnya di Herdr. Ork memeriksa kembali hasil saat review.
+
+## Git worktree
+
+`ork.worktrees` uses Python 3.12's standard library and the local Git executable.
+Ork captures the commit ID and file list when preparing an automatic or
+manual grant. The caller serializes preparation in a SQLite transaction.
+
+```python
+from ork.worktrees import prepare, verify_changes
+
+checkout = prepare(root, base_sha, paths, destination)
+# The caller edits files and runs tests in checkout.
+report = verify_changes(checkout, base_sha, paths)
+```
+
+## Preparing the checkout
+
+Pass `pathlib.Path` objects for the repository root and an absent destination
+outside it. Use physical paths without symlink components or `..`. Even an
+empty existing destination is occupied. The full lowercase commit ID must
+match the current HEAD. Git must report a clean source, including untracked
+files. Ignored files in the source stay there. Tracked symlinks are rejected
+even outside the approved paths.
+
+`paths` is a nonempty list of exact, case-sensitive, repository-relative file
+names such as `["src/app.py", "tests/test_app.py"]`. New files are allowed.
+Use forward slashes. Directories, glob patterns, Git pathspecs, `.git`,
+absolute paths, empty components and traversal are invalid.
+
+`prepare` returns the destination with a separate index and detached HEAD.
+Git registers the worktree in the shared repository. The original working
+files, index and branch stay in place.
+
+## Reading the result
+
+Pass the same approved commit and paths to `verify_changes`. Both calls raise
+`ValueError` for invalid arguments or failed Git commands. Treat errors and
+`ok=False` as failures.
+
+| Field | Meaning |
+| --- | --- |
+| `changed_files` | Sorted, distinct staged, unstaged and untracked names, including ignored output, deletions and both ends of renames. If HEAD moved, also includes its diff against the base. |
+| `violations` | Sorted names outside the grant, unsafe file paths or indexed symlinks, and `HEAD changed or attached` if the checkout left the detached base. |
+| `ok` | True when there are no violations. A clean checkout also passes. |
+
+Keep generated test artifacts outside the checkout. For example, run
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests`.
+
+Verification checks the current Git and filesystem state. It cannot detect
+reverted edits or prevent concurrent writes. Use a trusted local repository
+and Git configuration. Worktrees share objects and refs and provide no OS
+sandbox. The caller owns test results and worktree cleanup.

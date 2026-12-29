@@ -1,0 +1,75 @@
+# Pemulihan sesi dan kendali pengguna
+
+## Saat pekerjaan tampak berhenti
+
+1. Buka Board dan tekan **Segarkan**. Periksa tab dengan status terhambat. Jawab dialog Codex di tab aslinya hanya bila kamu menyetujuinya. Gunakan Inbox untuk pertanyaan bisnis.
+2. Jalankan `ork status`, `ork inbox` dan `ork recover --preview`. Status tugas dan proses berbeda. Selesainya satu turn Codex tidak mengesahkan laporan.
+3. Setelah yakin data cocok, jalankan `ork recover --apply`. Perintah ini mencocokkan sesi. Jika Ork melepas reservasi worker yang prosesnya berakhir, Smart Queue dapat mengisi slot itu dengan tugas terjadwal yang siap. Pratinjau tidak mengubah sesi.
+
+| Hasil | Arti dan tindakan |
+|---|---|
+| `keep` | Identitas dan proses Codex cocok. Lanjutkan lewat tab yang sama. |
+| `starting` | Program sedang mulai. Tunggu Codex aktif dan ulangi pemeriksaan. |
+| `attach` | Ada satu terminal berlabel yang cocok dengan reservasi. Pulihkan ikatan itu. Pengiriman tetap membutuhkan proses dan MCP yang terverifikasi. |
+| `retire` | Core mencatat proses sudah berakhir. Lepas reservasi. Tugas yang belum melapor akan terhambat. |
+| `quarantine` | Ada ketidakcocokan identitas, beberapa kandidat, atau proses menghilang. Hentikan penanganan otomatis dan periksa secara manual. |
+
+Tutup dan buka kembali tampilan dengan `herdr-app do layout.switch --name main` lalu `herdr-app do layout.switch --name ork-codex`. Tab yang sudah hidup tetap milik Core. Jangan restart Core bersama hanya untuk memulihkan satu pekerjaan.
+
+## Saat slot worker penuh
+
+Lihat **Ork → Monitor** atau `ork limits` untuk memeriksa kapasitas. Jika `active_workers` lebih besar dari `max_workers` setelah batas diturunkan, sesi lama tetap berjalan. Tunggu sampai jumlah sesi aktif di bawah batas, atau lepaskan sesi yang sudah selesai dan sudah ditinjau saat tidak diperlukan lagi. Untuk satu slot dan beberapa tugas tulis, kamu juga bisa melepas worker yang sudah siaga setelah **Review dependensi**. Slot yang dilepas dapat langsung dipakai [Smart Queue](smart-queue.md). Tugas manual tetap menunggu instruksi. [Panduan Monitor](monitor.md).
+
+Jika Claudia lama tetap memakai empat slot walaupun batas dinaikkan, ikuti langkah pembaruan di bawah. Peringatan disk dan CPU hanya memberi informasi. Ork tidak menghapus salinan kerja, mematikan proses atau melepas sesi karena peringatan tersebut.
+
+## Memulihkan Smart Queue
+
+Lihat **Board → Detail tugas** dan `ork status`. Jika ada `attempt_id`, cocokkan sesi melalui `ork recover --preview` sebelum bertindak. Respons peluncuran yang hilang bisa berarti worker sudah berjalan. Ork mempertahankan reservasinya.
+
+Untuk tugas terjadwal tanpa percobaan, pastikan dependensi siap dan ada slot. `ork run-queue` memeriksa ulang tugas terjadwal. Jika ada `queue_error`, baca **History → Kendala antrean**, periksa sumber dan salinan tanpa menimpa perubahan. Setelah masalah teratasi, pakai `ork schedule ID_TUGAS REVISI --priority 80` dengan revisi terkini dan prioritas yang diinginkan. Tugas yang dibatalkan, dijeda atau dikembalikan lewat `retry-read` tidak otomatis dijalankan lagi.
+
+## Memperbarui Claudia tanpa kehilangan percakapan
+
+Untuk [Smart Queue](smart-queue.md), review dependensi dan [panduan PStack otomatis](pstack.md), periksa `ork doctor` dan `ork status`. Jika `coordinator.runtime_current=false`, perbarui sesi Claudia saat siaga. `ork start` biasa hanya memfokuskan sesi lama. Pembaruan Claudia tidak mengubah worker aktif. Worker dengan `runtime_current=false` tetap menyelesaikan tugas dengan alat yang dimuat saat peluncuran.
+
+Jika tugas tulis tertahan dengan pesan lama “Data tidak ditemukan”, lihat **Board → Koordinator global**. Bila ada peringatan versi lama, simpan draf yang belum dikirim dan tunggu sampai Claudia siaga. Segarkan dengan **↻** bila perlu. Pilih **Perbarui Claudia → Lanjutkan** atau gunakan `ork start --refresh`. Jangan membuat tugas baru. Setelah sesi diperbarui, minta Claudia [melanjutkan tugas tulis lama](local-write.md) berdasarkan ID yang sudah ada.
+
+Ork memeriksa label, PID, direktori, proses Codex aktif, registrasi MCP dan giliran. Ork memakai `lsof` untuk mencocokkan satu percakapan CLI yang sedang dibuka oleh proses itu dengan riwayat lokal di `CODEX_HOME/sessions` atau `~/.codex/sessions`. Proses yang sibuk, menunggu dialog, berubah identitas atau tidak bisa dipastikan tetap dipertahankan. Tombol di Board hanya berlaku untuk sesi dan giliran yang ditampilkan.
+
+Jika peluncuran pengganti gagal setelah sesi dilepas, jalankan `ork start` tanpa `--cwd`. Ork mempertahankan referensi percakapan yang belum berhasil dilanjutkan. Jika hasil peluncuran meragukan, ikuti pemeriksaan karantina di atas. Bila kamu memilih memulai percakapan baru, gunakan `/exit` di tab lama yang sudah siaga lalu jalankan `ork start`. Riwayat tugas dan worker tetap terpisah dari percakapan.
+
+## Koordinator berhenti
+
+Jika koordinator sudah selesai dan ingin diganti, tutup dari terminal kontrol dengan `ork release ID_SESI_KOORDINATOR`. Jika sudah keluar sendiri, jalankan `ork start` dari direktori mana pun. Ork memeriksa identitas sesi dan mengganti koordinator hanya jika Herdr mencatatnya selesai. Koordinator aktif yang terverifikasi akan difokuskan kembali tanpa menerima prompt baru. Gunakan `ork recover --preview` jika proses dikarantina. Ork mengalihkan event yang belum dikonfirmasi. Worker dijalankan dengan `--outlive-parent`. Pulihnya proses sesudah restart Core tetap harus diverifikasi.
+
+Jika proses **sudah dipastikan berhenti**, hilang dari Core, dan tidak ada peluncuran lain yang berjalan, `ork forget-missing ID_SESI --confirmed-stopped` menonaktifkan ikatan lama. Perintah ditolak bila terminal masih terdaftar. Periksa dulu menggunakan `hc ls --json --all` dan status lokal. Tugas baca yang terhambat dapat dikembalikan ke antrean dengan `ork retry-read ID_TUGAS REVISI`. Untuk pekerjaan tulis buat tugas baru dengan persetujuan baru setelah meninjau perubahan lama. Pertahankan worktree lama sampai diputuskan tindak lanjutnya.
+
+## Steering melalui MCP
+
+Hanya Claudia memiliki alat `steer`. Gunakan arahan pengguna untuk tugas dengan status `running` dan percobaan yang sudah menerima penugasan awal. Baca `task_id` dan `attempt_id` dari `status`. Gunakan `message_id` yang sama untuk memeriksa kembali satu arahan. Contoh argumen
+
+```json
+{
+  "task_id": "t0123456789abcdef",
+  "attempt_id": "a0123456789abcdef",
+  "message_id": "mobile-check-01",
+  "message": "Periksa juga tabel di layar ponsel dan sertakan hasilnya dalam laporan."
+}
+```
+
+Ork memeriksa identitas sesi dan membuat revisi instruksi dalam transaksi SQLite. Isi pesan disimpan dalam basis data lokal. Jangan sertakan rahasia. Teks pengguna tidak ditempel ke terminal. Herdr hanya mengirim notifikasi untuk membaca `assignment` melalui MCP. Saat Codex bekerja, notifikasi ini menggunakan `hc send --if working`, termasuk pada giliran pertama. Untuk terminal siaga, Ork memeriksa ulang status dan memakai `--if idle`. Ork tidak mengirim Escape, Ctrl+C atau `--force`.
+
+Periksa `workers[].steering`, `brief_revision` dan `acknowledged_revision` pada status. Jika pengiriman tidak pasti, jangan mengganti ID untuk mencoba lagi. Panggil `steer` dengan argumen yang sama untuk membaca bukti tersimpan tanpa mengirim pesan kedua. ID yang sama dengan isi berbeda ditolak. Ork menunggu konfirmasi sebelum menerima arahan lain untuk worker yang sama.
+
+Worker memanggil `assignment` kemudian `ack` untuk revisi terbaru. Laporan dengan revisi yang belum dikonfirmasi ditolak. Claudia menerima satu event `steer_ack` melalui `next_events` lalu mengonfirmasinya dengan `ack_event`. Ork tetap menyimpan laporan dan keputusan secara terpisah. Arahan tambahan tidak mengubah mode baca, cakupan file, basis, atau izin penerbitan. Jawaban keputusan tetap memakai `follow_up`.
+
+## Pesan dan pembatalan
+
+- `pending` menunggu giliran. `sending` sedang mengirim. `sent` menunggu ACK. `uncertain` berarti hasil pengiriman tidak diketahui. Tinjau sesi dan event sebelum meminta koordinator membaca `next_events`, atau worker membaca `assignment`. Jangan mengirim ulang tugas yang sama.
+- Sinyal hanya membawa ID event dan instruksi tetap. Core 0.1.23 menandai turn selesai sebagai dibaca ketika `hc read --lines 1` berhasil. Ork membuang keluarannya, memeriksa ulang identitas, lalu hanya mengirim pada kondisi `idle`. Tidak ada `--force`.
+- `ork answer ID_KEPUTUSAN REVISI ID_OPSI` setara dengan jawaban di Inbox. Jawaban kedua pada revisi lama ditolak. `ork idea 'Teks tanpa rahasia'` menyimpan usulan.
+- `ork cancel ID_TUGAS REVISI` membatalkan tugas di penyimpanan terlebih dahulu. Agen terverifikasi yang bekerja menerima interupsi. Jika masih berjalan atau menunggu dialog, periksa terminal. Slot baru bebas setelah keluar dan direkonsiliasi atau dilepas. Tidak ada reset, stash, atau pembersihan worktree otomatis.
+
+## Kembali ke Herdr biasa
+
+Jalankan `herdr-app do layout.switch --name main`. PStack tetap dapat dipakai secara mandiri. Periksa `pstack --doctor` bila diperlukan. Ork tidak menambahkan daemon atau konfigurasi MCP global. Riwayat disimpan di `~/.local/share/ork`. Hindari menghapus database atau checkout saat ada proses aktif.

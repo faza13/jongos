@@ -1,0 +1,34 @@
+{
+  "coordinator": "Claudia",
+  "requests": 2,
+  "automatic_grants": 2,
+  "manual_grants": 0,
+  "reports": [
+    {
+      "worker": "Martina [FE]",
+      "project_kind": "git",
+      "approval": "automatic",
+      "files": [
+        "states.json"
+      ],
+      "outcome": "PASS",
+      "checks": 6,
+      "state": "done",
+      "source_unchanged": true
+    },
+    {
+      "worker": "Delfi Brea [DOCS]",
+      "project_kind": "folder",
+      "approval": "automatic",
+      "files": [
+        "test.txt"
+      ],
+      "outcome": "PASS",
+      "checks": 4,
+      "state": "done",
+      "source_unchanged": true
+    }
+  ],
+  "pending_events": 0,
+  "active_test_sessions": 0
+}

@@ -1,0 +1,40 @@
+✔ stale snapshot (4.807875ms)
+✔ terminal replaced (4.32375ms)
+✔ question already forwarded (1.040334ms)
+✔ question changed (0.420083ms)
+✔ inactive ideas and untrusted input (7.520375ms)
+✔ source filter combines with search and leaves decisions and ideas alone (11.890459ms)
+✔ sync notice only includes validated totals (1.435ms)
+✔ Ork button lives outside the sidebar, follows native visibility and never loads a dashboard (14.234625ms)
+✔ Icon refresh only updates the local dashboard, and the close button works while busy (3.198875ms)
+✔ Names and roles stay searchable across tasks, workers, decisions and history with project filters (1.650709ms)
+✔ Board, agent detail and Kanban retain titles, aliases and terminal routing beneath names (8.584875ms)
+✔ Inbox attributes open and answered decisions, History prefers the recorded name (4.1105ms)
+✔ Legacy and mixed rows keep available identifiers without fabricated names (1.966709ms)
+✔ An unchanged name and terminal cannot authorize a new attempt (8.371209ms)
+✔ Board explains manual global startup and one-time registration only when needed (1.861292ms)
+✔ Coordinator root is informational and cannot authorize a replaced terminal (2.894125ms)
+✔ Project picker shows only project kind and no registration modes (4.234916ms)
+✔ Task without a live agent retains name, terminal and full snapshot or Git identifier (15.810041ms)
+✔ Project picker shows roots, and drops a removed alias only on a valid refresh (9.998917ms)
+✔ Inbox sync requires a click, runs once while busy and always reloads locally (16.203125ms)
+✔ open only provider links after validation (5.002458ms)
+✔ partial refresh is visibly different from a successful refresh (0.793584ms)
+✔ disabled service is visible without starting a request (6.137125ms)
+✔ watch the notification folder supplied by the active Ork home once (2.131292ms)
+✔ Write task shows automatic approval and exact files (1.455166ms)
+✔ Combined tests require a result and explicit operator click for this exact revision (11.999292ms)
+✔ Only confirm can refresh the specific idle legacy coordinator (20.212959ms)
+✔ Old writes ask Claudia for file scope and busy sessions cannot refresh (1.06125ms)
+✔ Left Explorer stays separate from Spaces and the right panel and only loads compact agent data (29.923584ms)
+✔ Explorer revalidates both agent identities before focus, including reused terminal addresses (7.527833ms)
+✔ Explorer targets neither a shell nor an unverified worker and handles a stale response (4.224583ms)
+✔ Explorer shows fresh progress without repeating names and retains task identity through a background reload (14.689125ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 731.824333

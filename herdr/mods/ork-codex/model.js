@@ -1,0 +1,179 @@
+// One dashboard revision is the source for every screen and for action targets.
+export const lanes = [
+  { key: "attention", label: "Perlu perhatian", tone: "blocked" },
+  { key: "active", label: "Berjalan", tone: "working" },
+  { key: "queue", label: "Antrean", tone: "muted" },
+  { key: "done", label: "Selesai", tone: "done" },
+  { key: "other", label: "Lainnya", tone: "muted" },
+];
+
+const states = {
+  attention: "blocked waiting waiting_user waiting_decision needs_input needs_decision awaiting_decision paused failed error issues stuck",
+  active: "running active working assigned dispatched starting in_progress review reviewing verifying testing implementing",
+  queue: "queued pending ready backlog planned new draft todo idle open",
+  done: "done complete completed closed success passed pass merged shipped resolved answered cancelled canceled",
+};
+const tags = {
+  auto_grant: "Izin tulis otomatis", grant: "Izin tulis manual", registry: "Daftar proyek",
+  scheduled: "Dijadwalkan", unscheduled: "Jadwal dilepas", queue_error: "Kendala antrean",
+  dependency_review: "Review dependensi",
+  blocked: "Terhambat", waiting: "Menunggu", failed: "Gagal", issues: "Kendala", paused: "Dijeda",
+  running: "Berjalan", working: "Bekerja", active: "Aktif", assigned: "Ditugaskan", starting: "Memulai",
+  review: "Ditinjau", reviewing: "Meninjau", verifying: "Verifikasi", testing: "Pengujian",
+  pending: "Menunggu", ready: "Siap", queued: "Antrean", idle: "Siaga", draft: "Draf",
+  waiting_decision: "Menunggu keputusan", awaiting_decision: "Menunggu keputusan",
+  needs_input: "Butuh masukan", needs_decision: "Butuh keputusan", waiting_user: "Menunggu jawaban",
+  in_progress: "Berjalan", implementing: "Dikerjakan", dispatched: "Ditugaskan", stuck: "Tersendat",
+  planned: "Terencana", backlog: "Antrean", new: "Baru", todo: "Belum dimulai", error: "Gagal",
+  complete: "Selesai", success: "Berhasil", passed: "Lulus", merged: "Digabung", resolved: "Tuntas",
+  done: "Selesai", completed: "Selesai", closed: "Ditutup", answered: "Dijawab", open: "Terbuka",
+  cancelled: "Dibatalkan", canceled: "Dibatalkan", accepted: "Diterima", rejected: "Ditolak",
+};
+const key = value => String(value ?? "").toLowerCase().replace(/[- ]/g, "_");
+export const label = value => Object.hasOwn(tags, key(value)) ? tags[key(value)] : String(value || "Belum diketahui");
+
+const text = value => typeof value === "string" ? value.trim() : "";
+
+export function agentName(row, fallback) {
+  const name = text(row?.display_name) || text(fallback?.display_name);
+  const job = text(row?.job) || text(fallback?.job);
+  if (!job || /\[[^\]]+\]$/.test(name)) return name;
+  return [name, "[" + job + "]"].filter(Boolean).join(" ");
+}
+
+export function lane(state) {
+  const name = key(state);
+  return lanes.find(l => states[l.key]?.split(" ").includes(name)) ?? lanes[4];
+}
+
+const record = v => v && typeof v === "object" && !Array.isArray(v);
+const records = v => Array.isArray(v) && v.every(record);
+const validId = v => Number.isSafeInteger(v) || (typeof v === "string" && v.trim() && !/[\x00-\x1f\x7f]/.test(v));
+const validReport = r => !r || (records(r.evidence) && records(r.checks) && Array.isArray(r.gaps));
+export const verified = w => w?.verified === true && typeof w.terminal === "string" && !!validId(w.terminal);
+
+export function time(value) {
+  if (!value) return 0;
+  if (Number.isFinite(+value)) return +value * (+value < 1e11 ? 1000 : 1);
+  return Date.parse(value) || 0;
+}
+
+export function dashboard(json, minimumRevision = 0) {
+  const d = JSON.parse(json);
+  if (!record(d) || !Number.isSafeInteger(d.revision) || d.revision < minimumRevision ||
+      !["projects", "workers", "tasks", "decisions", "history", "items", "ideas"].every(k => records(d[k])) ||
+      !(d.coordinator == null || record(d.coordinator)) ||
+      !d.tasks.every(t => validId(t.id) && validReport(t.report) &&
+        (t.depends == null || Array.isArray(t.depends) && t.depends.every(validId)) &&
+        (t.auto_dispatch == null || typeof t.auto_dispatch === "boolean") &&
+        (!(t.auto_dispatch || t.queue_error) || Number.isInteger(t.priority) && t.priority >= 0 && t.priority <= 100) &&
+        (t.dependency_review == null || validId(t.dependency_review.report_id) && text(t.dependency_review.verdict)) &&
+        (t.paths == null ? t.approval !== "automatic" : Array.isArray(t.paths) && t.paths.every(p => typeof p === "string"))) ||
+      !d.decisions.every(q => validId(q.id) && Number.isSafeInteger(q.revision) &&
+        records(q.options) && q.options.every(o => validId(o.id)))) {
+    throw new Error("Invalid dashboard");
+  }
+  d.byId = new Map(d.tasks.map(t => [t.id, t]));
+  d.open = d.decisions.filter(q => q.status === "open");
+  const pending = new Set(d.open.map(q => q.task_id));
+  const workers = new Map(d.workers.map(w => [w.task_id, w]));
+  for (const t of d.tasks) {
+    const w = workers.get(t.id);
+    const linked = w && w.project === t.project && (!t.terminal || w.terminal === t.terminal);
+    t.agent = agentName(t, linked ? w : null);
+    t.lane = pending.has(t.id) ? lanes[0] : lane(t.state);
+    t.stamp = time(t.updated_at);
+  }
+  d.tasks.sort((a, b) => b.stamp - a.stamp);
+  d.history.sort((a, b) => time(b.at) - time(a.at));
+  return d;
+}
+
+// Never take the current occupant of an old terminal address on trust.
+export function verifiedTarget(d, target) {
+  if (!verified(target)) return false;
+  const matches = w => verified(w) && w.terminal === target.terminal &&
+    w.session_id === target.session_id;
+  if (target.coordinator) return matches(d.coordinator);
+  return d.workers.some(w => matches(w) &&
+    w.task_id === target.task_id && w.project === target.project) &&
+    d.byId.get(target.task_id)?.attempt_id === target.attempt_id;
+}
+
+export function canAnswer(d, question, option) {
+  return d.open.some(q => q.id === question.id && q.revision === question.revision &&
+    q.task_id === question.task_id && q.options.some(o => o.id === option.id && o.label === option.label));
+}
+
+export function ideaProblem(raw) {
+  if ([...raw].length > 1000) return "Maksimal 1.000 karakter.";
+  if (/[\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(raw)) return "Gunakan satu baris teks biasa.";
+  if (/-----BEGIN [^-]*PRIVATE KEY|(?:password|kata sandi|token|secret|api[_ -]?key)\s*[:=]|bearer\s+\S+|(?:sk-|gh[pousr]_|github_pat_|glpat-|xox[baprs]-)\S{8,}|AKIA[A-Z0-9]{16}/i.test(raw)) {
+    return "Hapus kredensial atau token dari ide.";
+  }
+  return "";
+}
+
+export const inboxSources = [
+  { key: "", label: "Semua" },
+  { key: "github", label: "GitHub" },
+  { key: "gitlab", label: "GitLab" },
+  { key: "clickup", label: "ClickUp" },
+];
+
+export function referenceLabel(item) {
+  const source = inboxSources.find(s => s.key && s.key === key(item.source));
+  return [source?.label || item.source, item.scope, item.external_id]
+    .filter(v => v != null && v !== "").join(" · ");
+}
+
+export function syncSummary(json) {
+  const result = JSON.parse(json);
+  const validCounts = row => [row.open, row.changed, row.removed].every(n => Number.isSafeInteger(n) && n >= 0);
+  if (!record(result) || !validCounts(result) || !records(result.sources) ||
+      !result.sources.every(s => validCounts(s) && typeof s.source === "string" &&
+        (typeof s.scope === "string" || Number.isSafeInteger(s.scope)))) {
+    throw new Error("Invalid sync result");
+  }
+  if (result.complete === false) {
+    const live = result.sources.filter(s => s.complete).length;
+    return live ? "Sebagian diperbarui. " + live + " dari " + result.sources.length + " sumber berhasil."
+      : "Belum ada pembaruan. Periksa status sumber.";
+  }
+  // Only validated counts may reach the notification, never connector output.
+  return `Sinkronisasi selesai. ${result.open} terbuka, ${result.changed} berubah, ${result.removed} dihapus.`;
+}
+
+export function filterData(d, project, query, source = "") {
+  const needle = query.trim().toLowerCase();
+  const match = (...fields) => !needle || fields.join(" ").toLowerCase().includes(needle);
+  const taskMatch = (t, ...fields) => (!project || t?.project === project) &&
+    match(t?.id, t?.request_id, t?.title, t?.summary, t?.project, t?.phase, t?.state, t && label(t.state),
+      t?.terminal, t?.agent, t?.job, ...fields);
+  const global = (list, sourceKey) => project ? [] : list.filter(entry =>
+    (!sourceKey || key(entry.source) === sourceKey) && match(...Object.values(entry)));
+  return {
+    tasks: d.tasks.filter(t => taskMatch(t)),
+    workers: d.workers.filter(w => {
+      const task = d.byId.get(w.task_id);
+      return (!project || w.project === project) &&
+        match(w.task_id, w.project, w.terminal, w.status, label(w.status), task?.title, agentName(w, task), task?.job);
+    }),
+    open: d.open.filter(q => taskMatch(d.byId.get(q.task_id), q.question, q.task_id, q.options.map(o => o.label))),
+    answered: d.decisions.filter(q => ["answered", "forwarded"].includes(q.status) && taskMatch(d.byId.get(q.task_id), q.question, q.answer)),
+    history: d.history.filter(e => taskMatch(d.byId.get(e.task_id), e.task_id, e.kind, e.summary, agentName(e))),
+    ideas: global(d.ideas),
+    items: global(d.items, source),
+  };
+}
+
+// Only a deliberate click may open a validated provider link. Titles never become arguments.
+export function referenceLink({source, url}) {
+  const patterns = {
+    github: /^https:\/\/github\.com\/[a-zA-Z0-9-]+\/[\w.-]+\/pull\/[1-9]\d*$/,
+    gitlab: /^https:\/\/gitlab\.com\/(?:[\w-][\w.-]*\/){2,}-\/merge_requests\/[1-9]\d*$/,
+    clickup: /^https:\/\/app\.clickup\.com\/t\/[\w-]+$/,
+  };
+  if (!Object.hasOwn(patterns, source) || typeof url !== "string" || /\s|\/\.{1,2}\//.test(url)) return null;
+  return patterns[source].test(url) ? url : null;
+}

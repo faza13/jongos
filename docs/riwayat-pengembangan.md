@@ -1,0 +1,77 @@
+# Yang sudah dikerjakan di Ork
+
+[Indeks dokumentasi](README.md) · [Panduan penggunaan](panduan-penggunaan.md) · [Backlog pengembangan](backlog.md)
+
+Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan pengujian 28–29 Desember 2026](verification.md). Perubahan setelahnya dicatat terpisah. Angka dan sesi pada bukti uji menggambarkan kondisi saat pengujian berlangsung.
+
+## Perubahan setelah 1.7.0
+
+**ORK-001 · Review dependensi.** BE sebelumnya menunggu laporan FE untuk tes gabungan, sementara FE menunggu BE selesai. Claudia kini bisa memeriksa hasil BE dan mengizinkan FE membacanya sebelum review akhir. Ork mengikat hasil pada laporan dan isi perubahan, memeriksa ulang prasyarat serta tetap mewajibkan bukti tes gabungan dari pengguna. [Aturan hasil lintas tugas](local-write.md#menggunakan-hasil-tugas-lain).
+
+**ORK-002 · Smart Queue.** Dulu Claudia perlu meluncurkan tiap tugas secara manual saat slot tersedia. Kini tugas yang dijadwalkan dipilih berdasarkan kesiapan, prioritas dan urutan pembuatan. Pemeriksaan revisi dan batas sesi dalam transaksi mencegah peluncuran ganda. Pengguna bisa menjeda jadwal atau melepas sesi siaga setelah pemeriksaan sementara. Sesi aktif dan tugas lama dipertahankan. Board menampilkan prioritas, dependensi dan kendala. [Cara memakai](smart-queue.md) · [Verifikasi](verification.md#smart-queue-dan-review-dependensi).
+
+**Backlog pengembangan.** [Daftar prioritas](backlog.md) memisahkan usulan lanjutan dari pekerjaan yang sudah selesai. Setiap pekerjaan memiliki ID dan kriteria selesai agar pengembangan berikutnya dapat dilacak tanpa menjadwalkan ulang fitur yang sudah ada.
+
+**Monitor, batas worker dan penggunaan Codex.** Sebelumnya empat sesi menghabiskan semua slot, sedangkan tekanan CPU, ruang disk dan penggunaan Codex tidak terlihat di panel. Pengguna kini bisa mengatur batas worker dan ambang peringatan, membaca beban komputer, serta melihat kuota lokal dan token Ork terukur di **Monitor**. Pengukuran berjalan terpisah dari revisi pekerjaan. Sesi yang aktif tetap dipertahankan ketika batas diturunkan. [Panduan Monitor](monitor.md) · [Hasil pemeriksaan](verification.md#monitor-dan-kapasitas-worker).
+
+**Panduan PStack otomatis lewat MCP Ork.** Agar pengguna cukup menyebutkan tujuan pekerjaan, Claudia dan semua worker baru menerima panduan sesuai peran dari katalog lokal. Mereka dapat membaca skill dan playbook tambahan lewat `pstack_read`. Ork mempertahankan satu jalur penugasan, keputusan dan review. Panduan PStack mandiri untuk menjalankan agen di luar Ork tidak dipakai untuk delegasi. Periksa ketersediaan dengan `ork doctor` dan versi sesi dengan `ork status`. [Cara memakai dan memeriksa integrasi](pstack.md).
+
+Pengujian mencakup [akses katalog lokal](../tests/test_pstack.py), [peran dan batas alat MCP](../tests/test_skill_routing.py), [pembaruan sesi](../tests/test_startup.py) serta [uji langsung dengan Codex](verification.md#pstack-melalui-mcp-ork).
+
+## Alur yang sudah tersedia
+
+1. **Daftarkan proyek sekali.** Setiap alias menunjuk satu root Git atau folder biasa. Claudia bisa menggunakan alias yang sama untuk analisis maupun perubahan.
+2. **Bagi pekerjaan.** Claudia mengelompokkan tugas dalam satu permintaan, menjalankan bagian yang independen secara paralel, dan menunggu dependensi untuk bagian lain. Satu basis data mendukung satu koordinator dan 1–32 slot worker dengan nilai awal empat.
+3. **Pantau dan beri keputusan.** Explorer menampilkan sesi per proyek. Board memuat progres dan laporan, Inbox menerima jawaban, Kanban mengelompokkan status, dan History menyimpan riwayat. Arahan tambahan dapat dikirim ke worker yang sedang bekerja.
+4. **Periksa hasil.** Worker melaporkan basis proyek, temuan, file yang berubah, pemeriksaan dan keterbatasan. Claudia meninjau bukti. Untuk beberapa tugas tulis dalam satu permintaan, pengguna perlu menguji hasilnya bersama dan mencatat bukti sebelum review akhir.
+
+## Perkembangan fitur
+
+| Tahap | Perubahan yang bisa digunakan | Bukti |
+|---|---|---|
+| Fondasi dan pilot | Penyimpanan lokal SQLite, antrean, delegasi lewat MCP, keputusan yang kembali ke worker asal, pemulihan sesi, panel Herdr dan worktree Git terpisah. | [Hasil pilot Ork](live-checks.txt) · [Dua worktree](pair-test.txt) |
+| 1.1.0 | Inbox mulai mengumpulkan referensi dari GitLab, ClickUp dan GitHub. Hasil terakhir tetap tersedia jika pembaruan gagal. | [Uji sumber pekerjaan](phase8-checks.json) |
+| 1.2.0–1.2.1 | `ork start` bisa dipanggil dari direktori mana pun. Claudia memakai workspace sendiri. Ketiga sumber memakai MCP Codex secara default. Registrasi memberi petunjuk jika root Git keliru. | [Uji startup dan empat worker](global-checks.json) · [Tes registrasi](../tests/test_registry.py) |
+| 1.3.0 | Claudia dan worker mendapat nama serta kode pekerjaan. Folder tanpa Git didukung dengan sidik jari isi dan salinan terpisah untuk perubahan. | [Uji Git dan folder biasa](team-checks.json) |
+| 1.4.0 | Ork meluncurkan sesi Codex baru dengan Full Access. Status sesi mencatat pengaturan saat peluncuran. | [Uji akses proses](access-checks.json) |
+| 1.5.0 | Pendaftaran cukup dengan alias dan lokasi. Izin tulis otomatis mengikuti daftar file setiap tugas. Panel menyediakan pencatatan tes gabungan. | [Uji dua izin otomatis](auto-write-checks.json) · [Tes integrasi](../tests/test_integration.py) |
+| 1.5.1–1.5.2 | Panel kanan bisa ditutup. Claudia dapat melanjutkan percakapan setelah pembaruan dan melengkapi cakupan tugas lama yang masih antre. | [Tombol panel](sidebar.png) · [Uji pembaruan](upgrade-checks.json) |
+| 1.6.0 | Claudia dapat meneruskan arahan saat worker bekerja. Worker mengakui revisi instruksi pada tugas dan sesi yang sama. | [Jejak pengiriman dan konfirmasi](steering-checks.json) |
+| 1.7.0 | Explorer kiri menampilkan Claudia dan worker per proyek. Pengguna dapat melipat grup dan berpindah terminal saat panel kanan tertutup. | [Uji langsung di Herdr](verification.md) · [Tes Explorer](../tests/test_explorer.py) |
+
+## Hasil yang sudah dibuktikan
+
+- **Pilot Ork.** Empat permintaan contoh menghasilkan [tujuh laporan yang ditinjau, tiga keputusan dan 19 konfirmasi penerimaan](live-checks.txt). [Percobaan awal PStack](pilot.md) dilakukan terpisah.
+- **Perubahan lokal.** Dalam [dua permintaan uji terpisah](auto-write-checks.json), satu worker mengubah `states.json` di worktree Git dan satu lagi mengubah `test.txt` di salinan folder. Kedua tugas selesai dengan sumber tetap utuh.
+- **Interaksi di Herdr.** [Catatan verifikasi](verification.md) mencakup perpindahan antara Claudia dan satu worker melalui Explorer. [Uji arahan](steering-checks.json) membuktikan worker menerima revisi kedua. Hasil implementasinya masih memerlukan pemeriksaan tersendiri.
+- **Tes gabungan.** [Contoh dua worktree](pair-test.txt) menguji kecocokan status API dan UI dengan data JSON. Alur pencatatan hasil diuji melalui CLI dan simulasi panel. Klik **Catat tes lulus** di jendela Herdr asli belum tercatat sebagai uji langsung.
+
+## Batas penggunaan
+
+Full Access memungkinkan proses mengakses file dan jaringan sesuai hak akun sistem. Mode baca, daftar file dan pemeriksaan perubahan merupakan aturan kerja serta pemeriksaan hasil. Pada tugas baca Git, pemeriksaan perubahan melewatkan file yang diabaikan Git.
+
+Status `done` berarti proses review tugas selesai. Penerapan ke sumber, commit, push, pembuatan PR/MR, merge dan deploy tetap terpisah. Sinkronisasi Inbox hanya membaca metadata. [Metrik lokal](pilot-metrics.json) mencakup waktu pengerjaan dan waktu tunggu keputusan. Pelacakan token percakapan Ork tersedia sejak penambahan Monitor. Biaya belum diukur.
+
+## Memeriksa implementasi
+
+| Bagian | Lokasi utama |
+|---|---|
+| Instalasi, perintah dan peluncuran sesi | [install.py](../install.py) · [cli.py](../ork/cli.py) · [startup.py](../ork/startup.py) · [hc.py](../ork/hc.py) |
+| Aturan Claudia dan worker | [Koordinator](../prompts/coordinator.md) · [Worker](../prompts/worker.md) · [Alat MCP](../ork/mcp.py) |
+| Skill PStack | [Aturan bersama](../prompts/pstack.md) · [Katalog](../ork/pstack.py) · [Pemilihan panduan](../ork/guidance.py) |
+| Proyek, antrean, migrasi SQLite, keputusan dan review | [store.py](../ork/store.py) · [jobs.py](../ork/jobs.py) · [scheduler.py](../ork/scheduler.py) · [steering.py](../ork/steering.py) |
+| Izin dan salinan kerja | [operations.py](../ork/operations.py) · [worktrees.py](../ork/worktrees.py) · [folders.py](../ork/folders.py) |
+| Batas dan peringatan | [Pengaturan](../ork/limits.py) · [Pengukur host](../ork/system_monitor.py) · [Peringatan](../ork/monitor.py) · [Panel Monitor](../herdr/mods/ork-codex/monitor.js) |
+| Penggunaan Codex | [Pembaca lokal](../ork/usage.py) · [Pencocokan sesi dan pencatatan](../ork/tracker.py) |
+| Panel dan Explorer | [Data](../ork/dashboard.py) · [Layout](../herdr/layouts/ork-codex.json) · [Panel](../herdr/mods/ork-codex/main.js) · [Explorer](../herdr/mods/ork-codex/explorer.js) |
+| Sinkronisasi referensi | [feeds.py](../ork/feeds.py) · [codex_apps.py](../ork/codex_apps.py) · [connectors.py](../ork/connectors.py) |
+
+Untuk mengulang pemeriksaan lokal, jalankan dari folder sumber yang memuat `pyproject.toml`. Gunakan Python 3.12+, Git, Node.js dan Herdr App.
+
+```sh
+python3 -B -m unittest discover -s tests -v
+node --test tests/panel.mjs
+herdr-app check herdr/mods/ork-codex
+```
+
+Arsip versi 1.7.0 mencatat [168 tes Python](python-tests.txt) dan [32 tes panel](panel-tests.txt) lulus. Perintah tersebut menguji kode dan memvalidasi mod. Uji percakapan Codex, klik panel dan koneksi layanan dicatat terpisah di [laporan verifikasi](verification.md).

@@ -1,0 +1,45 @@
+{
+  "coordinator": "Claudia",
+  "tabs": [
+    "Claudia",
+    "Martina [FE]",
+    "Bea González [QA]"
+  ],
+  "reports": [
+    {
+      "display_name": "Martina [FE]",
+      "project": "ui",
+      "kind": "git",
+      "base": "7297fe5465fbc8fd462df5883c0a034011e2fa26",
+      "outcome": "PASS",
+      "checks": 6,
+      "state": "done"
+    },
+    {
+      "display_name": "Bea González [QA]",
+      "project": "notes",
+      "kind": "folder",
+      "base": "folder:cf40b2a2b621a4ae7c2b40ce8504dc20d94308f5cfc90aeb80a9318d70a7dd0d",
+      "outcome": "PASS",
+      "checks": 3,
+      "state": "done"
+    }
+  ],
+  "board_revision": 19,
+  "app_errors": [],
+  "write": {
+    "display_name": "Delfi Brea [DOCS]",
+    "mode": "isolated folder copy",
+    "changed_files": [
+      "test.txt"
+    ],
+    "checked_line": 2,
+    "original": "State: pending",
+    "copy": "State: reviewed",
+    "checks": 3,
+    "git_initialized": false,
+    "state": "done",
+    "reviewer": "operator test"
+  },
+  "active_test_sessions": 0
+}

@@ -1,0 +1,10 @@
+{
+  "tasks": {
+    "done": 7
+  },
+  "avg_task_seconds": 146.9,
+  "pending_decisions": 0,
+  "avg_decision_seconds": 48.3,
+  "tokens": null,
+  "cost": null
+}

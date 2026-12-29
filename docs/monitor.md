@@ -1,0 +1,61 @@
+# Monitor Ork
+
+[Indeks](README.md) · [Panduan penggunaan](panduan-penggunaan.md) · [Pemulihan](recovery.md)
+
+Buka **Herdr → Ork → Monitor**. Dari **Board** kamu juga bisa mengeklik **Slot worker · semua proyek** atau peringatan di bawah daftar tab. Angka di Monitor berlaku untuk semua proyek dalam satu lokasi data Ork, meski kamu sedang memfilter Board.
+
+## Mengatur batas
+
+Pilih **Atur batas**, gunakan **−** dan **+**, lalu pilih **Simpan**. Pilih **Batal** untuk membuang draf. Jika terminal lain mengubah pengaturan saat draf terbuka, batalkan dan buka kembali agar pengaturan terbaru tetap aman.
+
+| Pengaturan | Bawaan | Rentang | Dampak |
+|---|---|---|---|
+| Maksimum worker | 4 | 1–32 | Tugas berikutnya tetap antre selama slot penuh. |
+| Peringatan disk | 90% | 1–100% | Muncul saat ruang yang terpakai atau dicadangkan mencapai ambang pada volume data Ork. |
+| Peringatan CPU | 90% | 1–100% | Muncul saat rata-rata beban CPU seluruh komputer mencapai ambang secara berkelanjutan selama sekitar 20 detik. |
+
+Semua nilai pengaturan berupa bilangan bulat. Perubahan disimpan di SQLite untuk lokasi data Ork yang dipilih. `--home` dan `ORK_HOME` dapat memilih lokasi yang berbeda. Panel harian memakai lokasi bawaan.
+
+Untuk mengubah satu nilai saja, jalankan dari terminal kontrol, misalnya `ork limits --max-workers 6`. Perintah berikut menampilkan konfigurasi, mengubah ketiga batas, lalu menampilkan hasilnya.
+
+```sh
+ork limits
+ork limits --max-workers 6 --disk-percent 92 --cpu-percent 85
+ork limits
+```
+
+Dengan satu worker aktif dan tanpa tugas terjadwal yang siap, kamu akan melihat `active_workers=1`, `max_workers=6` dan `available_workers=5`. Untuk kembali ke bawaan, jalankan `ork limits --max-workers 4 --disk-percent 90 --cpu-percent 90`.
+
+### Saat slot penuh
+
+Satu sesi worker aktif memakai satu slot, termasuk saat menunggu keputusan, ditinjau atau sudah selesai tetapi belum dilepas. Claudia tidak memakai slot. Menurunkan batas dari enam ke dua saat tiga worker aktif mempertahankan ketiganya. Tugas baru bisa mulai saat jumlah sesi aktif turun di bawah dua. Lihat `ork status`. Jika sudah tidak diperlukan, lepaskan sesi siaga yang sudah selesai atau sudah melalui **Review dependensi** dengan `ork release ID_SESI`.
+
+Ork memeriksa batas saat mengambil tugas di dalam transaksi SQLite. Saat batas dinaikkan atau slot dilepas, [Smart Queue](smart-queue.md) langsung mencoba menjalankan tugas terjadwal yang siap. Tugas manual tetap menunggu instruksi. Perubahan batas tidak mengubah izin tulis. Jika **Board** menampilkan peringatan versi lama, [perbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) agar koordinator lama dapat memakai kapasitas di atas empat slot.
+
+## Peringatan disk dan CPU
+
+Selama layout `ork-codex` aktif, bilah atas Herdr memeriksa komputer setiap 10 detik, termasuk saat sidebar kanan tertutup. Saat muncul peringatan, tombol **Ork** berubah warna dan Herdr menampilkan pemberitahuan di aplikasi. Buka panel untuk melihat peringatan yang masih aktif. Setiap jenis pemberitahuan muncul sekali saat kondisi berubah menjadi bermasalah, dengan jeda minimal lima menit antar-notifikasi sejenis selama bilah atas tetap dimuat. Perubahan angka biasa tidak mengirim pemberitahuan lagi.
+
+- **Disk data Ork** menampilkan ruang yang masih tersedia untuk pengguna pada volume tempat Ork menyimpan data dan salinan kerja. GB dihitung dengan basis 1.000.000.000 byte. Volume lain yang hanya memuat sumber proyek tidak ikut diukur. Saat ruang menipis, periksa lokasi data melalui `ork doctor` sebelum membuat salinan besar.
+- **CPU keseluruhan** mengukur waktu sibuk semua inti pada macOS atau Linux. Ork membandingkan penghitung antar-pengukuran. Ambang harus tercapai selama sedikitnya 18 detik, biasanya dua interval 10 detik. Jeda di atas 25 detik, data tidak tersedia, pergantian ambang CPU atau penghitung yang direset memulai pengamatan baru. Kurangi penugasan baru bila CPU terus sibuk.
+- Peringatan bersifat informatif. Ork tidak menghapus file, menghentikan proses atau mengubah jumlah slot secara otomatis. Menutup Herdr atau mengganti layout menghentikan pemantauan oleh panel. Tidak ada layanan latar terpisah.
+
+`ork monitor` mengambil satu sampel. Lihat `disk.free_bytes`, `disk.used_percent`, `cpu_percent`, `cpu_high_seconds` dan `alerts`. Saat tidak ada sampel sebelumnya yang sesuai, CPU dibaca selama sekitar 0,2 detik sebagai nilai awal. Satu pengukuran singkat tidak memicu peringatan CPU. Nilai yang tidak dapat diukur tampil sebagai `null`.
+
+## Penggunaan Codex
+
+Buka **Monitor → Penggunaan Codex** atau jalankan `ork usage`. Panel kanan memeriksa penggunaan setiap 30 detik selama dimuat. **Segarkan** di Monitor meminta pembacaan ulang. Pemeriksaan ini memakai riwayat lokal, tanpa mengirim permintaan model atau memakai API penagihan.
+
+| Bagian | Cara membaca |
+|---|---|
+| Kuota | Persentase terpakai, sisa dan waktu reset lokal jika ada. Periode mengikuti data Codex, misalnya 5 jam atau 7 hari. Data dapat mencakup sesi di luar Ork. Periksa waktu catatan terakhir, terutama setelah berganti akun. Periode yang sudah lewat ditandai menunggu data baru. |
+| Sesi aktif | Jumlah token kumulatif percakapan Claudia dan worker aktif yang berhasil dicocokkan. Misalnya, **2/3 sesi aktif terukur** berarti satu sesi belum masuk hitungan. Cache termasuk dalam token masuk. |
+| Total tercatat | Jumlah nilai kumulatif tertinggi setiap percakapan Ork yang pernah terukur di lokasi data tersebut, termasuk sesi yang sudah dilepas. Melanjutkan percakapan yang sama tidak menggandakan total. `ork metrics` dan **History** membaca total tersimpan. |
+
+Angka token bukan tagihan. Ork tidak memperkirakan biaya. Sesi yang selesai di antara dua pembacaan atau saat panel tidak dimuat bisa terlewat. Jalankan `ork usage` sebelum melepas sesi bila perlu mencatat nilai terakhir. Sesi yang belum bisa diverifikasi ditandai **Belum terukur**. Periksa identitas sesi di Board dan ketersediaan `lsof`.
+
+### Sumber dan privasi
+
+Ork memeriksa identitas terminal Codex melalui Herdr Core, mencocokkan PID dengan satu file percakapan terbuka lewat `lsof`, lalu memeriksa ID percakapan dan direktori kerjanya. Hanya total dari percakapan Ork yang cocok masuk ke `usage_totals`. Tabel ini menyimpan ID percakapan, ID sesi Ork, angka token dan waktu. Isi percakapan, jalur log dan kuota tidak disalin ke tabel tersebut.
+
+Untuk kuota, Ork mengambil catatan `token_count` berwaktu terbaru yang ditemukan pada sesi Ork aktif dan sampel log lokal di `$CODEX_HOME/sessions` atau `~/.codex/sessions`. Pencarian mencakup direktori utama dan tujuh tanggal lokal terakhir, maksimal 512 entri tiap direktori dan delapan file terbaru berdasarkan waktu perubahan. Pembacaan penghitung dibatasi pada 512 KiB terakhir per file. Log yang belum lengkap, format yang berubah atau catatan di luar rentang ini bisa membuat data tidak tersedia. Kolom `quota.timestamp` menunjukkan waktu catatan yang ditemukan.

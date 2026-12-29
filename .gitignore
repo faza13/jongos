@@ -1,0 +1,11 @@
+__pycache__/
+.ruff_cache/
+*.pyc
+*.sqlite3*
+herdr/mods/ork-codex/gpui-kit.d.ts
+herdr/mods/ork-codex/jsconfig.json
+
+# Bukti uji lama yang memperlihatkan lokasi kerja lokal.
+/docs/board.png
+/docs/claudia-board.png
+/docs/final-board.png

@@ -1,0 +1,62 @@
+{
+  "version": "1.6.0",
+  "scenario": "Mid-turn Ork MCP steering to an existing 1.5.2 worker",
+  "transport": "hc send --if working",
+  "role": "coordinator",
+  "tool": "ork.steer",
+  "one_attempt": true,
+  "unchanged": [
+    "task_id",
+    "attempt_id",
+    "terminal",
+    "created_ms",
+    "pid",
+    "base_sha",
+    "worktree",
+    "turn"
+  ],
+  "status_before": "working",
+  "status_after": "working",
+  "brief_revision_before": 1,
+  "brief_revision_after": 2,
+  "worker_ack": 2,
+  "delivery": "acked",
+  "coordinator_receipt": "acked",
+  "worker_calls_verified": [
+    "ork.assignment",
+    "ork.ack",
+    "ork.progress"
+  ],
+  "guidance_verified": [
+    "Product Design audit",
+    "Impeccable context"
+  ],
+  "events_utc": [
+    {
+      "id": 44,
+      "at": "2026-12-29T09:04:38+00:00",
+      "kind": "steer"
+    },
+    {
+      "id": 45,
+      "at": "2026-12-29T09:04:44+00:00",
+      "kind": "running"
+    },
+    {
+      "id": 46,
+      "at": "2026-12-29T09:04:48+00:00",
+      "kind": "running"
+    },
+    {
+      "id": 47,
+      "at": "2026-12-29T09:06:01+00:00",
+      "kind": "running"
+    },
+    {
+      "id": 48,
+      "at": "2026-12-29T09:06:44+00:00",
+      "kind": "steer_ack"
+    }
+  ],
+  "scope": "Receipt verified. Application implementation and final review are separate."
+}

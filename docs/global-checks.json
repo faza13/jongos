@@ -1,0 +1,176 @@
+{
+  "test_home": "isolated ORK_HOME",
+  "first_launch_window": "cold",
+  "launches": [
+    {
+      "caller": "~",
+      "action": "started",
+      "terminal": "t1n",
+      "root": "$ORK_HOME/workspace"
+    },
+    {
+      "caller": "/tmp",
+      "action": "focused",
+      "terminal": "t1n",
+      "root": "$ORK_HOME/workspace"
+    },
+    {
+      "caller": "Git repo",
+      "action": "focused",
+      "terminal": "t1n",
+      "root": "$ORK_HOME/workspace"
+    },
+    {
+      "caller": "/tmp after restarting App and stopping old coordinator",
+      "action": "started",
+      "terminal": "t1t",
+      "root": "$ORK_HOME/workspace"
+    }
+  ],
+  "test_history_preserved": 4,
+  "final_request": "globalfinal",
+  "workers": [
+    {
+      "alias": "api",
+      "terminal": "t1y",
+      "sha": "9caa1f1ec61600f4307fd06fe691f97fdec54d94",
+      "checks_passed": 6,
+      "state": "done"
+    },
+    {
+      "alias": "api",
+      "terminal": "t1x",
+      "sha": "9caa1f1ec61600f4307fd06fe691f97fdec54d94",
+      "checks_passed": 4,
+      "state": "done"
+    },
+    {
+      "alias": "ui",
+      "terminal": "t1w",
+      "sha": "7297fe5465fbc8fd462df5883c0a034011e2fa26",
+      "checks_passed": 3,
+      "state": "done"
+    },
+    {
+      "alias": "ui",
+      "terminal": "t1v",
+      "sha": "7297fe5465fbc8fd462df5883c0a034011e2fa26",
+      "checks_passed": 5,
+      "state": "done"
+    }
+  ],
+  "events": [
+    {
+      "id": 41,
+      "kind": "starting"
+    },
+    {
+      "id": 43,
+      "kind": "starting"
+    },
+    {
+      "id": 45,
+      "kind": "starting"
+    },
+    {
+      "id": 47,
+      "kind": "starting"
+    },
+    {
+      "id": 49,
+      "kind": "running"
+    },
+    {
+      "id": 50,
+      "kind": "running"
+    },
+    {
+      "id": 51,
+      "kind": "running"
+    },
+    {
+      "id": 52,
+      "kind": "running"
+    },
+    {
+      "id": 53,
+      "kind": "review"
+    },
+    {
+      "id": 54,
+      "kind": "review"
+    },
+    {
+      "id": 55,
+      "kind": "review"
+    },
+    {
+      "id": 56,
+      "kind": "review"
+    },
+    {
+      "id": 57,
+      "kind": "done"
+    },
+    {
+      "id": 58,
+      "kind": "done"
+    },
+    {
+      "id": 59,
+      "kind": "done"
+    },
+    {
+      "id": 60,
+      "kind": "done"
+    }
+  ],
+  "app_errors": [],
+  "reports_acknowledged": 4,
+  "override": {
+    "root": "work/pilot/api",
+    "terminal": "t1z",
+    "focused": true,
+    "github_via_coordinator": {
+      "changed": 0,
+      "complete": true,
+      "last_success": "2026-12-28T16:30:12+00:00",
+      "open": 0,
+      "removed": 0,
+      "scope": "@me",
+      "source": "github",
+      "status": "live",
+      "via": "codex_apps"
+    }
+  },
+  "github_repository_runs": [
+    {
+      "source": "github",
+      "scope": "herdrdev/herdr-core",
+      "via": "codex_apps",
+      "open": 197,
+      "changed": 197,
+      "removed": 0,
+      "complete": true,
+      "status": "live",
+      "last_success": "2026-12-28T16:25:42+00:00"
+    },
+    {
+      "source": "github",
+      "scope": "herdrdev/herdr-core",
+      "via": "codex_apps",
+      "open": 197,
+      "changed": 0,
+      "removed": 0,
+      "complete": true,
+      "status": "live",
+      "last_success": "2026-12-28T16:25:49+00:00"
+    }
+  ],
+  "active_test_sessions": 0,
+  "database_validation": "ok",
+  "registered_aliases_after_restart": [
+    "api",
+    "ui"
+  ]
+}

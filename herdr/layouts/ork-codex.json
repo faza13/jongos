@@ -1,0 +1,103 @@
+{
+  "id": "root",
+  "title": "Ork · Codex",
+  "preview": "mods/ork-codex/preview.svg",
+  "type": "row",
+  "titlebar": "none",
+  "traffic_lights": [12, 16],
+  "background": "chrome",
+  "terminal_padding": [6, 12],
+  "children": [
+    {
+      "id": "sidebar", "type": "column", "size": { "px": 288 },
+      "min": 44, "max": 400, "resizable": false,
+      "children": [
+        {
+          "id": "sidebar-top", "type": "block", "size": { "px": 46 }, "window_drag": true,
+          "content": { "mod": "sheet-side", "props": { "part": "top" } }
+        },
+        {
+          "id": "sidebar-lists", "type": "column", "resizable": true,
+          "divider": { "width": 1, "color": "border", "hover": "accent", "active": "accent" },
+          "children": [
+            {
+              "id": "spaces", "type": "block", "size": { "px": 123 }, "min": 60,
+              "content": { "mod": "sheet-side", "props": { "part": "spaces" } }
+            },
+            {
+              "id": "ork-explorer", "type": "block", "min": 104,
+              "content": { "mod": "ork-codex", "props": { "part": "explorer" } }
+            }
+          ]
+        },
+        {
+          "id": "sidebar-footer", "type": "block", "size": { "px": 32 },
+          "content": { "mod": "sheet-side", "props": { "part": "foot" } }
+        }
+      ]
+    },
+    {
+      "id": "work", "type": "column", "resizable": false,
+      "children": [
+        {
+          "id": "work-header", "type": "row", "size": { "px": 46 }, "resizable": false,
+          "children": [
+            {
+              "id": "tabs", "type": "block", "window_drag": true,
+              "content": { "mod": "sheet-tabs" }
+            },
+            {
+              "id": "ork-toggle", "type": "block", "size": { "px": 76 },
+              "content": { "mod": "ork-codex", "props": { "part": "toggle" } }
+            }
+          ]
+        },
+        {
+          "id": "work-body", "type": "row", "resizable": false,
+          "children": [
+            { "id": "sheet-left-margin", "type": "row", "size": { "px": 8 }, "hidden": true, "children": [] },
+            {
+              "id": "sheet", "type": "row", "background": "background",
+              "corners": { "radii": [11, 11, 11, 11], "outside": "chrome" },
+              "divider": { "width": 1, "color": "border", "hover": "accent", "active": "accent" },
+              "children": [
+                {
+                  "id": "main", "type": "block", "background": "border",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "gap": 1, "background": "background", "lone": true,
+                      "border": { "width": 1, "color": "background" },
+                      "focus": { "width": 1, "color": "accent" },
+                      "focus_lone": false, "veil": 0.12,
+                      "header": { "content": { "mod": "sheet-pane" }, "height": 32, "program_background": true }
+                    }
+                  }
+                },
+                {
+                  "id": "panel", "type": "column", "size": { "px": 310 },
+                  "min": 280, "max": 900, "hidden": true,
+                  "children": [
+                    {
+                      "id": "panel-body", "type": "stack", "active": "files",
+                      "children": [
+                        { "id": "files", "type": "block", "content": { "mod": "files", "props": { "bare": true } } },
+                        { "id": "changes", "type": "block", "content": { "mod": "changes", "props": { "bare": true } } }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "ork-codex", "type": "block", "size": { "px": 402 },
+                  "min": 320, "max": 920, "content": { "mod": "ork-codex" }
+                }
+              ]
+            },
+            { "id": "sheet-right-margin", "type": "row", "size": { "px": 8 }, "children": [] }
+          ]
+        },
+        { "id": "work-bottom", "type": "row", "size": { "px": 8 }, "children": [] }
+      ]
+    }
+  ]
+}

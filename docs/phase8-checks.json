@@ -1,0 +1,195 @@
+{
+  "checked_at": "2026-12-28T23:16:56+07:00",
+  "version": "1.1.0",
+  "personal_before_limit": [
+    {
+      "sources": [
+        {
+          "source": "gitlab",
+          "scope": "@me",
+          "via": "codex_apps",
+          "open": 14,
+          "changed": 14,
+          "removed": 0
+        },
+        {
+          "source": "clickup",
+          "scope": "@me",
+          "via": "codex_apps",
+          "open": 93,
+          "changed": 93,
+          "removed": 0
+        },
+        {
+          "source": "github",
+          "scope": "@me",
+          "via": "gh",
+          "open": 0,
+          "changed": 0,
+          "removed": 0
+        }
+      ],
+      "open": 107,
+      "changed": 107,
+      "removed": 0
+    },
+    {
+      "sources": [
+        {
+          "source": "gitlab",
+          "scope": "@me",
+          "via": "codex_apps",
+          "open": 14,
+          "changed": 0,
+          "removed": 0
+        },
+        {
+          "source": "clickup",
+          "scope": "@me",
+          "via": "codex_apps",
+          "open": 93,
+          "changed": 0,
+          "removed": 0
+        },
+        {
+          "source": "github",
+          "scope": "@me",
+          "via": "gh",
+          "open": 0,
+          "changed": 0,
+          "removed": 0
+        }
+      ],
+      "open": 107,
+      "changed": 0,
+      "removed": 0
+    }
+  ],
+  "explicit_scopes": {
+    "gitlab": [
+      {
+        "source": "gitlab",
+        "via": "codex_apps",
+        "open": 12,
+        "changed": 12,
+        "removed": 0
+      },
+      {
+        "source": "gitlab",
+        "via": "codex_apps",
+        "open": 12,
+        "changed": 0,
+        "removed": 0
+      }
+    ],
+    "clickup": [
+      {
+        "source": "clickup",
+        "via": "codex_apps",
+        "open": 112,
+        "changed": 112,
+        "removed": 0
+      },
+      {
+        "source": "clickup",
+        "via": "codex_apps",
+        "open": 112,
+        "changed": 0,
+        "removed": 0
+      }
+    ],
+    "github": [
+      {
+        "source": "github",
+        "via": "gh",
+        "open": 197,
+        "changed": 197,
+        "removed": 0
+      },
+      {
+        "source": "github",
+        "via": "gh",
+        "open": 197,
+        "changed": 0,
+        "removed": 0
+      }
+    ]
+  },
+  "personal_during_limit": {
+    "complete": false,
+    "sources": [
+      {
+        "source": "gitlab",
+        "scope": "@me",
+        "via": "codex_apps",
+        "open": 14,
+        "changed": 0,
+        "removed": 0,
+        "complete": true,
+        "status": "live",
+        "last_success": "2026-12-28T16:14:56+00:00"
+      },
+      {
+        "source": "clickup",
+        "scope": "@me",
+        "via": "codex_apps",
+        "open": 93,
+        "changed": 0,
+        "removed": 0,
+        "complete": false,
+        "last_success": "2026-12-28T16:09:45+00:00",
+        "status": "cached",
+        "reason": "daily_limit",
+        "message": "Kuota harian MCP ClickUp habis.",
+        "retry_at": "2026-12-29T06:49:23+00:00"
+      },
+      {
+        "source": "github",
+        "scope": "@me",
+        "via": "gh",
+        "open": 0,
+        "changed": 0,
+        "removed": 0,
+        "complete": true,
+        "status": "live",
+        "last_success": "2026-12-28T16:14:56+00:00"
+      }
+    ],
+    "open": 107,
+    "changed": 0,
+    "removed": 0
+  },
+  "partial_cli_exit": 2,
+  "sqlite": {
+    "isolated": {
+      "references": 107,
+      "unique_urls": 107,
+      "integrity": "ok",
+      "foreign_key_violations": 0,
+      "active_sessions": 0,
+      "new_tasks": 0
+    },
+    "scoped": {
+      "references": 321,
+      "unique_urls": 321,
+      "integrity": "ok",
+      "foreign_key_violations": 0,
+      "active_sessions": 0,
+      "new_tasks": 0
+    },
+    "daily": {
+      "references": 107,
+      "unique_urls": 107,
+      "integrity": "ok",
+      "foreign_key_violations": 0,
+      "active_sessions": 0,
+      "new_tasks": 0
+    }
+  },
+  "installation": {
+    "files_verified": 7,
+    "layout": "ork-codex",
+    "errors": []
+  },
+  "post_limit_recovery_test": "simulated clock only"
+}

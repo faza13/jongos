@@ -1,0 +1,9 @@
+R1 api-r1-a94f58fb298edcb0f PASS SHA and evidence lines verified
+R1 ui-r1-ac723cbf80e90c761-r2 PASS SHA and evidence lines verified
+R2 polling-states-aa2071acf9fd3d030-r1 PASS SHA and evidence lines verified
+R2 ui8d31d10c9r2 PASS SHA and evidence lines verified
+R3 ui-a55082961367e3b5a-r2 PASS SHA and evidence lines verified
+R4 api-r4-a9f62fc79c58c991a PASS SHA and evidence lines verified
+R4 ui-r4-aaaac94e7a28fa0ee-r1 PASS SHA and evidence lines verified
+PASS 7 reports, 3 same-attempt revisions, 19 ACK, zero live test sessions
+PASS installed code and layout, isolated default database, git worktree pair

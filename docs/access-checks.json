@@ -1,0 +1,37 @@
+{
+  "codex": "0.180.0",
+  "verified_by": "Herdr argv and Codex turn_context for the same live PID and working directory",
+  "sessions": [
+    {
+      "name": "Claudia",
+      "sandbox": "danger-full-access",
+      "approval": "never",
+      "turns_verified": 3,
+      "role": "coordinator"
+    },
+    {
+      "name": "Delfi Brea [DOCS]",
+      "sandbox": "danger-full-access",
+      "approval": "never",
+      "turns_verified": 1,
+      "role": "write",
+      "state": "done",
+      "result": "PASS",
+      "changes": [
+        "test.txt"
+      ]
+    },
+    {
+      "name": "Martina [FE]",
+      "sandbox": "danger-full-access",
+      "approval": "never",
+      "turns_verified": 1,
+      "role": "read",
+      "state": "done",
+      "result": "PASS",
+      "changes": []
+    }
+  ],
+  "original_unchanged": true,
+  "active_test_sessions": 0
+}

@@ -1,0 +1,300 @@
+import argparse
+import json
+import shutil
+import sqlite3
+import subprocess
+import sys
+
+from . import dashboard, guidance, hc, jobs, limits, mcp, scheduler
+from .store import Store, clean, need
+
+
+def handle(s, a):
+    cmd = a.cmd
+    if cmd == "monitor":
+        from .monitor import sample
+
+        return sample(s)
+    if cmd == "limits":
+        changes = {k: v for k, v in vars(a).items() if k in limits.DEFAULTS and v is not None}
+        if not changes:
+            return limits.current(s)
+    if cmd not in ("mcp", "doctor", "dashboard", "explorer", "status", "metrics", "inbox"):
+        import os
+
+        terminal = os.getenv("HC_TERMINAL_ID")
+        need(
+            not terminal
+            or not s.one(
+                "SELECT id FROM sessions WHERE active AND terminal=?", terminal, optional=True
+            ),
+            "Gunakan terminal kontrol terpisah",
+        )
+    if cmd == "limits":
+        return limits.configure(s, changes, expected_version=a.expected_version)
+    if cmd == "usage":
+        from .tracker import snapshot
+
+        return snapshot(s)
+    if cmd == "retry-read":
+        return hc.retry_read(s, a.id, a.revision)
+    if cmd == "forget-missing":
+        return hc.forget_missing(s, a.id)
+    if cmd == "tools":
+        from .feeds import configure, integrations
+
+        if a.action == "list":
+            need(a.source is None, "Gunakan ork tools")
+            return integrations(s)
+        return configure(s, a.source, a.action == "enable")
+    if cmd == "sync":
+        from .feeds import MINE, SOURCES, enabled, sync_feeds
+
+        if a.mine:
+            need(
+                not (a.source or a.scope or a.public or a.direct),
+                "Gunakan ork sync --mine tanpa opsi lain",
+            )
+            return sync_feeds(s, SOURCES)
+        need(a.source in SOURCES, "Pilih github, gitlab, clickup atau --mine")
+        if a.public or a.direct:
+            need(enabled(s, a.source), "Sumber dinonaktifkan. Periksa ork tools.")
+            need(a.scope and a.scope != MINE, "Gunakan cakupan repo atau list eksplisit")
+            need(not a.public or a.source == "gitlab", "--public hanya untuk GitLab")
+        else:
+            result = sync_feeds(s, [a.source], a.scope or MINE)
+            return result["sources"][0]
+    if cmd in ("sync", "import", "metrics", "approve-write"):
+        from .operations import approve_scope, metrics, sync_items
+
+        if cmd == "metrics":
+            return metrics(s)
+        if cmd == "approve-write":
+            return approve_scope(s, a.id, a.revision, a.base, a.path)
+        rows = json.load(sys.stdin) if cmd == "import" else None
+        need(
+            cmd != "import" or isinstance(rows, list), "Sediakan snapshot lengkap dalam larik JSON"
+        )
+        return sync_items(s, a.source, a.scope, rows, getattr(a, "public", False))
+    if cmd == "mcp":
+        return mcp.serve(s, a.sid)
+    if cmd == "doctor":
+        return {
+            "home": str(s.home),
+            "core": subprocess.check_output([hc.HC, "--version"], text=True).strip(),
+            "codex": subprocess.check_output([hc.CODEX, "--version"], text=True).strip(),
+            "app": shutil.which("herdr-app"),
+            "database": s.sql("PRAGMA quick_check").fetchone()[0],
+            "pstack": guidance.diagnostics(),
+            "version": sys.version.split()[0],
+        }
+    if cmd == "project":
+        if a.action == "list":
+            return s.projects()
+        if a.action == "info":
+            return s.project(a.alias)
+        if a.action == "base":
+            print(s.project_base(a.alias))
+            return None
+        if a.action == "remove":
+            return s.remove_project(a.alias)
+        return s.register(a.alias, a.root, no_git=a.no_git)
+    if cmd == "start":
+        from .startup import start
+
+        return start(
+            s, a.cwd, clean(a.brief) if a.brief else "", refresh=a.refresh, target=a.refresh_target
+        )
+    if cmd == "explorer":
+        return dashboard.explorer(s)
+    if cmd in ("dashboard", "status"):
+        data = dashboard.status(s, True)
+        if cmd == "dashboard":
+            data["notify_dir"] = str(s.notify)
+        return data
+    if cmd == "idea":
+        return dashboard.idea(s, a.text)
+    if cmd == "inbox":
+        return dashboard.status(s)["decisions"]
+    if cmd == "answer":
+        return jobs.answer(s, a.id, a.revision, a.option)
+    if cmd == "recover":
+        return hc.recover(s, a.apply)
+    if cmd == "release":
+        hc.release(s, a.id)
+        return {"closed": a.id}
+    if cmd == "queue":
+        mode = a.mode or ("write" if a.path else "read")
+        return s.create(
+            a.request,
+            a.project,
+            a.slice,
+            a.brief,
+            mode,
+            depends_on=a.depends_on,
+            job=a.job,
+            paths=a.path,
+        )
+    if cmd == "schedule":
+        return scheduler.schedule(s, a.id, a.revision, a.priority, a.pause)
+    if cmd == "run-queue":
+        return {"started": scheduler.drain(s)}
+    if cmd == "dispatch":
+        return hc.dispatch(s, a.id, a.revision, paths=a.path)
+    if cmd == "confirm-integration":
+        return jobs.confirm_integration(s, a.request, a.checks, a.revision)
+    if cmd == "review":
+        return jobs.review(s, a.id, a.report, a.verdict)
+    if cmd == "review-dependency":
+        return jobs.review_dependency(s, a.id, a.report, a.verdict)
+    if cmd == "follow-up":
+        return jobs.follow_up(s, a.id, a.attempt, a.decision)
+    if cmd == "cancel":
+        t = s.task(a.id)
+        with s.tx():
+            need(
+                s.task(a.id)["revision"] == a.revision
+                and t["state"] not in ("done", "cancelled", "failed"),
+                "Revisi usang atau tugas selesai",
+            )
+            s.change(a.id, "cancelled", "Dibatalkan oleh pengguna")
+            s.sql(
+                "UPDATE decisions SET status='cancelled' WHERE task_id=? AND status='open'", (a.id,)
+            )
+            s.sql("UPDATE deliveries SET state='cancelled' WHERE target=?", (t["attempt_id"],))
+        if t["attempt_id"] and s.one(
+            "SELECT id FROM sessions WHERE id=? AND active", t["attempt_id"], optional=True
+        ):
+            session = s.binding(t["attempt_id"])
+            info = hc.active(s, session)
+            if info["status"]["state"] == "working":
+                hc.call("interrupt", session["terminal"])
+            elif info["status"]["state"] in ("idle", "done"):
+                hc.release(s, session["id"], True)
+        return s.task(a.id)
+    raise ValueError("Perintah tidak dikenal")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="ork", description="Koordinator Codex untuk Herdr")
+    parser.add_argument("--home")
+    commands = parser.add_subparsers(dest="cmd", required=True)
+
+    def add(name, *fields):
+        p = commands.add_parser(name)
+        for field in fields:
+            p.add_argument(field, type=int if field == "revision" else str)
+        return p
+
+    add("doctor")
+    p = add("limits")
+    p.description = "Lihat atau ubah kapasitas worker dan ambang peringatan di lokasi data Ork ini."
+    p.add_argument("--max-workers", type=int, help=f"Sesi worker aktif (1–{limits.MAX_WORKERS})")
+    p.add_argument("--disk-percent", type=int, help="Persentase disk terpakai (1–100)")
+    p.add_argument("--cpu-percent", type=int, help="Persentase beban CPU (1–100)")
+    p.add_argument("--expected-version", type=int, help=argparse.SUPPRESS)
+    add("monitor")
+    add("usage")
+    for cmd in ("dashboard", "explorer", "status", "inbox"):
+        add(cmd).add_argument("--json", action="store_true")
+    add("mcp", "sid")
+    projects = add("project").add_subparsers(dest="action", required=True)
+    projects.add_parser("list")
+    for action in ("info", "remove", "base"):
+        projects.add_parser(action).add_argument("alias")
+    p = projects.add_parser("add")
+    p.add_argument("alias")
+    p.add_argument("root")
+    p.add_argument(
+        "--no-git", action="store_true", help="Daftarkan folder biasa tanpa membuat repo Git"
+    )
+    p.add_argument("--mode", choices=["write"], help=argparse.SUPPRESS)
+    p = add("start")
+    p.description = (
+        "Fokus ke Claudia atau mulai sesi baru. Claudia dan setiap worker baru memakai "
+        "Codex Full Access tanpa sandbox atau permintaan izin perintah."
+    )
+    p.add_argument("--cwd", help="Override workspace untuk koordinator baru")
+    p.add_argument("--refresh-target", help=argparse.SUPPRESS)
+    p.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Perbarui sesi Claudia lama saat idle dan lanjutkan percakapan yang tersimpan. Simpan draf lebih dahulu.",
+    )
+    p.add_argument("brief", nargs="?", default="")
+    add("idea", "text")
+    add("answer", "id", "revision", "option")
+    group = add("recover").add_mutually_exclusive_group()
+    group.add_argument("--apply", action="store_true")
+    group.add_argument("--preview", action="store_true")
+    add("release", "id")
+    add("retry-read", "id", "revision")
+    add("forget-missing", "id").add_argument(
+        "--confirmed-stopped", action="store_true", required=True
+    )
+    p = add("queue", "request", "project", "slice", "brief")
+    p.add_argument("--mode", choices=["read", "write"])
+    p.add_argument(
+        "--path",
+        action="append",
+        help="File relatif untuk izin tulis otomatis. Ulangi untuk setiap file.",
+    )
+    p.add_argument("--job", help="Kode pekerjaan worker, misalnya FE, BE, QA, DOCS")
+    p.add_argument("--depends-on", action="append", help="ID tugas prasyarat. Bisa diulang.")
+    p = add("schedule", "id", "revision")
+    p.description = "Jalankan otomatis saat tugas siap dan ada slot, atau atur ulang prioritas."
+    options = p.add_mutually_exclusive_group()
+    options.add_argument("--priority", type=int, help="0–100, angka besar lebih dulu. Bawaan 50.")
+    options.add_argument("--pause", action="store_true", help="Kembalikan ke antrean manual.")
+    add("run-queue").description = "Coba jalankan semua tugas terjadwal yang sudah siap."
+    add("dispatch", "id", "revision").add_argument(
+        "--path", action="append", help="Lengkapi daftar file tugas lama yang belum punya cakupan."
+    )
+    add("confirm-integration", "request", "checks").add_argument("--revision", type=int)
+    add("review", "id", "report", "verdict")
+    add(
+        "review-dependency", "id", "report", "verdict"
+    ).description = (
+        "Izinkan hasil tulis yang sudah diperiksa sebagai rujukan untuk tugas berikutnya."
+    )
+    add("follow-up", "id", "attempt", "decision")
+    add("cancel", "id", "revision")
+    from .codex_apps import PROVIDERS
+
+    p = add("tools")
+    p.add_argument("action", nargs="?", choices=["list", "enable", "disable"], default="list")
+    p.add_argument("source", nargs="?", choices=tuple(PROVIDERS))
+    p = add("sync")
+    p.add_argument("source", nargs="?", choices=tuple(PROVIDERS))
+    p.add_argument("scope", nargs="?", help="grup/proyek, pemilik/repo atau ID list. Default @me")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--mine", action="store_true", help="Semua permintaan review dan tugas saya")
+    mode.add_argument("--public", action="store_true", help="Baca repo publik GitLab secara anonim")
+    mode.add_argument(
+        "--direct",
+        action="store_true",
+        help="Gunakan gh, glab atau CLICKUP_TOKEN untuk cakupan eksplisit",
+    )
+    add("import", "source", "scope")
+    add("metrics")
+    p = add("approve-write", "id", "revision")
+    p.add_argument("--base", required=True)
+    p.add_argument("--path", action="append", required=True)
+    args = parser.parse_args()
+    try:
+        store = Store(args.home)
+        try:
+            value = handle(store, args)
+            if value is not None:
+                print(json.dumps(value, ensure_ascii=False))
+                if args.cmd == "sync" and value.get("complete") is False:
+                    sys.exit(2)
+        finally:
+            store.close()
+    except (OSError, sqlite3.Error, RuntimeError, ValueError, subprocess.SubprocessError) as e:
+        print(
+            "ork:",
+            type(e).__name__ if isinstance(e, subprocess.SubprocessError) else str(e),
+            file=sys.stderr,
+        )
+        sys.exit(1)

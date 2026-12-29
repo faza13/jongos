@@ -1,0 +1,183 @@
+import { div } from "gpui-kit";
+import { notify, shared, setShared } from "herdr";
+import { row, col, card, section, line, body, dot, button, stamp } from "./ui.js";
+
+const HOST = "ork-codex.system";
+const percent = n => Number.isFinite(n) && n >= 0 && n <= 100;
+const decimal = n => String(Math.round(n * 10) / 10).replace(".", ",");
+const gb = bytes => decimal(bytes / 1e9) + " GB";
+const tokens = n => Number.isSafeInteger(n) ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".") : "—";
+
+export function hostState() {
+  const sample = shared(HOST);
+  const age = Date.now() - sample?.sampled_at * 1000;
+  if (!(age >= -1000 && age < 30000) || !Array.isArray(sample.alerts)) return null;
+  return sample;
+}
+
+export function warnings(sample) {
+  const notes = [];
+  if (sample?.alerts.includes("disk") && Number.isFinite(sample.disk?.free_bytes)) {
+    notes.push({key: "disk", title: "Disk hampir penuh", text: "Disk tersisa " + gb(sample.disk.free_bytes)});
+  }
+  if (sample?.alerts.includes("cpu") && percent(sample.cpu_percent)) {
+    notes.push({key: "cpu", title: "Beban CPU tinggi", text: "CPU " + decimal(sample.cpu_percent) + "%"});
+  }
+  return notes;
+}
+
+// Only the title bar polls the host. It stays mounted with the sidebar closed.
+// Share host readings, never quota, prompts or session details, with the sidebar.
+export function pollHost(view, cx, ork) {
+  if (view.closed || view.sampling) return;
+  view.sampling = true;
+  cx.spawn(async cx => {
+    try {
+      const result = await ork(["monitor"]);
+      if (view.closed || result.code !== 0) return;
+      const sample = JSON.parse(result.stdout);
+      const active = warnings(sample);
+      const previous = warnings(hostState());
+      setShared(HOST, sample);
+      view.notified ??= {};
+      for (const item of active) {
+        if (previous.some(old => old.key === item.key) || Date.now() - view.notified[item.key] < 300000) continue;
+        notify({title: "Ork · " + item.title, body: item.text + ". Buka Ork → Monitor untuk melihat detail.",
+          level: "warning", timeout: 8000});
+        view.notified[item.key] = Date.now();
+      }
+    } catch {
+      // A failed probe ages out. No false recovery or replay of actions.
+    } finally {
+      view.sampling = false;
+      if (!view.closed) cx.notify();
+    }
+  });
+}
+
+export function pollUsage(view, cx, ork) {
+  if (view.closed || view.readingUsage) return;
+  view.readingUsage = true;
+  cx.spawn(async cx => {
+    try {
+      const result = await ork(["usage"]);
+      if (view.closed) return;
+      const usage = result.code === 0 && JSON.parse(result.stdout);
+      if (!Array.isArray(usage?.sessions)) throw new Error("usage");
+      view.usage = usage;
+      view.usageError = false;
+    } catch {
+      view.usageError = true;
+    } finally {
+      view.readingUsage = false;
+      if (!view.closed) cx.notify();
+    }
+  });
+}
+
+function meter(t, title, value, suffix, warning) {
+  const color = warning ? t.blocked : t.accent;
+  return col(5)
+    .child(row().child(line(title, t.foreground).flex_1().font_medium())
+      .child(line(percent(value) ? decimal(value) + "%" : "Belum tersedia", percent(value) ? color : t.muted).font_semibold()))
+    .when(percent(value), el => el.child(div().h(5).rounded(3).bg(t.hover).overflow_hidden()
+      .child(div().h(5).w(value + "%").rounded(3).bg(color))))
+    .when(!!suffix, el => el.child(body(suffix, t.muted)));
+}
+
+function limitControls(t, view, limits) {
+  const draft = view.limitDraft;
+  const ready = !view.busy && !view.error;
+  const stale = draft && draft.version !== limits.version;
+  const box = card(t).gap(9)
+    .child(row().child(dot(limits.available_workers ? t.done : t.blocked))
+      .child(line("Worker aktif", t.foreground, 13).font_semibold().flex_1())
+      .child(line(limits.active_workers + " / " + limits.max_workers, t.foreground, 14).font_semibold())
+      .when(!draft, el => el.child(button(t, "edit-limits", "Atur batas", ready && (() => {
+        view.limitDraft = {...limits};
+      })))))
+    .child(body(limits.available_workers ? limits.available_workers + " slot tersedia. Claudia tidak menggunakan slot."
+      : "Slot penuh. Tugas berikutnya tetap di antrean. Sesi aktif dipertahankan.", t.muted));
+  if (!draft) return box;
+  for (const [key, name, max] of [["max_workers","Maksimum worker",32], ["disk_percent","Peringatan disk",100], ["cpu_percent","Peringatan CPU",100]]) {
+    const adjust = delta => ready && !stale && draft[key] + delta >= 1 && draft[key] + delta <= max && (() => {
+      draft[key] += delta;
+    });
+    box.child(row().child(line(name, t.foreground).flex_1())
+      .child(button(t, "less-" + key, "−", adjust(-1)))
+      .child(line(draft[key] + (key === "max_workers" ? "" : "%"), t.foreground).w(42).text_center())
+      .child(button(t, "more-" + key, "+", adjust(1))));
+  }
+  const fields = ["max_workers","disk_percent","cpu_percent"];
+  const changed = fields.some(key => draft[key] !== limits[key]);
+  if (stale) box.child(body("Pengaturan berubah. Batalkan dan buka kembali untuk memakai nilai terbaru.", t.blocked));
+  if (draft.max_workers < limits.active_workers) box.child(body("Worker yang sudah aktif akan tetap berjalan.", t.blocked));
+  return box.child(row().justify_end()
+    .child(button(t, "cancel-limits", "Batal", ready && (() => { view.limitDraft = null; })))
+    .child(button(t, "save-limits", "Simpan", ready && !stale && changed && (cx => {
+      view.sync(cx, {args: ["limits", "--expected-version", String(draft.version),
+        "--max-workers", String(draft.max_workers), "--disk-percent", String(draft.disk_percent),
+        "--cpu-percent", String(draft.cpu_percent)]});
+    }), true)));
+}
+
+function period(minutes, fallback) {
+  if (!minutes) return fallback;
+  if (!(minutes % 1440)) return minutes / 1440 + " hari";
+  if (!(minutes % 60)) return minutes / 60 + " jam";
+  return minutes + " menit";
+}
+
+function usageCard(t, view) {
+  const data = view.usage, quota = data?.quota;
+  const box = card(t).gap(9);
+  if (view.usageError) box.child(body("Gagal memperbarui penggunaan. Segarkan untuk mencoba lagi.", t.blocked));
+  if (!data) return box.child(line(view.readingUsage ? "Memuat penggunaan…" : "Belum ada data Codex.", t.muted));
+  if (quota) {
+    for (const [key, fallback] of [["primary", "Utama"], ["secondary", "Kedua"]]) {
+      const q = quota[key];
+      if (!percent(q?.used_percent)) continue;
+      const title = "Kuota " + period(q.window_minutes, fallback);
+      if (q.resets_at != null && q.resets_at * 1000 <= Date.now()) {
+        box.child(body(title + " · Periode berakhir. Menunggu data baru.", t.muted));
+        continue;
+      }
+      const reset = q.resets_at ? " · Reset " + stamp(q.resets_at) : "";
+      box.child(meter(t, title + " terpakai", q.used_percent,
+        "Sisa " + decimal(100 - q.used_percent) + "%" + reset, q.used_percent >= 90));
+    }
+    box.child(body("Riwayat Codex lokal · " + stamp(quota.timestamp) + ". Termasuk sesi di luar Ork.", t.muted));
+  } else box.child(body("Kuota belum tersedia di riwayat Codex lokal.", t.muted));
+  box.child(section(t, "Token Ork", data.measured + "/" + data.active + " sesi aktif terukur"))
+    .child(row().child(line("Sesi aktif", t.muted).flex_1()).child(line(tokens(data.active_tokens), t.foreground).font_semibold()))
+    .child(row().child(line("Total tercatat", t.muted).flex_1()).child(line(tokens(data.total_tokens), t.foreground).font_semibold()));
+  for (const session of data.sessions) {
+    box.child(col(3).pt(6).border_t(1).border_color(t.border)
+      .child(row().child(line(session.display_name, t.foreground).font_medium().flex_1())
+        .child(line(tokens(session.total_tokens), t.accent).font_semibold()))
+      .child(body(session.total_tokens == null ? "Belum terukur" :
+        "Masuk " + tokens(session.input_tokens) + " · Keluar " + tokens(session.output_tokens) +
+        " · Cache " + tokens(session.cached_input_tokens) + " · " + stamp(session.timestamp), t.muted)));
+  }
+  return box;
+}
+
+export function monitorView(t, view) {
+  const system = hostState(), disk = system?.disk;
+  const limits = view.data.limits;
+  const panel = col(7).size_full().min_h(0).id("monitor").p(12).overflow_y_scrollbar();
+  if (!limits) return panel.child(body("Segarkan untuk membaca batas worker.", t.muted));
+  panel.child(limitControls(t, view, limits))
+    .child(section(t, "Komputer", system ? stamp(system.sampled_at) : "Menunggu pengukuran"))
+    .child(card(t).gap(12)
+      .child(meter(t, "Disk data Ork", disk?.used_percent,
+        (disk ? "Sisa " + gb(disk.free_bytes) + " dari " + gb(disk.total_bytes) + " · " : "") +
+        "Batas " + limits.disk_percent + "%", system?.alerts.includes("disk")))
+      .child(meter(t, "CPU keseluruhan", system?.cpu_percent,
+        "Batas " + limits.cpu_percent + "% selama sekitar 20 detik", system?.alerts.includes("cpu"))))
+    .child(section(t, "Penggunaan Codex"))
+    .child(usageCard(t, view));
+  return panel;
+}
+
+export { tokens };

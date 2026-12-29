@@ -1,0 +1,835 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { dashboard, filterData, verifiedTarget, canAnswer, ideaProblem, referenceLabel, syncSummary, referenceLink } from '../herdr/mods/ork-codex/model.js'
+const worker = {verified:true, terminal:"t4",project:"ui",task_id:"job"}
+const decision = {id:"d", revision:1, status:"open",question:"Check?", task_id:"job",options:[{id:"1",label:"Ya"}]}
+function panel(revision=2, status="open") {
+  return JSON.stringify({revision, projects:[], workers:[worker], tasks:[{id:"job",title:"Check",attempt_id:"owner",project:"ui",state:"running"}],
+   decisions:[{...decision,status}],ideas:[],history:[],items:[],coordinator:null})
+}
+test('stale snapshot',()=>assert.throws(()=>dashboard(panel(2),3)))
+test('terminal replaced',()=>{
+  const data = dashboard(panel())
+  assert.equal(verifiedTarget(data,{...worker,attempt_id:"owner"}),true)
+  assert.equal(verifiedTarget(data,{...worker,attempt_id:"old"}),false)
+})
+test('question already forwarded',()=>{
+  const data=dashboard(panel(3,"forwarded"))
+  assert.equal(canAnswer(data,decision,decision.options[0]),false)
+  assert.equal(filterData(data,"ui","").answered.length,1)
+  assert.equal(filterData(data,"api","").answered.length,0)
+})
+test('question changed',()=>{
+  assert.equal(canAnswer(dashboard(panel()),{...decision,revision:3},decision.options[0]),false)
+  assert.equal(canAnswer(dashboard(panel()),decision,decision.options[0]),true)
+})
+test('inactive ideas and untrusted input',()=>{
+  assert.equal(ideaProblem('Cek alur simpan'),"")
+  assert.ok(ideaProblem('token=example'))
+  assert.ok(ideaProblem('Two\nlines'))
+})
+
+const item = {source:'gitlab', scope:'team/app', external_id:'!31', title:'$(example) && echo "test"',
+  url:'https://example.invalid/31', updated_at:'2026-12-28T00:00:00Z'}
+const counts = {open:3, changed:2, removed:1}
+const summary = {...counts, sources:[{source:'gitlab', scope:'private-scope', ...counts}]}
+
+test('source filter combines with search and leaves decisions and ideas alone', () => {
+  const data = dashboard(panel())
+  data.items = [item, {...item, source:'GitHub', external_id:'#41'}, {...item, source:'clickup', external_id:'cu-2'}]
+  data.ideas = [{text:'Check'}]
+  data.decisions.push({...decision, id:'d2', status:'answered'})
+  assert.equal(referenceLabel(item), 'GitLab · team/app · !31')
+  assert.equal(filterData(data, '', '').items.length, 3)
+  for (const ref of data.items) {
+    const f = filterData(data, '', '', ref.source.toLowerCase())
+    assert.deepEqual(f.items, [ref])
+    assert.equal(f.open.length, 1)
+    assert.equal(f.answered.length, 1)
+    assert.deepEqual(f.ideas, data.ideas)
+  }
+  assert.deepEqual(filterData(data, '', 'TEAM', 'gitlab').items, [item])
+  assert.deepEqual(filterData(data, '', '!31', 'github').items, [])
+  assert.deepEqual(filterData(data, 'ui', '', 'gitlab').items, [])
+})
+
+test('sync notice only includes validated totals', () => {
+  assert.equal(syncSummary(JSON.stringify(summary)), 'Sinkronisasi selesai. 3 terbuka, 2 berubah, 1 dihapus.')
+  for (const bad of [{}, {...summary, open:'secret'}, {...summary, removed:-1}, {...summary, sources:[{}]}]) {
+    assert.throws(() => syncSummary(JSON.stringify(bad)))
+  }
+})
+
+// Resolve only native imports to these in-memory doubles. Exercise the real button handlers offline.
+export class View {}
+export const checking = () => false, home = () => '/mock', theme = () => ({}), settings = () => ({})
+export const watchFolder = assert.fail, window = assert.fail
+export let run = assert.fail, layout = assert.fail, props = () => ({})
+export const InputState = {}, ScrollHandle = {}, Input = {new: element}
+export const div = element, svg = element, h_flex = element, v_flex = element
+export let agents = () => [], focused = () => null
+export let exec
+const hostValues = new Map(), notifications = []
+export const shared = key => hostValues.get(key)
+export const setShared = (key, value) => hostValues.set(key, value)
+export const notify = notification => notifications.push(notification)
+const clicks = new Map(), texts = [], tooltips = [], labels = []
+function element() {
+  let id
+  const el = new Proxy({}, {get: (_, name) => (value, apply) => {
+    if (name === 'id') id = value
+    if (name === 'on_click') clicks.set(id, value)
+    if (name === 'child' && typeof value === 'string') texts.push(value)
+    if (name === 'tooltip') tooltips.push(value)
+    if (name === 'accessibility_label') labels.push(value)
+    if (name === 'when' && value) apply(el)
+    return el
+  }})
+  return el
+}
+
+async function createPanel(tab, data = {}) {
+  const hooks = registerHooks({resolve(name, context, next) {
+    if (['herdr', 'gpui-kit', 'gpui-base'].includes(name)) return {url:import.meta.url, shortCircuit:true}
+    return next(name, context)
+  }})
+  let view
+  try {
+    const {default: Panel} = await import('../herdr/mods/ork-codex/main.js')
+    view = new Panel()
+  } finally {
+    hooks.deregister()
+  }
+  const field = {value: () => '', blur() {}}
+  Object.assign(view, {tab, search:field, idea:field, project:'', inboxSource:'', limit:40, width:402,
+    data:dashboard(JSON.stringify({...JSON.parse(panel()), ...data}))})
+  function render() {
+    clicks.clear()
+    texts.length = 0
+    tooltips.length = 0
+    labels.length = 0
+    view.render()
+  }
+  return {view, render}
+}
+
+test('Ork button lives outside the sidebar, follows native visibility and never loads a dashboard', async t => {
+  const tree = JSON.parse(readFileSync(new URL('../herdr/layouts/ork-codex.json', import.meta.url)))
+  const work = tree.children.find(node => node.id === 'work')
+  const bar = work.children.find(node => node.id === 'work-header')
+  const button = bar.children.find(node => node.id === 'ork-toggle')
+  assert.equal(bar.children[0].content.mod, 'sheet-tabs')
+  assert.equal(button.content.mod, 'ork-codex')
+  const sheet = work.children.find(node => node.id === 'work-body').children.find(node => node.id === 'sheet')
+  const sidebar = sheet.children.find(node => node.id === 'ork-codex')
+  const old = {run, layout, props}
+  t.after(() => { run = old.run; layout = old.layout; props = old.props })
+  props = () => button.content.props
+  layout = () => tree
+  const calls = []
+  run = (cmd, args) => {
+    calls.push([cmd, args])
+    assert.deepEqual(args, {id:'ork-codex'})
+    sidebar.hidden = !sidebar.hidden
+  }
+  const {view,render} = await createPanel('Board')
+  const reads = []
+  const previousExec = exec
+  t.after(() => { exec = previousExec })
+  exec = async (_,args) => {reads.push(args); return {code:1}}
+  let pending
+  const cx = {spawn(fn){pending=fn(cx)},notify(){},timer:{every(ms){assert.equal(ms,10000)}}}
+  view.init({}, cx)
+  await pending
+  assert.deepEqual(reads, [['monitor']])
+  for (const label of ['Tutup sidebar Ork', 'Buka sidebar Ork']) {
+    render()
+    assert.ok(texts.includes('Ork') && labels.includes(label) && tooltips.includes(label))
+    assert.ok(!clicks.has('refresh'))
+    clicks.get('ork-toggle')(null,{notify(){}})
+  }
+  assert.equal(sidebar.hidden, false)
+  assert.deepEqual(calls.map(([cmd]) => cmd), ['layout.toggle','layout.toggle'])
+})
+
+test('Icon refresh only updates the local dashboard, and the close button works while busy', async t => {
+  const {view, render} = await createPanel('Inbox')
+  const old = run
+  t.after(() => { run = old })
+  const commands = []
+  run = (...args) => commands.push(args)
+  const cx = {notify(){}}
+  const reads = []
+  view.sync = (...args) => reads.push(args)
+  render()
+  assert.ok(!texts.includes('Segarkan'))
+  assert.ok(labels.includes('Segarkan') && tooltips.includes('Segarkan'))
+  clicks.get('refresh')(null,cx)
+  assert.deepEqual(reads, [[cx]])
+  view.busy = true
+  render()
+  assert.ok(!clicks.has('refresh'))
+  clicks.get('ork-hide')(null,cx)
+  assert.deepEqual(commands, [['layout.hide', {id:'ork-codex'}]])
+})
+
+const projects = [
+  {alias:'ui', root:'/repos/antarmuka'},
+  {alias:'api', root:'/repos/layanan'},
+]
+const addFolder = 'ork project add alias /path/folder --no-git'
+const martina = 'Martina [FE]', bea = 'Bea González [QA]'
+const named = {
+  projects,
+  coordinator:{display_name:'Claudia', terminal:'t1', verified:true},
+  workers:[{...worker, display_name:martina}, {...worker, task_id:'tests', project:'api', terminal:'t5', display_name:bea}],
+  tasks:[
+    {id:'job', title:'Ubah menu', project:'ui', state:'running', terminal:'t4', attempt_id:'owner', display_name:martina, job:'FE'},
+    {id:'tests', title:'Uji data', project:'api', state:'testing', terminal:'t5', display_name:'Bea González', job:'QA'},
+  ],
+  decisions:[decision, {...decision, id:'done', task_id:'tests', status:'answered', answer:'1'}],
+  history:[
+    {task_id:'job', kind:'running', summary:'Mulai'},
+    {task_id:'tests', kind:'review', summary:'Hasil', display_name:'Peninjau'},
+    {kind:'start', summary:'Siap', display_name:'Claudia'},
+  ],
+}
+
+test('Names and roles stay searchable across tasks, workers, decisions and history with project filters', async () => {
+  const {view} = await createPanel('Board', named)
+  const data = view.data
+  for (const query of ['mArTiNa', 'fe']) {
+    const f = filterData(data, 'ui', query)
+    assert.deepEqual(f.tasks.map(t => t.id), ['job'])
+    assert.deepEqual(f.workers.map(w => w.terminal), ['t4'])
+    assert.deepEqual(f.open, [decision])
+    assert.deepEqual(f.history, [named.history[0]])
+    assert.equal(filterData(data, 'api', query).tasks.length, 0)
+  }
+  for (const query of ['GONZÁLEZ', 'qa']) {
+    const f = filterData(data, '', query)
+    assert.deepEqual(f.tasks.map(t => t.id), ['tests'])
+    assert.deepEqual(f.workers.map(w => w.terminal), ['t5'])
+    assert.deepEqual(f.answered, [named.decisions[1]])
+  }
+  assert.deepEqual(filterData(data, '', 'peninjau').history, [named.history[1]])
+  assert.deepEqual(filterData(data, '', 'claudia').history, [named.history[2]])
+  assert.deepEqual(filterData(data, 'ui', 'claudia').history, [])
+})
+
+test('Board, agent detail and Kanban retain titles, aliases and terminal routing beneath names', async () => {
+  const {view, render} = await createPanel('Board', named)
+  const cx = {notify() {}}
+  render()
+  for (const value of ['Board', 'Inbox', 'Kanban', 'History', 'Koordinator global', 'Claudia', 't1', 'ui · t4', 'api · t5']) {
+    assert.ok(texts.includes(value), value)
+  }
+  for (const value of [martina, bea, 'Ubah menu', 'Uji data']) {
+    assert.equal(texts.filter(text => text === value).length, 2, value)
+  }
+  clicks.get('worker-0')(null, cx)
+  render()
+  assert.deepEqual(view.detail, {id:'job', terminal:'t4'})
+  for (const value of ['‹  Board', martina, 'Ubah menu', 'ui', 't4']) assert.ok(texts.includes(value), value)
+  assert.ok(clicks.has('peek-t4') && clicks.has('focus-t4') && !clicks.has('focus-t5'))
+  clicks.get('back')(null, cx)
+  clicks.get('tab-Kanban')(null, cx)
+  render()
+  for (const value of [martina, bea, 'Ubah menu', 'Uji data', 'ui', 'api']) assert.ok(texts.includes(value), value)
+  clicks.get('task-tests')(null, cx)
+  render()
+  assert.ok(texts.includes('‹  Kanban') && texts.includes(bea) && texts.includes('t5'))
+})
+
+test('Inbox attributes open and answered decisions, History prefers the recorded name', async () => {
+  const {render} = await createPanel('Inbox', named)
+  render()
+  for (const value of [martina, bea, 'Claudia', 'Ubah menu', 'Uji data', 'Jawaban · Ya']) assert.ok(texts.includes(value), value)
+  clicks.get('tab-History')(null, {notify() {}})
+  render()
+  for (const value of [martina, 'Peninjau', 'Claudia', 'Mulai', 'Hasil', 'Siap']) assert.ok(texts.includes(value), value)
+  assert.ok(!texts.includes(bea))
+})
+
+test('Legacy and mixed rows keep available identifiers without fabricated names', async () => {
+  const {view, render} = await createPanel('Board', {
+    tasks:[{...named.tasks[0], display_name:null, job:null}, named.tasks[1]],
+    workers:[named.workers[0], {...named.workers[1], display_name:' '}],
+  })
+  render()
+  for (const value of [martina, bea]) assert.equal(texts.filter(text => text === value).length, 2)
+  view.data = dashboard(panel())
+  render()
+  assert.ok(texts.includes('Check') && texts.includes('ui · t4'))
+  assert.ok(!texts.some(text => /Claudia|Martina|undefined|null|\[\]/.test(text)))
+})
+
+test('An unchanged name and terminal cannot authorize a new attempt', async () => {
+  const {view, render} = await createPanel('Board', named)
+  let pending
+  const cx = {notify() {}, spawn(fn) { pending = fn(cx) }}
+  const calls = []
+  exec = (path, args) => {
+    calls.push([path, args])
+    return {code:0, stdout:JSON.stringify({...JSON.parse(panel(3)), ...named, tasks:[{...named.tasks[0], attempt_id:'next'}]})}
+  }
+  render()
+  clicks.get('worker-0')(null, cx)
+  render()
+  clicks.get('peek-t4')(null, cx)
+  await pending
+  assert.match(view.message, /Terminal berubah/)
+  assert.deepEqual(calls, [['/mock/.local/bin/ork', ['dashboard', '--json']]])
+})
+
+test('Board explains manual global startup and one-time registration only when needed', async () => {
+  const calls = []
+  exec = (...args) => calls.push(args)
+  const {view, render} = await createPanel('Board')
+  render()
+  const add = 'ork project add alias /path/repo'
+  assert.ok(texts.includes('Koordinator global') && texts.includes('0 alias aktif'))
+  assert.ok(texts.includes('ork start') && texts.some(s => s.includes('dari folder mana pun')))
+  assert.ok(texts.includes(add) && texts.includes(addFolder) && texts.some(s => s.includes('sekali saja')))
+  view.data.projects = projects
+  render()
+  assert.ok(texts.includes('ork start') && !texts.includes(add) && !texts.includes(addFolder))
+  assert.ok(texts.includes('2 alias aktif') && !texts.includes(projects[0].root))
+  view.data.coordinator = {terminal:'t1', verified:false}
+  render()
+  assert.ok(!texts.includes('ork start') && !texts.includes(add) && !texts.includes('undefined'))
+  assert.ok(!clicks.has('focus-t1') && !clicks.has('peek-t1'))
+  view.data.coordinator.root = '/home/koordinator'
+  view.data.projects = []
+  render()
+  assert.ok(texts.includes('/home/koordinator') && texts.includes(add) && !texts.includes('ork start'))
+  assert.deepEqual(calls, [])
+})
+
+test('Coordinator root is informational and cannot authorize a replaced terminal', async () => {
+  const coordinator = {...named.coordinator, root:'/home/koordinator'}
+  const {view, render} = await createPanel('Board', {projects, coordinator})
+  let pending
+  const cx = {notify() {}, spawn(fn) { pending = fn(cx) }}
+  const calls = []
+  exec = (path, args) => {
+    calls.push([path, args])
+    return {code:0, stdout:JSON.stringify({...JSON.parse(panel(3)), projects, coordinator:{...coordinator, terminal:'t2'}})}
+  }
+  render()
+  assert.ok(texts.includes(coordinator.root) && clicks.has('peek-t1'))
+  clicks.get('focus-t1')(null, cx)
+  await pending
+  assert.match(view.message, /Terminal berubah/)
+  assert.deepEqual(calls, [['/mock/.local/bin/ork', ['dashboard', '--json']]])
+})
+
+test('Project picker shows only project kind and no registration modes', async () => {
+  const folders = projects.map(p => ({...p, kind:'folder', alias:p.alias + '-data', root:p.root + '-data'}))
+  const {view, render} = await createPanel('Board', {projects:[...projects, ...folders]})
+  view.picking = true
+  render()
+  assert.ok(!texts.includes('Hanya baca') && !texts.includes('Baca dan tulis'))
+  for (const value of ['Git', 'Folder']) {
+    assert.equal(texts.filter(text => text === value).length, 2, value)
+  }
+  assert.ok(texts.includes(addFolder))
+  for (const p of folders) assert.ok(texts.includes(p.alias) && texts.includes(p.root))
+  clicks.get('project-3')(null, {notify() {}})
+  assert.equal(view.project, 'api-data')
+})
+
+test('Task without a live agent retains name, terminal and full snapshot or Git identifier', async () => {
+  const hash = '0123456789abcdef'.repeat(4)
+  const report = {base_sha:'folder:' + hash, evidence:[], checks:[], gaps:[]}
+  const {view, render} = await createPanel('Board', {
+    tasks:[{...named.tasks[0], report}], workers:[], decisions:[],
+  })
+  view.detail = {id:'job'}
+  render()
+  assert.ok(texts.includes(martina) && texts.includes('t4 · Tidak ada agen terhubung.'))
+  assert.ok(!clicks.has('peek-t4') && !clicks.has('focus-t4'))
+  assert.ok(texts.includes('Snapshot · 0123456789ab') && tooltips.includes(report.base_sha))
+  assert.ok(!texts.some(text => text.includes('SHA') || text.includes('folder:')))
+  view.data.byId.get('job').report.base_sha = hash
+  render()
+  assert.ok(texts.includes('SHA · 0123456789ab') && tooltips.includes(hash))
+  assert.ok(!texts.some(text => text.includes('Snapshot')))
+})
+
+test('Project picker shows roots, and drops a removed alias only on a valid refresh', async () => {
+  const {view, render} = await createPanel('Board', {projects})
+  const calls = []
+  let pending, snapshot
+  const cx = {notify() {}, spawn(fn) { pending = fn(cx) }}
+  exec = (path, args) => {
+    calls.push([path, args])
+    return {code:0, stdout:JSON.stringify(snapshot)}
+  }
+  render()
+  clicks.get('projects')(null, cx)
+  render()
+  for (const text of ['2 alias aktif', ...projects.flatMap(p => [p.alias, p.root])]) {
+    assert.ok(texts.includes(text), text)
+  }
+  clicks.get('project-1')(null, cx)
+  render()
+  assert.equal(view.project, 'api')
+  assert.ok(texts.includes('Tidak ada tugas yang cocok'))
+  assert.deepEqual(calls, [])
+  view.limit = 80
+  for (const [revision, active, selected] of [[3, projects, 'api'], [2, [], 'api'], [4, [projects[0]], '']]) {
+    snapshot = {...JSON.parse(panel(revision)), projects:active}
+    clicks.get('refresh')(null, cx)
+    await pending
+    render()
+    assert.equal(view.project, selected)
+    assert.equal(view.limit, selected ? 80 : 40)
+  }
+  assert.ok(texts.includes('Semua proyek') && texts.includes('1 alias aktif') && texts.includes('Check'))
+  assert.deepEqual(calls, Array(3).fill(['/mock/.local/bin/ork', ['dashboard', '--json']]))
+})
+
+test('Inbox sync requires a click, runs once while busy and always reloads locally', async () => {
+  const {view, render} = await createPanel('Inbox')
+  const calls = []
+  let pending, result = {code:0, stdout:JSON.stringify(summary)}
+  const cx = {notify() {}, spawn(fn) { pending = fn(cx) }}
+  exec = (path, args) => {
+    calls.push([path, args])
+    if (args[0] === 'dashboard') return {code:0, stdout:JSON.stringify({...JSON.parse(panel(3)), items:[item]})}
+    if (result instanceof Error) throw result
+    return result
+  }
+  render()
+  assert.ok(texts.includes('Sinkronkan') && texts.includes('Belum ada referensi') && texts.includes('Check?'))
+  for (const title of ['Semua', 'GitHub', 'GitLab', 'ClickUp']) assert.ok(texts.includes(title))
+  assert.deepEqual(calls, [])
+  clicks.get('option-d-0')(null, cx)
+  const click = clicks.get('sync-mine')
+  click(null, cx)
+  click(null, cx)
+  view.sync(cx) // A folder notification during sync.
+  render()
+  assert.ok(texts.includes('Menyinkronkan…') && !clicks.has('sync-mine'))
+  await pending
+  const sync = ['/mock/.local/bin/ork', ['sync', '--mine']]
+  const read = ['/mock/.local/bin/ork', ['dashboard', '--json']]
+  assert.deepEqual(calls, [sync, read])
+  render()
+  assert.ok(texts.includes(item.title) && texts.includes(syncSummary(result.stdout)))
+  clicks.get('source-github')(null, cx)
+  render()
+  assert.ok(!texts.includes(item.title) && texts.includes('Tidak ada referensi yang cocok') && texts.includes('Check?'))
+  assert.ok(clicks.has('answer-d'))
+  view.project = 'ui'
+  render()
+  assert.ok(clicks.has('show-global') && !texts.includes('Tidak ada referensi yang cocok'))
+  clicks.get('show-global')(null, cx)
+  view.sync(cx)
+  await pending
+  assert.deepEqual(calls, [sync, read, read])
+  for (result of [{code:1, stderr:'secret'}, {code:0, stdout:'secret'}, new Error('secret')]) {
+    calls.length = 0
+    clicks.get('sync-mine')(null, cx)
+    await pending
+    render()
+    assert.match(view.message, /gagal|tidak dapat dikonfirmasi/)
+    assert.doesNotMatch(view.message, /secret/)
+    assert.deepEqual(calls, [sync, read])
+    assert.ok(clicks.has('sync-mine'))
+  }
+})
+
+test('open only provider links after validation', () => {
+  for (const [source, url] of [['gitlab','https://gitlab.com/org/team/app/-/merge_requests/22'],
+      ['github','https://github.com/dev/team/pull/31'],['clickup','https://app.clickup.com/t/abc']]) {
+    assert.equal(referenceLink({source,url}),url)
+    for (const bad of [url+'?go=1',url+'\n','file:///tmp/test','https://fake.test/t/ABC','https://gitlab.com/f/../-/merge_requests/1']) {
+      assert.equal(referenceLink({source,url:bad}),null)
+    }
+  }
+})
+
+test('partial refresh is visibly different from a successful refresh', () => {
+  const partial = { ...summary, complete:false, sources:[{...summary.sources[0], complete:false}, {...summary.sources[0], source:'clickup',complete:true}] }
+  assert.match(syncSummary(JSON.stringify(partial)), /1 dari 2 sumber berhasil/)
+})
+
+test('disabled service is visible without starting a request', async () => {
+  const calls = []
+  exec = (...args) => calls.push(args)
+  const {render} = await createPanel('Inbox', {syncs:[{source:'github',complete:false,status:'disabled'}]})
+  render()
+  assert.ok(texts.some(text => text.includes('GitHub · Sinkronisasi nonaktif')))
+  assert.deepEqual(calls, [])
+})
+
+test('watch the notification folder supplied by the active Ork home once', async () => {
+  const {view} = await createPanel('Board')
+  const watchers = [], calls = []
+  view.watch = (_cx, dir) => {view.watchDir = dir; watchers.push(dir)}
+  exec = (_path, args) => {
+    calls.push(args)
+    return {code:0, stdout:JSON.stringify({...JSON.parse(panel(3)),notify_dir:'/isolated/notify'})}
+  }
+  let pending
+  const cx = {notify() {}, spawn(fn) { pending = fn(cx) }}
+  view.sync(cx)
+  await pending
+  assert.deepEqual(watchers, ['/isolated/notify'])
+  assert.deepEqual(calls, [['dashboard','--json'],['dashboard','--json']])
+})
+
+test('Write task shows automatic approval and exact files', async () => {
+  const task = {...named.tasks[0], paths:['a.txt', 'b.txt'], approval:'automatic', checkout:'/tmp/checkout'}
+  const {view, render} = await createPanel('Board', {...named,tasks:[task]})
+  view.detail = {id:task.id}
+  render()
+  assert.ok(texts.includes('Izin tulis otomatis · 2 file'))
+  assert.ok(texts.includes('a.txt\nb.txt'))
+  assert.throws(() => dashboard(JSON.stringify({...JSON.parse(panel()), tasks:[{...task, paths:'*'}]})))
+})
+
+test('Board shows scheduled priority, capacity and dependency review without starting a worker', async t => {
+  const previous = exec
+  t.after(() => { exec = previous })
+  exec = assert.fail
+  const be = {id:'be1', project:'api', title:'Ubah API', state:'review', request_id:'both'}
+  const fe = {id:'fe1', project:'ui', title:'Ubah UI', state:'queued', request_id:'both',
+    depends:['be1','older'], auto_dispatch:true, priority:0, summary:'Smart Queue · Prioritas 0'}
+  const {view,render} = await createPanel('Board',{limits, tasks:[be,fe], workers:[], decisions:[]})
+  render()
+  assert.equal(texts.filter(s=>s === fe.summary).length,1)
+  view.detail = {id:fe.id}
+  render()
+  assert.equal(texts.filter(s=>s === fe.summary).length,1)
+  assert.ok(texts.includes('Slot worker penuh.'))
+  assert.ok(texts.includes('api · be1 · Ditinjau'))
+  assert.ok(texts.includes('older · Status tidak tersedia'))
+  view.data.byId.get(be.id).dependency_review = {report_id:'r1', verdict:'Kontrak API sesuai'}
+  view.data.limits.available_workers = 1
+  render()
+  assert.ok(!texts.includes('Slot worker penuh.'))
+  assert.ok(texts.includes('api · be1 · Review dependensi tercatat'))
+  view.detail = {id:be.id}
+  render()
+  assert.ok(texts.includes('Review dependensi · r1'))
+  assert.ok(texts.includes('Kontrak API sesuai'))
+  assert.ok(texts.includes('Review akhir masih diperlukan.'))
+  assert.ok(!clicks.has('confirm-integration'))
+})
+
+test('Queue errors are visible and manual jobs remain distinct from automatic write grants', async () => {
+  const task = {id:'fe1', project:'ui', title:'Ubah UI', state:'queued',
+    auto_dispatch:false, priority:null, approval:'automatic', paths:['menu.js']}
+  const {view,render} = await createPanel('Board',{tasks:[task]})
+  view.detail = {id:task.id}
+  render()
+  assert.ok(texts.includes('Antrean manual'))
+  assert.ok(texts.includes('Izin tulis otomatis · 1 file'))
+  const current = view.data.byId.get(task.id)
+  Object.assign(current,{priority:100, queue_error:'Salinan berubah', summary:'Salinan berubah'})
+  render()
+  assert.ok(texts.includes('Smart Queue dijeda · Prioritas 100'))
+  assert.equal(texts.filter(s=>s === current.queue_error).length,1)
+  assert.ok(texts.some(s => s.includes('menjadwalkan ulang ID yang sama')))
+})
+
+test('Combined tests require a result and explicit operator click for this exact revision', async () => {
+  const task = {...named.tasks[0], state:'review', request_id:'both', integration_group:[
+    {project:'ui', checkout:'/demo/one'}, {project:'api', checkout:'/demo/two'}]}
+  const {view,render} = await createPanel('Board', {...named,tasks:[task]})
+  view.detail = {id:task.id}
+  const calls = []
+  view.sync = (_,action) => calls.push(action.args)
+  let value = ''
+  view.checks = {value:() => value}
+  render()
+  assert.ok(!clicks.has('confirm-integration'))
+  value = 'test suite passed, output in logs/test.txt'
+  render()
+  const stale = clicks.get('confirm-integration')
+  view.data.revision++
+  stale(null,{notify(){}})
+  assert.deepEqual(calls,[])
+  render()
+  clicks.get('confirm-integration')(null,{notify(){}})
+  assert.deepEqual(calls,[['confirm-integration','--revision','3','--','both',value]])
+})
+
+test('Only confirm can refresh the specific idle legacy coordinator', async () => {
+  const target = 'c0123456789abcdef/3'
+  const coordinator = {...named.coordinator, runtime_current:false, refresh_target:target}
+  const {view, render} = await createPanel('Board', {projects, coordinator})
+  let pending
+  const cx = {notify() {}, spawn(fn) { pending = fn(cx) }}
+  const calls = []
+  exec = (path, args) => {
+    calls.push(args)
+    return {code:0, stdout:JSON.stringify(args[0] === 'start' ? {action:'refreshed'} :
+      {...JSON.parse(panel(3)), projects, coordinator:{...named.coordinator, runtime_current:true}})}
+  }
+  render()
+  assert.ok(!clicks.has('upgrade-resume') && texts.some(s => s.includes('versi lama')))
+  assert.ok(texts.some(s => s.includes('PStack')))
+  clicks.get('upgrade')(null,cx)
+  render()
+  assert.ok(texts.some(s => s.includes('Simpan draf')))
+  clicks.get('upgrade-cancel')(null,cx)
+  render()
+  assert.deepEqual(calls, [])
+  clicks.get('upgrade')(null,cx)
+  render()
+  clicks.get('upgrade-resume')(null,cx)
+  await pending
+  render()
+  assert.deepEqual(calls, [['start','--refresh','--refresh-target',target],['dashboard','--json']])
+  assert.match(view.message, /sudah diperbarui/)
+  assert.ok(!clicks.has('upgrade') && !clicks.has('upgrade-resume'))
+})
+
+test('Old writes ask Claudia for file scope and busy sessions cannot refresh', async () => {
+  const coordinator = {...named.coordinator, runtime_current:false, status:'working'}
+  const tasks = [{id:'old', project:'ui', title:'Tugas lama', mode:'write', state:'queued', approval:'needs_scope'}]
+  const {view, render} = await createPanel('Board', {projects, coordinator, tasks})
+  render()
+  assert.ok(!clicks.has('upgrade') && !clicks.has('upgrade-resume'))
+  view.detail = {id:'old'}
+  render()
+  assert.ok(texts.some(s => s.includes('Claudia perlu menentukan file')))
+  assert.ok(!texts.some(s => s.includes('approve-write')))
+})
+
+const leftSnapshot = {
+  revision: 4,
+  coordinator: {terminal:'t1', verified:true, session_id:'c1', display_name:'Claudia'},
+  workers:[
+    {terminal:'t2', verified:true, session_id:'a2', display_name:'Gemma Triay [DEV]', task_id:'tt2', project:'proyek', project_name:'academic'},
+    {terminal:'t3', verified:true, session_id:'a3', display_name:'Martina', job:'FE', task_id:'tt3', project:'proyek', project_name:'academic'},
+    {terminal:'t4', verified:true, session_id:'a4', display_name:'Bea González [QA]', task_id:'tt4', project:'api'},
+  ],
+  tasks:[
+    {id:'tt2', project:'proyek', attempt_id:'a2', state:'running', title:'Tabel Academic', summary:'Memeriksa ponsel', phase:'verification'},
+    {id:'tt3', project:'proyek', attempt_id:'a3', state:'needs_decision', title:'Perbarui filter'},
+    {id:'tt4', project:'api', attempt_id:'a4', state:'done', title:'Jalankan pengujian'},
+  ],
+  decisions:[{task_id:'tt3',status:'open'}],
+}
+
+async function leftPanel(t) {
+  const original = {run, exec, agents, focused, props}
+  t.after(() => { ({run, exec, agents, focused, props} = original) })
+  const {view,render} = await createPanel('Board')
+  const {explorerSnapshot} = await import('../herdr/mods/ork-codex/explorer.js')
+  const native = ['idle','working','idle','idle','working'].map((status,i) =>
+    ({address:'t' + (i+1),status,app:'codex',since:Date.now()-121000}))
+  agents = () => native
+  focused = () => ({terminal:'t2'})
+  props = () => ({part:'explorer'})
+  const data = structuredClone(leftSnapshot)
+  const calls = [], actions = []
+  let pending
+  const cx = {notify(){}, timer:{every(){}}, spawn(fn){pending=fn(cx)}}
+  exec = (_,args) => {
+    calls.push(args)
+    return {code:0, stdout: JSON.stringify(data)}
+  }
+  run = (name,args) => actions.push([name,args])
+  view.init({},cx)
+  await pending
+  async function press(id) {
+    assert.ok(clicks.has(id), 'Missing action '+id)
+    clicks.get(id)(null,cx)
+    await pending
+  }
+  return {view,render,calls,actions,press,data,native,explorerSnapshot}
+}
+
+test('Left Explorer stays separate from Spaces and the right panel and only loads compact agent data', async t => {
+  const layout = JSON.parse(readFileSync(new URL('../herdr/layouts/ork-codex.json',import.meta.url)))
+  const sidebar=layout.children.find(child => child.id==='sidebar')
+  const parts=sidebar.children.find(child => child.id==='sidebar-lists').children
+  assert.equal(parts[0].content.mod,'sheet-side')
+  assert.equal(parts[1].content.props.part,'explorer')
+  const {render,calls,press,view,native}=await leftPanel(t)
+  render()
+  assert.deepEqual(calls,[['explorer','--json']])
+  for (const v of ['Claudia','EXPLORER','proyek · academic','2','api','Gemma Triay [DEV]','Martina [FE]','Bea González [QA]','Tabel Academic','Memeriksa ponsel','Verifikasi','KERJA','PUTUSAN 1','DIBUKA','SELESAI']) assert.ok(texts.includes(v), v)
+  assert.equal(texts.filter(v => v==='DIBUKA').length,1)
+  assert.equal([...clicks.keys()].filter(k => k.startsWith('agent-')).length,4)
+  native[1].status = 'blocked'
+  render()
+  assert.ok(texts.includes('INPUT 1') && texts.includes('INPUT'))
+  await press('project-proyek')
+  render()
+  assert.ok(!texts.includes('Gemma Triay [DEV]') && texts.includes('Bea González [QA]'))
+  view.width=76
+  render()
+  assert.ok(clicks.has('agent-a2') && !texts.includes('EXPLORER'))
+  view.width=288
+  render()
+  await press('project-proyek')
+  render()
+  assert.ok(texts.includes('Gemma Triay [DEV]'))
+  assert.equal(calls.length,1)
+})
+
+test('Explorer revalidates both agent identities before focus, including reused terminal addresses',async t=>{
+  const {render,actions,press,data,view,calls}=await leftPanel(t)
+  render()
+  await press('agent-a2')
+  render()
+  await press('agent-c1')
+  assert.deepEqual(actions,[['agent.focus',{terminal:'t2'}],['agent.focus',{terminal:'t1'}]])
+  render()
+  data.workers[0].session_id='replacement'
+  data.tasks[0].attempt_id='replacement'
+  await press('agent-a2')
+  assert.match(view.message,/Terminal berubah/)
+  render()
+  data.coordinator.session_id='new'
+  await press('agent-c1')
+  assert.equal(actions.length,2)
+  assert.equal(calls.length,5)
+  assert.ok(calls.every(args=>args.join(' ')==='explorer --json'))
+})
+
+test('Explorer targets neither a shell nor an unverified worker and handles a stale response',async t=>{
+  const {native,view,render,press,data,actions}=await leftPanel(t)
+  native[1].app='zsh'
+  view.data.workers[1].verified=false
+  render()
+  assert.ok(!clicks.has('agent-a2') && !clicks.has('agent-a3'))
+  assert.ok(texts.includes('BELUM TERVERIFIKASI'))
+  data.revision=1
+  await press('agent-a4')
+  assert.match(view.error,/Data lama/)
+  assert.equal(actions.length,0)
+  delete data.workers
+  data.revision=5
+  render()
+  await press('refresh-agents')
+  assert.match(view.error,/format/)
+})
+
+test('Explorer shows fresh progress without repeating names and retains task identity through a background reload',async t=>{
+  const {view,render,press,calls,data,actions} = await leftPanel(t)
+  const task = data.tasks[0]
+  task.summary = 'Gemma Triay [DEV] sedang menguji tampilan'
+  task.title = 'Gunakan tabel untuk semua daftar. Baca peraturan di folder aplikasi.'
+  let release
+  const read = exec
+  exec = (...args) => new Promise(resolve => {release=()=>resolve(read(...args))})
+  render()
+  const pending = press('refresh-agents')
+  render()
+  const focus = press('agent-a2')
+  release()
+  exec = read
+  await Promise.all([pending,focus])
+  render()
+  assert.ok(texts.includes('Sedang menguji tampilan'))
+  assert.ok(texts.includes('Gunakan tabel untuk semua daftar.'))
+  assert.ok(tooltips.includes(task.title))
+  assert.deepEqual(actions,[['agent.focus',{terminal:'t2'}]])
+  assert.equal(calls.length,3)
+  view.data.coordinator=null
+  view.data.workers=[]
+  render()
+  assert.ok(texts.includes('Mulai Claudia dengan ork start'))
+})
+
+const limits = {version:4,active_workers:4,available_workers:0,max_workers:4,cpu_percent:90,disk_percent:90}
+const system = () => ({limits,sampled_at:Math.floor(Date.now()/1000),alerts:['disk'],cpu_percent:40,
+  disk:{free_bytes:12e9,total_bytes:200e9,used_percent:94}})
+test('Monitor saves staged worker, CPU and disk limits against the original settings version', async () => {
+  const {view,render}=await createPanel('Board',{limits})
+  const cx={notify(){}}
+  let action
+  view.sync=(_,a)=>{action=a}
+  function click(id){render(); assert.ok(clicks.has(id),id); clicks.get(id)(null,cx)}
+  click('worker-slots')
+  assert.equal(view.tab,'Monitor')
+  click('edit-limits')
+  assert.ok(texts.includes('Slot penuh. Tugas berikutnya tetap di antrean. Sesi aktif dipertahankan.'))
+  click('less-max_workers')
+  click('more-cpu_percent')
+  click('less-disk_percent')
+  assert.equal(action,undefined)
+  click('save-limits')
+  assert.deepEqual(action.args,['limits','--expected-version','4','--max-workers','3','--disk-percent','89','--cpu-percent','91'])
+  view.data.limits.version++
+  render()
+  assert.ok(!clicks.has('save-limits') && texts.some(text=>text.includes('Pengaturan berubah')))
+  click('cancel-limits')
+  assert.equal(view.limitDraft,null)
+  Object.assign(view.data.limits,{max_workers:32,cpu_percent:1,disk_percent:100})
+  click('edit-limits')
+  render()
+  for(const id of ['more-max_workers','less-cpu_percent','more-disk_percent']) assert.ok(!clicks.has(id))
+})
+
+test('Monitor distinguishes local quota, expired periods, missing counters and measured Ork tokens',async t=>{
+  const {view,render}=await createPanel('Monitor',{limits})
+  const previous=exec
+  t.after(()=>{exec=previous; hostValues.clear()})
+  setShared('ork-codex.system',system())
+  const calls=[]
+  exec=async (_,args)=>{
+    calls.push(args)
+    return {code:0,stdout:JSON.stringify({active:2,measured:1,total_tokens:15400,active_tokens:1000,
+      quota:{timestamp:new Date().toISOString(),
+        primary:{used_percent:30,window_minutes:300,resets_at:Math.ceil(Date.now()/1000)+1000},
+        secondary:{used_percent:91,window_minutes:10080,resets_at:10}},
+      sessions:[{display_name:'Claudia',total_tokens:1000,input_tokens:900,output_tokens:100,cached_input_tokens:800},
+        {display_name:'Bea',total_tokens:null}]})}
+  }
+  let pending
+  const cx={spawn(fn){pending=fn(cx)},notify(){}}
+  render()
+  clicks.get('tab-Monitor')(null,cx)
+  await pending
+  render()
+  assert.deepEqual(calls,[['usage']])
+  assert.ok(texts.includes('15.400') && texts.includes('1.000') && texts.includes('Belum terukur'))
+  assert.ok(texts.includes('1/2 sesi aktif terukur') && texts.some(text=>text.startsWith('Sisa 70%')))
+  assert.ok(texts.includes('Kuota 5 jam terpakai') && texts.some(text=>text.includes('Periode berakhir')))
+  assert.ok(!texts.includes('91%') && texts.includes('Disk tersisa 12 GB'))
+  assert.ok(texts.some(s=>s.includes('Sisa 12 GB dari 200 GB')))
+  exec=async()=>({code:1})
+  clicks.get('tab-Monitor')(null,cx)
+  await pending
+  render()
+  assert.ok(texts.some(s=>s.includes('Gagal memperbarui')) && texts.includes('15.400'))
+})
+
+test('Title bar monitors even with a hidden sidebar and avoids repeated warning toasts',async t=>{
+  const {view}=await createPanel('Board')
+  const {pollHost,hostState}=await import('../herdr/mods/ork-codex/monitor.js')
+  t.after(()=>{hostValues.clear();notifications.length=0})
+  let pending, data=system(), count=0
+  const cx={spawn(fn){pending=fn(cx)},notify(){}}
+  const probe=async args=>{assert.deepEqual(args,['monitor']);count++;return {code:0,stdout:JSON.stringify(data)}}
+  const poll=async()=>{pollHost(view,cx,probe);pollHost(view,cx,probe);await pending}
+  await poll()
+  assert.equal(count,1)
+  await poll()
+  assert.equal(notifications.length,1)
+  data.alerts=['cpu','disk'];data.cpu_percent=96
+  await poll()
+  assert.equal(notifications.length,2)
+  assert.match(notifications[1].title,/CPU/)
+  data.alerts=[]
+  await poll()
+  data.alerts=['cpu']
+  await poll()
+  assert.equal(notifications.length,2)
+  setShared('ork-codex.system',{...data,sampled_at:1234})
+  assert.equal(hostState(),null)
+  view.closed=true
+  await poll()
+  assert.equal(count,5)
+})
