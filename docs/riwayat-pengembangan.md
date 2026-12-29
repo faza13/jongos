@@ -6,6 +6,8 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+**Tes regresi sesi dan Board.** Delapan tes tambahan mencatat perilaku sebelum refactor. Cakupannya meliputi pemulihan setelah jawaban peluncuran hilang, pemutusan sesi, batas wewenang Claudia, isi Inbox dan tampilan Claudia, kelompok integrasi di luar 250 tugas terbaru serta prioritas nol. Jalankan `python3 -B -m unittest tests.test_recovery tests.test_dashboard tests.test_scheduler` pada basis data uji terpisah yang disiapkan oleh tes.
+
 **ORK-001 · Review dependensi.** BE sebelumnya menunggu laporan FE untuk tes gabungan, sementara FE menunggu BE selesai. Claudia kini bisa memeriksa hasil BE dan mengizinkan FE membacanya sebelum review akhir. Ork mengikat hasil pada laporan dan isi perubahan, memeriksa ulang prasyarat serta tetap mewajibkan bukti tes gabungan dari pengguna. [Aturan hasil lintas tugas](local-write.md#menggunakan-hasil-tugas-lain).
 
 **ORK-002 · Smart Queue.** Dulu Claudia perlu meluncurkan tiap tugas secara manual saat slot tersedia. Kini tugas yang dijadwalkan dipilih berdasarkan kesiapan, prioritas dan urutan pembuatan. Pemeriksaan revisi dan batas sesi dalam transaksi mencegah peluncuran ganda. Pengguna bisa menjeda jadwal atau melepas sesi siaga setelah pemeriksaan sementara. Sesi aktif dan tugas lama dipertahankan. Board menampilkan prioritas, dependensi dan kendala. [Cara memakai](smart-queue.md) · [Verifikasi](verification.md#smart-queue-dan-review-dependensi).

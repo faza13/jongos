@@ -277,3 +277,22 @@ class SmartQueue(Base):
             self.assertEqual(jobs.review(self.s, t["id"], rid, "checked")["state"], "done")
         for repo in (self.api, self.ui):
             self.assertEqual(git(repo, "status", "--porcelain"), "")
+
+    def test_schedule_and_board_agree_on_zero_priority_pause_and_dispatch(self):
+        self.hold()
+        task = self.task("next")
+        for options, expected in [
+            ({"priority": 0}, (0, True)),
+            ({"pause": True}, (None, False)),
+            ({"priority": 20}, (20, True)),
+        ]:
+            task = self.schedule(task, **options)
+            board = next(t for t in dashboard.status(self.s)["tasks"] if t["id"] == task["id"])
+            for row in (task, board):
+                self.assertEqual((row["priority"], row["auto_dispatch"]), expected)
+                self.assertIsNone(row["queue_error"])
+        limits.configure(self.s, {"max_workers": 2})
+        board = next(t for t in dashboard.status(self.s)["tasks"] if t["id"] == task["id"])
+        self.assertEqual(board["state"], "starting")
+        self.assertIsNone(board["priority"])
+        self.assertFalse(board["auto_dispatch"])

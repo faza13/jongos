@@ -76,3 +76,90 @@ class Recovery(Base):
         with patch("ork.hc.call", return_value=[self.data]), self.assertRaises(ValueError):
             forget_missing(self.s, a["id"])
         self.assertTrue(self.s.binding(a["id"])["active"])
+
+    def test_finished_and_missing_workers_preserve_receipts_and_cancel_pending_work(self):
+        from ork import hc
+        from ork.jobs import Agent
+
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                task = self.task(f"worker-{missing}")
+                session = self.s.reserve(task["id"], 1)
+                sid = session["id"]
+                agent = Agent(self.s, sid)
+                self.s.event(task["id"], "follow_up", "received", sid)
+                agent.ack(1)
+                decision = agent.request_decision("Proceed?", ["Yes", "No"], "Yes")
+                self.s.event(task["id"], "follow_up", "pending", sid)
+                if missing:
+                    with patch("ork.hc.call", return_value={"terminals": []}):
+                        hc.forget_missing(self.s, sid)
+                    expected = "detached", "Terminal hilang. Periksa laporan dan perubahan."
+                else:
+                    hc.retire(self.s, session)
+                    expected = "closed", "Proses berhenti. Periksa bukti sebelum melanjutkan."
+                self.assertEqual(self.s.task(task["id"])["state"], "blocked")
+                self.assertEqual(self.s.task(task["id"])["summary"], expected[1])
+                events = self.s.rows(
+                    "SELECT kind FROM events WHERE task_id=? ORDER BY id DESC LIMIT 2", task["id"]
+                )
+                self.assertEqual([e["kind"] for e in events], ["blocked", expected[0]])
+                self.assertEqual(
+                    self.s.rows("SELECT state FROM deliveries WHERE target=? ORDER BY id", sid),
+                    [{"state": "acked"}, {"state": "cancelled"}],
+                )
+                self.assertEqual(
+                    self.s.one("SELECT status FROM decisions WHERE id=?", decision["id"])["status"],
+                    "cancelled",
+                )
+
+    def test_detaching_after_report_keeps_review_available(self):
+        from ork import hc, jobs
+
+        w = jobs.Agent(self.s, self.a["id"])
+        w.ack(1)
+        w.submit_report(
+            "r", "PASS", "ok", self.a["base_sha"], [], [{"name": "read", "result": "PASS"}], [], []
+        )
+        before = self.s.task(self.t["id"])
+        with patch("ork.hc.call", return_value=[]):
+            hc.forget_missing(self.s, self.a["id"])
+        self.assertEqual(self.s.task(self.t["id"]), before)
+        self.assertEqual(jobs.review(self.s, self.t["id"], "r", "verified")["state"], "done")
+
+    def test_missing_attempt_changed_during_lookup_is_not_detached(self):
+        from ork import hc
+
+        def changed(*_):
+            attach(self.s, self.a, self.data)
+            return []
+
+        with patch("ork.hc.call", side_effect=changed), self.assertRaises(ValueError):
+            hc.forget_missing(self.s, self.a["id"])
+        self.assertEqual(self.s.binding(self.a["id"])["terminal"], "t99")
+        self.assertEqual(self.s.task(self.t["id"])["state"], "starting")
+
+    def test_preview_and_apply_for_finished_worker_with_lost_launch_reply(self):
+        self.data["state"] = "finished"
+        with patch("ork.hc.call", return_value={"terminals": [self.data]}):
+            self.assertEqual(recover(self.s)[0]["action"], "attach")
+            self.assertIsNone(self.s.binding(self.a["id"])["terminal"])
+            self.assertEqual(
+                recover(self.s, True), [{"id": self.a["id"], "terminal": "t99", "action": "retire"}]
+            )
+        self.assertEqual(self.s.task(self.t["id"])["state"], "blocked")
+
+    def test_only_operator_can_release_a_blocked_worker(self):
+        from ork import hc, mcp
+
+        with patch("ork.hc.launch", side_effect=lambda s, a: a):
+            lead = hc.start(self.s, self.home, "")
+        session = attach(self.s, self.a, self.data)
+        self.s.change(self.t["id"], "blocked", "Check")
+        with self.assertRaises(ValueError):
+            mcp.tools(self.s, lead["id"])["release"][1](session["id"])
+        self.data["turn"] = 1
+        with patch("ork.hc.call", side_effect=[self.data, None, None]):
+            hc.release(self.s, session["id"])
+        self.assertEqual(self.s.task(self.t["id"])["state"], "blocked")
+        self.assertEqual(self.s.rows("SELECT id FROM sessions WHERE active"), [{"id": lead["id"]}])
