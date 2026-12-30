@@ -71,6 +71,10 @@ Sebelumnya Codex hanya menawarkan beberapa pintasan PStack. Di instalasi lokal i
 
 **Uji langsung.** Di Codex CLI 0.180.0, `skills/list` menemukan 60 entri aktif pada tiga proyek. Di folder Ork, pengetikan dan pemilihan dengan **Tab** memasukkan seluruh 60 nama dengan benar. Uji ini memeriksa autocomplete tanpa mengirim tugas atau menjalankan isi setiap skill.
 
+**Deskripsi asli PStack.** Ringkasan terjemahan di `short_description` menutupi deskripsi asli. Sekarang Codex membaca `description` langsung dari metadata yang disalin dari [PStack di GitHub](https://github.com/cursor/plugins/tree/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills). Petunjuk adaptasi, katalog lokal dan teks kedua peluncur memakai bahasa Inggris. Nama, pilihan koordinator dan izin tetap sama.
+
+**Uji bahasa.** Nilai `description` untuk 60 skill cocok dengan sumber. Uji langsung di Codex CLI memeriksa teks saran dan pemilihan dengan **Tab** untuk 60 skill serta empat pintasan lama. Kedua peluncur lulus `--doctor`. Pengujian dengan Codex tiruan memeriksa prompt awal dan memastikan peluncur meneruskan tugas pengguna apa adanya.
+
 ### Worker Herdr memakai bawaan provider Claudia
 
 Sebelumnya semua peran tanpa pilihan khusus menyalin model dan tingkat penalaran Claudia. Sekarang pelaksana, reviewer dan QA hanya mengikuti providernya. Dengan begitu, menaikkan tingkat penalaran Claudia saja tidak mengubah penalaran semua worker. [Pengaturan model](model.md) menyediakan **Bawaan provider**, **Ikuti Claudia** dan pilihan khusus. Pilihan tugas tetap diutamakan. Sesi yang sudah dicadangkan dan riwayat peluncuran tetap memakai kombinasi sebelumnya.

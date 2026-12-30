@@ -31,11 +31,13 @@ Di percakapan Codex biasa, `$pstack-native`, `$poteto-mode` dan `$swarm` memakai
 
 Di instalasi lokal ini, ketik `$pstack-` di kolom pesan Codex, lanjutkan dengan beberapa huruf nama skill, lalu tekan **Tab** untuk memasukkan pilihan yang disorot. Misalnya, ketik `$pstack-arch` lalu tekan **Tab**. Setelah muncul `$pstack-architect`, tambahkan tugasmu dan kirim pesan.
 
+Autocomplete memakai deskripsi bahasa Inggris persis dari `SKILL.md` asli. Contoh `/architect` dalam deskripsi mengikuti penulisan Cursor. Di Codex, pilih `$pstack-architect`. Jika terminal memotong deskripsi panjang, buka `~/.local/share/pstack-native/docs/skills.md` untuk membaca teks lengkapnya. Petunjuk adaptasi Codex ditulis terpisah dalam bahasa Inggris.
+
 | Contoh pesan | Hasil yang diharapkan |
 |---|---|
-| `$pstack-architect Rancang batas modul notifikasi tanpa mengubah kode.` | Codex mengusulkan pembagian tanggung jawab dan antarmuka modul. |
-| `$pstack-blast-radius Periksa bagian lain yang terdampak perubahan ini.` | Codex menelusuri pemanggil dan memeriksa risiko regresi. |
-| `$pstack-tdd Buat tes regresi untuk bug ini sebelum memperbaikinya.` | Codex menunjukkan tes yang gagal sebelum perbaikan dan hasil uji ulang. |
+| `$pstack-architect Design the notification module boundaries without editing code.` | Codex mengusulkan pembagian tanggung jawab dan antarmuka modul. |
+| `$pstack-blast-radius Check what else this change could break.` | Codex menelusuri pemanggil dan memeriksa risiko regresi. |
+| `$pstack-tdd Write a failing regression test before fixing this bug.` | Codex menunjukkan tes yang gagal sebelum perbaikan dan hasil uji ulang. |
 
 Setiap nama di [katalog PStack](https://github.com/cursor/plugins/tree/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills) mendapat awalan `pstack-` di `~/.agents/skills/`. Misalnya, `$pstack-unslop` menyunting tulisan, sedangkan `$unslop` lokal menangani desain UI. Entri baru memakai panduan asli di `~/.local/share/pstack-native/upstream/skills/`. Pertahankan folder itu agar referensi dan playbook tetap terbaca. Jika saran belum muncul di sesi lama, buka sesi Codex baru dan coba `/skills`.
 
