@@ -278,7 +278,16 @@ def _recover(s, key, plan, tid, expected):
     except (ValueError, OSError, TypeError) as exc:
         problems.append(str(exc))
     files = [changes._describe(edit) for _, edit in actions]
-    review = [s.instance, plan, committed, files, created]
+    unverified = []
+    if not problems and not committed and "missing_dirs" not in plan:
+        # Version 1 could stop after mkdir but before recording ownership. Existing
+        # parent directories are indistinguishable from an interrupted creation.
+        recorded = {name for name, _, _ in created}
+        parents = {p for name in plan["paths"] for p in Path(name).parents if p != Path(".")}
+        unverified = sorted(
+            str(p) for p in parents if str(p) not in recorded and (root / p).is_dir()
+        )
+    review = [s.instance, plan, committed, files, created, unverified]
     fingerprint = hashlib.sha256(encode(review).encode()).hexdigest()
     if expected is None:
         return {
@@ -288,6 +297,7 @@ def _recover(s, key, plan, tid, expected):
             "base_sha": plan["base_sha"],
             "project": plan["project"],
             "backup": str(backup),
+            "unverified_directories": unverified,
             "interrupted": plan["interrupted"],
             "committed": committed,
             "files": files,

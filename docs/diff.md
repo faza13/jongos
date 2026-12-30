@@ -120,7 +120,11 @@ hasil di sumber. Bila panel masih memakai versi lama, gunakan CLI berikut.
 1. Hentikan penyuntingan dan simpan salinan aman dari sumber serta folder cadangan.
 2. Jalankan `ork diff ID_TUGAS --rollback`. Untuk diff gabungan gunakan salah satu
    ID tugas dalam kelompok tanpa `--group`. Periksa `interrupted`, `committed`,
-   `task_ids`, `files`, `backup` dan `violations`.
+   `task_ids`, `files`, `backup` dan `violations`. Gunakan pratinjau baru setelah
+   pembaruan Ork. Pada operasi lama yang terputus, `unverified_directories`
+   dapat memuat folder induk tanpa catatan identitas. Board menampilkan
+   peringatan yang sama. Ork mempertahankannya karena folder itu mungkin
+   sudah ada sebelum penerapan. Periksa isinya secara manual.
    - Jika `committed=false`, tindakan ini akan membatalkan operasi parsial.
      Untuk `interrupted=apply` sumber kembali seperti sebelum penerapan. Untuk
      `interrupted=restore` hasil penerapan dan titik pemulihan sebelumnya tetap tersedia.

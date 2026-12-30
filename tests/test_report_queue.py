@@ -78,6 +78,11 @@ class ReportAndQueue(ReportFixture):
         self.send("ISSUES", ["FAIL", "PASS"])
         self.assertEqual(jobs.review(self.s, self.tid, "lap", "Diterima")["state"], "done")
 
+    def test_blocked_needs_no_proof(self):
+        self.audit()
+        self.send("BLOCKED", [])
+        self.assertEqual(self.s.task(self.tid)["state"], "blocked")
+
     def prepare_pair(self):
         limits.configure(self.s, {"max_workers": 2})
         testplan.approve(self.s, "a", [browser_rule("http://localhost:8500")])

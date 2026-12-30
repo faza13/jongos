@@ -76,6 +76,9 @@ export function diffView(t, view, task) {
       box.child(body(data.committed ? "Keputusan sudah tercatat. Isi sumber dipertahankan." :
         "Kembalikan file ke keadaan sebelum operasi terputus.", t.blocked));
       if (data.backup) box.child(body("Cadangan · " + data.backup, t.muted));
+      if (data.unverified_directories?.length)
+        box.child(body("Direktori tanpa catatan identitas tetap disimpan. Periksa " +
+          data.unverified_directories.join(", ") + ".", t.blocked));
       label = data.committed ? "Bersihkan sisa cadangan" : "Batalkan perubahan parsial";
     } else box.child(body("Pemulihan mencakup semua file yang diterapkan bersama.", t.blocked));
     if (data.can_restore) box.child(button(t,"restore-diff",label,ready && (cx => {

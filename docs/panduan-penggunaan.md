@@ -213,7 +213,9 @@ Dua baris terakhir seharusnya menunjukkan perubahan ini.
 
 Kode keluar `1` dari `diff` menunjukkan kedua file berbeda. Sumber tetap berisi `pending` dan salinan berisi `approved`. **Ork tidak menerapkan hasil ke sumber secara otomatis.** Setelah tugas berstatus `done`, buka **Board → Detail tugas → Lihat diff**. Bila ingin mengubah sumber menjadi `approved`, pilih **Terima → Terapkan ke sumber**. Jika ingin mempertahankan `pending`, pilih **Tolak → Konfirmasi tolak**. [Panduan diff](diff.md).
 
-Jika perintah terputus, jangan langsung mengulang penerapan. Jalankan `ork diff ID_TUGAS --rollback` lalu ikuti [pemulihan operasi terputus](diff.md#jika-penerapan-terhenti). Untuk pembuatan tugas yang terputus, jalankan `ork cleanup --preview`. Entri `preparing` menandai salinan yang perlu diperiksa sebelum mengulang permintaan semula.
+Jika perintah terputus, jangan langsung mengulang penerapan. Jalankan `ork diff ID_TUGAS --rollback` lalu ikuti [pemulihan operasi terputus](diff.md#jika-penerapan-terhenti). Jika **Board → Detail tugas → Lihat diff → Tinjau pemulihan** menampilkan direktori tanpa catatan identitas, Ork mempertahankannya. Periksa jalur dalam `unverified_directories` setelah pemulihan.
+
+Untuk pembuatan tugas yang terputus, jalankan `ork cleanup --preview`. Entri `preparing` menandai salinan yang perlu diperiksa sebelum mengulang permintaan semula.
 
 ## 5. Selesaikan sesi latihan
 

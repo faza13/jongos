@@ -29,6 +29,8 @@ Proses yang terputus saat membuat direktori atau setelah keputusan `restore`
 tersimpan bisa meninggalkan direktori kosong. Ork mencatat identitas direktori
 sebelum memasangnya di sumber. Saat pemulihan, Ork memakai catatan penerapan
 untuk menyelesaikan pembersihan, termasuk bila cadangan sudah hilang.
+Untuk operasi lama yang terputus, CLI dan Board menunjukkan direktori tanpa
+catatan identitas yang perlu diperiksa manual. Ork membiarkannya di sumber.
 [Petunjuk pemulihan](diff.md#jika-penerapan-terhenti) menjelaskan kebutuhan
 sistem file dan perlindungan direktori lokal. Jalankan
 `python3 -B tests/check_architecture.py p2` untuk menguji direktori dan laporan.
