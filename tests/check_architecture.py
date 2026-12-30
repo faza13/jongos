@@ -11,11 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 SUITES = {
     "p0": ("tests.test_diff_recovery", "tests.test_checkout_recovery"),
     "p1": (
-        "tests.test_report_queue",
+        "tests.test_report_queue.ReportAndQueue",
         "tests.test_dashboard.Dashboard.test_board_one_revision_during_reserve",
         "tests.test_dashboard.Dashboard.test_explorer_and_lead_keep_revision",
         "tests.test_dashboard.Dashboard.test_changed_terminal_during_probe",
     ),
+    "p2": ("tests.test_diff_directories", "tests.test_report_queue.BlockedReports"),
 }
 
 

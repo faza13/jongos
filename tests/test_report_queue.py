@@ -8,7 +8,7 @@ from ork.store import CapacityFull, Store
 from tests.test_verification import browser_rule
 
 
-class ReportAndQueue(unittest.TestCase):
+class ReportFixture(unittest.TestCase):
     def setUp(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.s = Store(home / "state")
@@ -21,6 +21,9 @@ class ReportAndQueue(unittest.TestCase):
 
     def audit(self):
         self.tid = self.s.create("R", "a", "audit", "Periksa data")["id"]
+        self.start_agent()
+
+    def start_agent(self):
         attempt = self.s.reserve(self.tid, 1)
         self.agent = jobs.Agent(self.s, attempt["id"])
         self.agent.ack(1)
@@ -33,6 +36,26 @@ class ReportAndQueue(unittest.TestCase):
             "lap", outcome, "Pemeriksaan", self.sha, proof, checks, [], list(files)
         )
 
+
+class BlockedReports(ReportFixture):
+    def test_blocked_read_rejects_files_then_accepts_same_id_without_proof(self):
+        self.audit()
+        before = self.s.task(self.tid)
+        with self.assertRaisesRegex(ValueError, "changed_files"):
+            self.send("BLOCKED", [], files=["data.txt"])
+        self.assertEqual(self.s.task(self.tid), before)
+        self.assertEqual(self.s.rows("SELECT * FROM reports"), [])
+        self.assertEqual(self.send("BLOCKED", []), {"recorded": "lap"})
+        self.assertEqual(self.s.task(self.tid)["state"], "blocked")
+
+    def test_blocked_write_can_report_files(self):
+        self.tid = self.s.create("R", "a", "edit", "Ubah isi", "write", paths=["data.txt"])["id"]
+        self.start_agent()
+        self.assertEqual(self.send("BLOCKED", [], files=["data.txt"]), {"recorded": "lap"})
+        self.assertEqual(self.s.task(self.tid)["state"], "blocked")
+
+
+class ReportAndQueue(ReportFixture):
     def test_read_reject_before_record_then_retry_same_id(self):
         self.audit()
         before = self.s.task(self.tid)
@@ -54,11 +77,6 @@ class ReportAndQueue(unittest.TestCase):
         self.audit()
         self.send("ISSUES", ["FAIL", "PASS"])
         self.assertEqual(jobs.review(self.s, self.tid, "lap", "Diterima")["state"], "done")
-
-    def test_blocked_needs_no_proof(self):
-        self.audit()
-        self.send("BLOCKED", [])
-        self.assertEqual(self.s.task(self.tid)["state"], "blocked")
 
     def prepare_pair(self):
         limits.configure(self.s, {"max_workers": 2})
