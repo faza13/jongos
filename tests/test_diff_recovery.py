@@ -4,7 +4,6 @@ import fcntl
 import subprocess
 import sys
 import unittest
-
 from pathlib import Path
 
 from ork import jobs
@@ -92,6 +91,64 @@ class Interrupted(unittest.TestCase):
         self.assertEqual(result, self.diff("--restore", preview["fingerprint"]))
         self.assertFalse(backup.exists())
         self.assertTrue(self.diff()["can_apply"])
+
+    def test_preparation_rejects_changed_bytes_links_source_and_unknown_files(self):
+        preview = self.interrupt_preparation()
+        backup = Path(preview["backup"])
+        stage = backup / "1.new"
+        source = self.d.root / "states.json"
+        other = self.d.root / "local"
+
+        def blocked():
+            self.assertFalse(self.diff("--rollback")["can_restore"])
+            with self.assertRaises(ValueError):
+                self.diff("--restore", preview["fingerprint"])
+            self.assertTrue(stage.exists())
+
+        stage.write_text("lokal")
+        blocked()
+        stage.write_text("hasil")
+        stage.chmod(0o700)
+        blocked()
+        stage.chmod(0o600)
+        other.hardlink_to(stage)
+        blocked()
+        other.unlink()
+        source.write_text("suntingan")
+        blocked()
+        self.assertEqual(source.read_text(), "suntingan")
+        source.write_text("awal\n")
+        (backup / "2.new").write_text("asing")
+        blocked()
+        (backup / "2.new").unlink()
+        self.assertTrue(self.diff("--rollback")["can_restore"])
+
+    def test_legacy_journal_restores_earlier_file_after_interrupted_chmod(self):
+        preview = self.interrupt_preparation()
+        backup = Path(preview["backup"])
+        source = self.d.root / "states.json"
+        # Earlier publishers probed first and moved each source before staging the next.
+        (backup / "probe").hardlink_to(backup / "paths.json")
+        source.rename(backup / "0.old")
+        self.d.s.sql(
+            "UPDATE metadata SET value=json_remove(value, '$.version') "
+            "WHERE key='diff-pending:notes'"
+        )
+        preview = self.diff("--rollback")
+        self.assertTrue(preview["can_restore"], preview["violations"])
+        self.assertEqual([entry["path"] for entry in preview["files"]], ["states.json"])
+        result = self.diff("--restore", preview["fingerprint"])
+        self.assertEqual(result["decision"], "recovered")
+        self.assertEqual(source.read_text(), "awal\n")
+        self.assertFalse(backup.exists())
+
+    def test_after_probe_rejects_creation_mode_even_before_install(self):
+        preview = self.interrupt_preparation()
+        backup = Path(preview["backup"])
+        (backup / "probe").hardlink_to(backup / "paths.json")
+        self.assertFalse(self.diff("--rollback")["can_restore"])
+        (backup / "1.new").chmod(0o755)
+        self.assertTrue(self.diff("--rollback")["can_restore"])
 
     def test_apply_crash_then_recovery_crash(self):
         token = self.d.reviewed("notes")

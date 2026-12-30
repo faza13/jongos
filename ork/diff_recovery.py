@@ -81,6 +81,7 @@ def run(s, args):
         info = root.stat()
         backup = root / (".ork-diff-" + uuid.uuid4().hex)
         plan = {
+            "version": 2,
             "task_ids": view.get("task_ids", [tid]),
             "project": alias,
             "kind": view["kind"],
@@ -114,7 +115,27 @@ def _signature(data):
     return (data.digest(), data.mode) if data else (None, None)
 
 
-def _inspect(root, backup, index, row, committed):
+def _unfinished_stage(backup, entries, version, committed):
+    """Only the last uninstalled file can still have its creation mode."""
+    need(version in (1, 2), "Versi rencana pemulihan tidak dikenal.")
+    paths, probe = backup / "paths.json", backup / "probe"
+    if committed or paths not in entries:
+        return None
+    if version == 2:
+        if probe in entries or any(p.suffix == ".old" or p.name == "created.json" for p in entries):
+            return None
+    elif not _same(paths, probe):
+        # Version 1 probed first and alternated staging and installation.
+        return None
+    last = max((int(p.stem) for p in entries if p.suffix in (".new", ".old")), default=-1)
+    if last < 0 or backup / f"{last}.old" in entries:
+        return None
+    # paths.json and *.new are both created with 0666 under the same process umask.
+    mode = paths.lstat().st_mode & 0o7777
+    return (last, mode) if not mode & ~0o666 else None
+
+
+def _inspect(root, backup, index, row, committed, unfinished):
     name = row["path"]
     old = backup / f"{index}.old"
     new = backup / f"{index}.new"
@@ -126,7 +147,15 @@ def _inspect(root, backup, index, row, committed):
     saved = changes._read(old, links=2 if linked_old else 1)
     staged = changes._read(new, links=2 if linked_new else 1)
     need(not saved or saved == prior, "Cadangan lama berubah.")
-    need(not staged or _signature(staged) == target, "File persiapan berubah.")
+    if staged and _signature(staged) != target:
+        need(
+            unfinished == (index, staged.mode)
+            and staged.digest() == target[0]
+            and current == prior
+            and not linked_new
+            and not saved,
+            "File persiapan berubah.",
+        )
     if committed:
         need(_signature(current) == target, "Sumber berubah setelah keputusan.")
         return None
@@ -163,6 +192,9 @@ def _inventory(backup, paths):
         all(p.name in known and not p.is_symlink() and p.is_file() for p in entries),
         "Ada file asing di cadangan.",
     )
+    paths_file, probe = backup / "paths.json", backup / "probe"
+    if paths_file in entries and probe in entries:
+        need(_same(paths_file, probe), "Penanda persiapan berubah.")
     for name in ("paths.json", "probe"):
         if backup / name in entries:
             need((backup / name).read_text() == encode(paths), "Daftar jalur berubah.")
@@ -195,8 +227,9 @@ def _recover(s, key, plan, tid, expected):
         else:
             _plain_root(root)
         entries, created = _inventory(backup, plan["paths"])
+        unfinished = _unfinished_stage(backup, entries, plan.get("version", 1), committed)
         for index, row in enumerate(rows):
-            edit = _inspect(root, backup, index, row, committed)
+            edit = _inspect(root, backup, index, row, committed, unfinished)
             if edit:
                 actions.append((index, edit))
     except (ValueError, OSError, TypeError) as exc:
@@ -224,9 +257,13 @@ def _recover(s, key, plan, tid, expected):
     for index, edit in reversed(actions):
         _undo(root, backup, index, edit)
     for index, row in enumerate(rows):
-        need(_inspect(root, backup, index, row, committed) is None, "Pemulihan belum lengkap.")
+        need(
+            _inspect(root, backup, index, row, committed, unfinished) is None,
+            "Pemulihan belum lengkap.",
+        )
     if not committed:
         changes._remove_empty(root, created)
+    # Sorted inventory removes numbered stages before paths.json and probe.
     for entry in entries:
         entry.unlink()
     if backup.exists():

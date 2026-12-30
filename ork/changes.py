@@ -382,13 +382,18 @@ def publish_files(root, edits, *, backup=None):
             folders_open = {}
             created = []
             (backup / "paths.json").write_text(encode([e.path for e in edits]))
-            # Check support for exclusive restore before moving any original file.
-            os.link(backup / "paths.json", backup / "probe")
             for index, edit in enumerate(edits):
                 if edit.after:
                     staged = backup / f"{index}.new"
-                    staged.write_bytes(edit.after.data)
+                    with staged.open("xb") as stream:
+                        stream.write(edit.after.data)
                     staged.chmod(edit.after.mode)
+            for index, edit in enumerate(edits):
+                if edit.after:
+                    need(_read(backup / f"{index}.new") == edit.after, "File persiapan berubah.")
+            # This exclusive link also marks the end of preparation in version 2 journals.
+            os.link(backup / "paths.json", backup / "probe")
+            for index, edit in enumerate(edits):
                 parent = source
                 *parents, leaf = edit.path.split("/")
                 for depth, part in enumerate(parents, 1):
@@ -417,11 +422,20 @@ def publish_files(root, edits, *, backup=None):
                     undo.callback(os.link, saved, leaf, dst_dir_fd=parent, follow_symlinks=False)
                 if edit.after:
                     # Exclusive creation protects a local file that appeared since inspection.
+                    staged = backup / f"{index}.new"
                     os.link(staged, leaf, dst_dir_fd=parent, follow_symlinks=False)
                     undo.callback(_remove_installed, parent, leaf, staged, edit.after)
 
             def validate():
                 for index, edit in enumerate(edits):
+                    if journal and edit.after:
+                        need(
+                            _file(root, edit.path, links=2) == edit.after
+                            and os.path.samestat(
+                                (root / edit.path).lstat(), (backup / f"{index}.new").lstat()
+                            ),
+                            "File yang dipasang berubah.",
+                        )
                     if edit.before:
                         need(
                             _read(backup / f"{index}.old") == edit.before,

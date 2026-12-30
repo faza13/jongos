@@ -91,6 +91,17 @@ perubahan dalam urutan terbalik. Bila proses berhenti mendadak atau pembatalan
 gagal, Ork menahan keputusan berikutnya di proyek itu sampai kamu memeriksa rencana.
 Membuka Ork kembali tidak mengubah file sumber.
 
+Ork menyiapkan isi dan izin seluruh file sebelum mengubah sumber. Jika proses
+berhenti tepat sebelum pengaturan izin, file sumber masih utuh. Pratinjau dapat
+menampilkan daftar pemulihan kosong. Periksa `violations` dan konfirmasikan
+pemulihan untuk menutup catatan operasi sebelum mencoba lagi.
+
+Pada catatan lama, Ork mungkin sudah memindahkan file sebelumnya. Ork dapat
+mengembalikan file itu jika isi file persiapan terakhir cocok, izinnya masih
+sesuai saat dibuat, dan file itu belum dipasang. Jika pemeriksaan gagal,
+pertahankan cadangan. Jangan mengubah izin file secara manual untuk memaksa
+pemulihan.
+
 Di **Board → Detail tugas → Lihat diff**, pilih **Tinjau pemulihan**.
 Untuk operasi yang terputus, periksa daftar file dan lokasi cadangan. Tombol
 **Batalkan perubahan parsial** mengembalikan keadaan sebelum operasi yang

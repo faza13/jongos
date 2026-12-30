@@ -6,6 +6,15 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Gangguan saat menyiapkan izin file
+
+Sebelumnya, saat Ork berhenti sebelum mengatur izin file kedua, file pertama
+bisa tertahan di cadangan. Ork kini menyiapkan dan memeriksa semua file sebelum
+menyentuh sumber pada `--apply` maupun `--restore`. [Pemulihan diff](diff.md#jika-penerapan-terhenti)
+juga mengenali catatan lama dengan isi yang cocok dan izin awal yang dapat
+diverifikasi. Suntingan lokal dan cadangan yang berubah tetap menahan pemulihan.
+Jalankan `python3 -B tests/check_architecture.py p0` untuk menguji gangguan proses.
+
 ### Pembaruan MCP untuk perbaikan arsitektur
 
 Proses lama dan baru memakai penanda yang sama sehingga Claudia yang masih memuat kode lama bisa tampak mutakhir. Penanda MCP sekarang memakai `-qa2-mp4` untuk worker dan `-qa2-mp4-pr2-release-maint` untuk Claudia. Sesi `mp3` tetap dapat memakai diskusi Inbox. Pembaruan tidak menutup sesi otomatis. [Lanjutkan percakapan saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan), lalu periksa `verified`, `registered` dan `runtime_current` melalui `ork status`. Uji kompatibilitas dengan `python3 -B -m unittest tests.test_skill_routing tests.test_startup tests.test_worker_refresh`.
