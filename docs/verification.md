@@ -186,6 +186,48 @@ di [peta fitur](../ork-features.json). Setelah koreksi di `a70e1f1`,
 mencakup 11 tes struktur, 18 P0, 8 P1 dan 11 P2. Semuanya termasuk dalam
 suite Python. Kode runtime tidak berubah sejak putaran langsung kedua.
 
+### Pembaruan panel dan Claudia pada 30a9d2c
+
+Pada 30 Desember 2026, seluruh 18 berkas panel dan layout yang terpasang
+cocok dengan sumber `30a9d2c`. Herdr menampilkan Claudia **Siaga** di
+layout `ork-codex` tanpa galat panel. Pemeriksaan mod dan 96 tes Node
+lulus. Tes Node memuat modul terpasang dengan antarmuka simulasi.
+
+**Percakapan harian.** Tidak ada worker aktif. Setelah mencadangkan
+database dan riwayat, operator [memperbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan).
+Terminal berganti dari `t5b` ke `t5c`, dengan Core dan ID percakapan
+yang sama. Seluruh 1.600.787 byte riwayat awal cocok dengan cadangan.
+Enam tugas, 12 laporan, lima keputusan, tiga izin, lima catatan sesi
+worker dan 61 catatan pengiriman tetap sama. Setelah MCP baru mendaftar,
+`runtime_current` berubah menjadi `true`. Claudia memanggil `status`
+dan `next_events` melalui MCP Ork.
+
+**Pengujian paralel.** Claudia pada Core terpisah menjadwalkan empat
+worker baca untuk permintaan `uji-30a9d2c`. Kelima sesi terverifikasi.
+Sidik kode proses sesuai dengan instalasi. Empat proses tes berjalan
+bersamaan selama sekitar 49 detik. Setiap ID tes dari daftar awal muncul
+tepat sekali, dengan 658 hasil lulus dan nol tes dilewati.
+
+| Worker | Cakupan utama | Tes lulus | ID tugas |
+|---|---|---:|---|
+| BE | Katalog, workflow, kapasitas dan tes gabungan | 146 | `t22a71b80a40fac9e` |
+| DATA | Struktur, SQLite, izin, reservasi dan checkout | 175 | `tf454099773050711` |
+| DEVOPS | Penerapan diff, pemulihan, browser dan serah terima | 173 | `tf6dc9ebe7bd8677a` |
+| QA | Antrean, peluncuran, review dan verifikasi bukti | 164 | `t05b68f6436919997` |
+
+**Perlindungan checkout baca.** Ork menolak review pertama karena proses
+tes membuat 83 berkas `.pyc` di `ork/__pycache__`. Seluruh 271 berkas
+dari arsip Git tetap identik. Operator memindahkan hanya cache baru ke
+luar salinan lab. Setelah sidik folder kembali cocok, Claudia memeriksa
+ulang empat laporan asli, mengakui empat event dan menyelesaikan semua
+tugas dengan status `done`. Pemeriksaan SQLite dan checksum lulus sebelum
+Core uji ditutup.
+
+Untuk mengulang suite yang menghasilkan cache, jalankan proses tes pada
+salinan sementara terpisah dari folder yang dipakai Ork sebagai acuan
+baca. Perintah Python dengan `-I` dapat mengabaikan pengaturan lingkungan
+`PYTHONDONTWRITEBYTECODE`. Pertahankan pemeriksaan sidik folder saat review.
+
 ### Uji ulang P0 dan P2 pada 30 Desember 2026
 
 Pembanding memakai kode `4d0c081`. Pada macOS, proses anak menjalankan CLI dan
