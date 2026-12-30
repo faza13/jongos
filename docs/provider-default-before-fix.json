@@ -1,0 +1,151 @@
+{
+  "checked_at": "2026-12-30T06:47:39+00:00",
+  "herdr": "hc 0.1.23",
+  "codex": "codex-cli 0.180.0",
+  "environment": "isolated Herdr Core",
+  "request_id": "uji-provider",
+  "provider": "codex",
+  "provider_default": {
+    "model": "gpt-6.3-astra",
+    "effort": "xhigh"
+  },
+  "worker_overrides": [],
+  "fixture_unchanged": true,
+  "sessions": [
+    {
+      "terminal": "t1",
+      "session_id": "cb6dc3a6bb5dea6db",
+      "display_name": "Claudia",
+      "job": "Claudia",
+      "source": "planner",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.2-astra",
+      "launch_effort": "medium",
+      "usage_models": [
+        "gpt-6.2-astra"
+      ],
+      "usage_records": 13,
+      "turn_efforts": [
+        "medium"
+      ],
+      "matched_turns": 1
+    },
+    {
+      "terminal": "t2",
+      "session_id": "a3837360a6d5a2dbf",
+      "display_name": "Ari Sánchez [REVIEW]",
+      "job": "REVIEW",
+      "source": "provider_default",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.3-astra",
+      "launch_effort": "xhigh",
+      "usage_models": [
+        "gpt-6.3-astra"
+      ],
+      "usage_records": 8,
+      "turn_efforts": [
+        "xhigh"
+      ],
+      "matched_turns": 1,
+      "task_id": "t7d5d503b965a2e8d",
+      "ack": 1,
+      "report_id": "review-a3837360a6d5a2dbf-r1",
+      "outcome": "PASS",
+      "state": "done",
+      "evidence": "peran.txt:3",
+      "checked_code": "JATI-52"
+    },
+    {
+      "terminal": "t3",
+      "session_id": "a07fb15ef2bc57048",
+      "display_name": "Paula Josemaría [BE]",
+      "job": "BE",
+      "source": "provider_default",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.3-astra",
+      "launch_effort": "xhigh",
+      "usage_models": [
+        "gpt-6.3-astra"
+      ],
+      "usage_records": 8,
+      "turn_efforts": [
+        "xhigh"
+      ],
+      "matched_turns": 1,
+      "task_id": "t6087fa53faef33f8",
+      "ack": 1,
+      "report_id": "be-a07fb15ef2bc57048-r1",
+      "outcome": "PASS",
+      "state": "done",
+      "evidence": "peran.txt:1",
+      "checked_code": "MERANTI-63"
+    },
+    {
+      "terminal": "t4",
+      "session_id": "a74e90c9697a1468d",
+      "display_name": "Martina [FE]",
+      "job": "FE",
+      "source": "provider_default",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.3-astra",
+      "launch_effort": "xhigh",
+      "usage_models": [
+        "gpt-6.3-astra"
+      ],
+      "usage_records": 10,
+      "turn_efforts": [
+        "xhigh"
+      ],
+      "matched_turns": 1,
+      "task_id": "tbf19746868712740",
+      "ack": 1,
+      "report_id": "fe-a74e90c9697a1468d-r1",
+      "outcome": "PASS",
+      "state": "done",
+      "evidence": "peran.txt:2",
+      "checked_code": "CEMARA-26"
+    },
+    {
+      "terminal": "t5",
+      "session_id": "a57f0e1ae8f650386",
+      "display_name": "Bea González [QA]",
+      "job": "QA",
+      "source": "provider_default",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.3-astra",
+      "launch_effort": "xhigh",
+      "usage_models": [
+        "gpt-6.3-astra"
+      ],
+      "usage_records": 8,
+      "turn_efforts": [
+        "xhigh"
+      ],
+      "matched_turns": 1,
+      "task_id": "t291277525d7e450f",
+      "ack": 1,
+      "report_id": "bea-qa-a57f0e1ae8f650386-r1",
+      "outcome": "PASS",
+      "state": "done",
+      "evidence": "peran.txt:4",
+      "checked_code": "KAPUK-41"
+    }
+  ],
+  "source_sha256": {
+    "ork/models.py": "74d3b4869222cbb158ce9978846dfd327fe017d40c7521012dc59eb1f6295327",
+    "ork/providers.py": "e2f321e20e5c6d009b990f1bff30bea9ea74067befc54d0980dbbcf2edd9b759",
+    "ork/hc.py": "54b54283227d36c30e7f1f33d7422934d9e1d357c831287f55348bdf44ff2fb0",
+    "ork/store.py": "17b2ac41a93aec7fc4b99d7199b390470a570d77d111367fbb8d3a93a539e032",
+    "ork/scheduler.py": "205a290372357e75862f3fe34c5361bd14e2f1f04cc33bd26d9ed9ceb2265ae9"
+  }
+}

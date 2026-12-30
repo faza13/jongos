@@ -1,6 +1,6 @@
 # Dokumentasi Ork
 
-Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koordinator yang menerima permintaanmu. Ia membagi pekerjaan kepada agen pelaksana (worker), memeriksa laporan mereka, lalu merangkum hasilnya. Secara bawaan, worker mengikuti provider, model dan tingkat penalaran Claudia. Satu permintaan bisa mencakup beberapa proyek.
+Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koordinator yang menerima permintaanmu. Ia membagi pekerjaan kepada agen pelaksana (worker), memeriksa laporan mereka, lalu merangkum hasilnya. Secara bawaan, pelaksana, reviewer dan QA memakai provider Claudia dengan model dan tingkat penalaran bawaan provider itu. Untuk Codex, Ork mengutamakan pengaturan subagen di `[agents]` dalam `config.toml`. Satu permintaan bisa mencakup beberapa proyek.
 
 | Saya ingin… | Buka |
 |---|---|

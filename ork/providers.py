@@ -81,14 +81,24 @@ def codex_catalog():
     return [models[key] for key in sorted(models)]
 
 
-def _codex_defaults():
+def _codex_defaults(*, subagent=False):
     cfg = _read("config.toml", tomllib.load)
     profiles = cfg.get("profiles")
+    profile = None
     if isinstance(profiles, dict) and isinstance(cfg.get("profile"), str):
         profile = profiles.get(cfg["profile"])
-        if isinstance(profile, dict):
-            cfg.update(profile)
-    return cfg.get("model"), cfg.get("model_reasoning_effort")
+    if not isinstance(profile, dict):
+        profile = {}
+    model = profile.get("model", cfg.get("model"))
+    effort = profile.get("model_reasoning_effort", cfg.get("model_reasoning_effort"))
+    # Ork launches workers as separate CLI processes, so Codex won't apply
+    # native subagent defaults unless Ork passes them explicitly.
+    if subagent:
+        for agents in (cfg.get("agents"), profile.get("agents")):
+            if isinstance(agents, dict):
+                model = agents.get("default_subagent_model", model)
+                effort = agents.get("default_subagent_reasoning_effort", effort)
+    return model, effort
 
 
 def _agy(s):
@@ -155,12 +165,12 @@ def choice(provider="codex", model=None, effort=None):
     return {"provider": provider, "model": model, "effort": effort}
 
 
-def resolve(config, catalogs):
-    """Pin known defaults at dispatch so a different project can't replace Claudia's effort."""
+def resolve(config, catalogs, *, subagent=False):
+    """Resolve known provider defaults before Ork pins the launch settings."""
     provider, model, effort = (config[key] for key in ("provider", "model", "effort"))
     entries = {item["id"]: item for item in catalogs[provider]["models"]}
     if provider == "codex":
-        default_model, default_effort = _codex_defaults()
+        default_model, default_effort = _codex_defaults(subagent=subagent)
         if model is None and valid(default_model) and default_model in entries:
             model = default_model
         if effort is None and model in entries:

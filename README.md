@@ -1,6 +1,6 @@
 # Ork · Codex, Claude Code dan AGY di Herdr
 
-**Claudia** membagi pekerjaan ke worker di Herdr. Secara bawaan, worker mengikuti provider, model dan tingkat penalaran Claudia. Proyek bisa berupa repo Git atau folder biasa. Kamu menulis permintaan di tab koordinator, menjawab pertanyaan di **Inbox**, lalu memeriksa laporan beserta bukti dan hasil tes.
+**Claudia** membagi pekerjaan ke worker di Herdr. Secara bawaan, pelaksana, reviewer dan QA memakai provider Claudia dengan model dan tingkat penalaran bawaan provider itu. Untuk Codex, Ork mengutamakan pengaturan subagen di `[agents]` dalam `config.toml`. Proyek bisa berupa repo Git atau folder biasa. Kamu menulis permintaan di tab koordinator, menjawab pertanyaan di **Inbox**, lalu memeriksa laporan beserta bukti dan hasil tes.
 
 [Indeks dokumentasi](docs/README.md) · [Yang sudah dikerjakan](docs/riwayat-pengembangan.md) · [Backlog pengembangan](docs/backlog.md) · [Panduan penggunaan](docs/panduan-penggunaan.md)
 

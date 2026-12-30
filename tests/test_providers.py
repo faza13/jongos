@@ -62,7 +62,79 @@ class Providers(Base):
         self.s.sql("UPDATE sessions SET terminal='t1', pid=12, created_ms=9 WHERE id=?", (a["id"],))
         return self.s.binding(a["id"])
 
-    def test_codex_defaults_pinned_for_whole_team(self):
+    def test_codex_workers_pin_agents_defaults_separately_from_main_session(self):
+        base = self.cfg.read_text()
+        self.cfg.write_text(
+            base + '[agents]\ndefault_subagent_model = "beta"\n'
+            'default_subagent_reasoning_effort = "medium"\n'
+        )
+        lead = self.coordinator()
+        self.assertEqual(
+            models.saved(self.s, lead["id"]), providers.choice("codex", "alpha", "ultra")
+        )
+        workers = []
+        for job in ("BE", "FE", "REVIEW", "QA"):
+            task = self.task(job, job=job)
+            cfg = models.status(self.s, task["id"])["task"]
+            self.assertEqual(cfg["source"], "provider_default")
+            self.assertEqual(cfg["effective"], providers.choice("codex", "beta", "medium"))
+            workers.append(self.s.reserve(task["id"], 1))
+        self.cfg.write_text(base + '[agents]\ndefault_subagent_reasoning_effort = "low"\n')
+        for worker in workers:
+            self.assertEqual(
+                models.launch_options(self.s, worker),
+                ["--model", "beta", "-c", 'model_reasoning_effort="medium"'],
+            )
+        for role in ("worker", "reviewer", "qa"):
+            self.assertEqual(
+                models.status(self.s)["settings"][role]["effective"],
+                providers.choice("codex", "alpha", "low"),
+            )
+
+    def test_codex_agent_effort_overrides_main_and_respects_explicit_choices(self):
+        self.cfg.write_text(
+            self.cfg.read_text() + '[agents]\ndefault_subagent_reasoning_effort = "low"\n'
+        )
+        models.configure(self.s, "reviewer", None, follow=True)
+        models.configure(self.s, "qa", "alpha", effort="ultra")
+        models.configure(self.s, "worker", None, reset=False)
+        settings = models.status(self.s)["settings"]
+        for role in ("planner", "reviewer", "qa"):
+            self.assertEqual(
+                settings[role]["effective"], providers.choice("codex", "alpha", "ultra")
+            )
+        self.assertEqual(settings["worker"]["effective"], providers.choice("codex", "alpha", "low"))
+        task = self.task()["id"]
+        for effort, expected in ((None, "low"), ("ultra", "ultra")):
+            choice = models.configure(
+                self.s, "worker", "alpha", effort=effort, task_id=task, revision=1
+            )["task"]
+            self.assertEqual(choice["effective"], providers.choice("codex", "alpha", expected))
+
+    def test_partial_codex_agents_defaults_merge_with_profile_and_catalog(self):
+        self.cfg.write_text(
+            'profile = "work"\nmodel = "beta"\n[agents]\ndefault_subagent_model = "alpha"\n'
+            '[profiles.work]\nmodel_reasoning_effort = "ultra"\n'
+        )
+        self.assertEqual(
+            models.status(self.s)["settings"]["worker"]["effective"],
+            providers.choice("codex", "alpha", "ultra"),
+        )
+        self.cfg.write_text(
+            self.cfg.read_text()
+            + '[profiles.work.agents]\ndefault_subagent_reasoning_effort = "low"\n'
+        )
+        settings = models.status(self.s)["settings"]
+        self.assertEqual(
+            settings["planner"]["effective"], providers.choice("codex", "beta", "medium")
+        )
+        self.assertEqual(settings["worker"]["effective"], providers.choice("codex", "alpha", "low"))
+        data = models.configure(self.s, "worker", "beta")
+        self.assertEqual(
+            data["settings"]["worker"]["effective"], providers.choice("codex", "beta", "medium")
+        )
+
+    def test_active_provider_uses_its_defaults_at_each_reservation(self):
         lead = self.coordinator()
         self.cfg.write_text('model = "beta"\n')
         models.configure(self.s, "planner", "opus", provider="claude", effort="max")
@@ -72,24 +144,59 @@ class Providers(Base):
         for job in ("BE", "QA", "REVIEW"):
             task = self.task(job, job=job)
             cfg = models.status(self.s, task["id"])["task"]
-            self.assertEqual(cfg["effective"], providers.choice("codex", "alpha", "ultra"))
-            self.assertEqual(cfg["source"], "planner")
+            self.assertEqual(cfg["effective"], providers.choice("codex", "beta", "medium"))
+            self.assertEqual(cfg["source"], "provider_default")
             a = self.s.reserve(task["id"], 1)
             self.assertEqual(
                 models.launch_options(self.s, a),
-                ["--model", "alpha", "-c", 'model_reasoning_effort="ultra"'],
+                ["--model", "beta", "-c", 'model_reasoning_effort="medium"'],
             )
+        self.assertEqual(
+            models.saved(self.s, lead["id"]), providers.choice("codex", "alpha", "ultra")
+        )
         hc.retire(self.s, lead)
         self.assertEqual(
             models.status(self.s)["settings"]["worker"]["effective"],
-            providers.choice("claude", "opus", "max"),
+            providers.choice("claude"),
         )
+
+    def test_default_follow_and_custom_are_distinct_when_claudia_changes(self):
+        models.configure(self.s, "planner", "beta", effort="medium")
+        default = providers.choice("codex", "alpha", "ultra")
+        self.assertEqual(models.status(self.s)["settings"]["worker"]["effective"], default)
+        models.configure(self.s, "worker", None, follow=True)
+        models.configure(self.s, "reviewer", None, provider="codex", reset=False)
+        old = models.status(self.s)["settings"]["worker"]
+        self.assertEqual(old["source"], "planner")
+        self.assertEqual(old["effective"], providers.choice("codex", "beta", "medium"))
+        data = models.configure(self.s, "planner", "opus", provider="claude", effort="max")
+        self.assertEqual(
+            data["settings"]["worker"]["effective"], providers.choice("claude", "opus", "max")
+        )
+        self.assertEqual(data["settings"]["reviewer"]["effective"], default)
+        self.assertEqual(data["settings"]["qa"]["effective"], providers.choice("claude"))
+        with self.assertRaisesRegex(ValueError, "berubah"):
+            models.configure(self.s, "worker", None, token=old["token"])
+        models.configure(self.s, "worker", "beta")
+        data = models.configure(self.s, "worker", None)
+        self.assertEqual(data["settings"]["worker"]["source"], "provider_default")
+        self.assertEqual(data["settings"]["worker"]["effective"], providers.choice("claude"))
+
+    def test_unknown_default_leaves_flags_to_provider_and_preserves_launch(self):
+        models.configure(self.s, "planner", "alpha", effort="ultra")
+        self.coordinator()
+        self.cfg.unlink()
+        worker = self.s.reserve(self.task()["id"], 1)
+        self.cfg.write_text('model = "beta"\n')
+        self.assertEqual(models.launch_options(self.s, worker), [])
+        self.assertEqual(models.saved(self.s, worker["id"]), providers.choice("codex"))
+        self.assertEqual(models.status(self.s)["settings"]["worker"]["effective"]["model"], "beta")
 
     def test_legacy_roles_and_legacy_active_claudia(self):
         self.s.sql("INSERT INTO metadata VALUES('model:qa','beta')")
         lead = self.coordinator()
         self.s.sql("DELETE FROM agent_launches WHERE session_id=?", (lead["id"],))
-        self.s.sql("INSERT INTO model_launches VALUES(?,?)", (lead["id"], "alpha"))
+        self.s.sql("INSERT INTO model_launches VALUES(?,?)", (lead["id"], "beta"))
         data = models.configure(self.s, "planner", "opus", provider="claude")
         self.assertEqual(
             data["settings"]["qa"]["effective"], providers.choice("codex", "beta", "medium")
@@ -123,18 +230,18 @@ class Providers(Base):
         models.configure(self.s, "qa", None)
         self.assertEqual(
             models.status(self.s, first)["task"]["effective"],
-            providers.choice("claude", "sonnet", "high"),
+            providers.choice("claude"),
         )
         a = self.s.reserve(first, 1)
         models.configure(self.s, "qa", "beta")
         cfg = models.launch_config(self.s, a)
-        self.assertEqual(cfg, providers.choice("claude", "sonnet", "high"))
+        self.assertEqual(cfg, providers.choice("claude"))
         with self.assertRaisesRegex(ValueError, "diambil"):
             task_choice("gemini-example-high")
         row = models.history(self.s, first)[0]
         self.assertEqual(
             [row[k] for k in ("provider", "requested", "effort", "source", "actual")],
-            ["claude", "sonnet", "high", "planner", None],
+            ["claude", None, None, "provider_default", None],
         )
 
     def test_stale_and_wrong_task_inputs_leave_schedule_unchanged(self):
@@ -299,7 +406,17 @@ class Providers(Base):
         data = cli(
             "--task", task, "reset", "worker", "--revision", "1", "--token", data["task"]["token"]
         )
+        self.assertEqual(data["task"]["source"], "provider_default")
+        cli("set", "planner", "beta")
+        data = cli("list", "--task", task)
+        self.assertEqual(data["task"]["effective"], providers.choice("codex", "alpha", "ultra"))
+        role = data["settings"]["worker"]
+        cli("follow", "worker", "--token", role["token"])
+        data = cli("list", "--task", task)
         self.assertEqual(data["task"]["source"], "planner")
+        self.assertEqual(data["task"]["effective"], providers.choice("codex", "beta", "medium"))
+        reset = cli("reset", "worker", "--token", data["settings"]["worker"]["token"])
+        self.assertEqual(reset["settings"]["worker"], role)
 
     def test_old_mcp_cannot_dispatch_codex_over_an_explicit_override(self):
         task = self.task()["id"]
@@ -311,6 +428,19 @@ class Providers(Base):
             self.s.sql("UPDATE tasks SET attempt_id='legacy' WHERE id=?", (task,))
         self.assertEqual(self.s.task(task)["state"], "queued")
         self.assertEqual(models.saved(self.s, self.s.reserve(task, 1)["id"])["provider"], "claude")
+
+    def test_pre_upgrade_mcp_cannot_copy_planner_settings_without_opt_in(self):
+        self.coordinator()
+        task = self.task(job="QA")["id"]
+        models.configure(self.s, "worker", None, follow=True)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "bawaan provider"), self.s.tx():
+            self.s.sql(
+                "INSERT INTO sessions(id,task_id,root) VALUES('legacy',?,?)", (task, str(self.api))
+            )
+            models.pin(self.s, "legacy", {"source": "planner", "effective": providers.choice()})
+        self.assertIsNone(self.s.task(task)["attempt_id"])
+        models.configure(self.s, "qa", None, follow=True)
+        self.assertEqual(self.s.reserve(task, 1)["task_id"], task)
 
     def test_provider_launch_commands_do_not_leak_codex_flags(self):
         for provider, model in (("claude", "sonnet"), ("agy", "gemini-example-high")):
@@ -348,7 +478,7 @@ class Providers(Base):
         settings.write_text(
             json.dumps({"model": "fable", "effortLevel": "xhigh", "private": "not-linked"})
         )
-        data = models.configure(self.s, "planner", None, provider="claude")
+        data = models.configure(self.s, "planner", "opus", provider="claude", effort="max")
         self.assertEqual(
             data["settings"]["qa"]["effective"], providers.choice("claude", "fable", "xhigh")
         )
@@ -356,7 +486,7 @@ class Providers(Base):
         agy = self.home.parent / ".gemini/antigravity-cli/settings.json"
         agy.parent.mkdir(parents=True)
         agy.write_text('{"model":"Gemini Example (High)"}')
-        data = models.configure(self.s, "planner", None, provider="agy")
+        data = models.configure(self.s, "planner", "gemini-other", provider="agy", effort="low")
         self.assertEqual(
             data["settings"]["reviewer"]["effective"],
             providers.choice("agy", "gemini-example-high", "high"),

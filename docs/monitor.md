@@ -16,7 +16,7 @@ Melipat **Worker aktif** membatalkan pilihan **Perbarui worker** atau **Lepas se
 
 - **Notifikasi macOS → Aktifkan** meminta izin menampilkan [notifikasi tugas](notifikasi.md). Klik pemberitahuan untuk memeriksa tugas terkait di Board.
 - **Jadwal berkala → Tambah jadwal** membuat [tugas baca rutin](jadwal-berkala.md). Pilih **Riwayat** untuk memeriksa hasil atau **Jeda** untuk menghentikan pembuatan tugas baru.
-- **Model agen → Atur model** menampilkan pilihan untuk Claudia, Pelaksana, Reviewer dan QA. Klik **Pilih** pada peran yang ingin diubah. Atur **Provider**, **Model** dan **Reasoning** lalu klik **Simpan**. **Ikuti Claudia** mewariskan ketiga pilihan ke worker saat peluncuran. Untuk satu tugas yang masih mengantre, gunakan **Board → Detail tugas → Model tugas → Atur model**. [Panduan model agen](model.md).
+- **Model agen → Atur model** menampilkan pilihan untuk Claudia, Pelaksana, Reviewer dan QA. Klik **Pilih** pada peran yang ingin diubah. **Bawaan provider** mengikuti provider Claudia dengan model dan penalaran bawaan provider tersebut. Untuk Codex, periksa [bawaan subagen di `config.toml`](model.md#bawaan-subagen-codex). **Ikuti Claudia** menyalin ketiga pilihan Claudia. **Provider khusus** menetapkan pilihan tersendiri untuk peran itu. Klik **Simpan**. Untuk satu tugas yang masih mengantre, gunakan **Board → Detail tugas → Model tugas → Atur model**. [Panduan model agen](model.md).
 
 ## Memeriksa satu worker
 

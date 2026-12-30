@@ -6,6 +6,24 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Worker Herdr memakai bawaan provider Claudia
+
+Sebelumnya semua peran tanpa pilihan khusus menyalin model dan tingkat penalaran Claudia. Sekarang pelaksana, reviewer dan QA hanya mengikuti providernya. Dengan begitu, menaikkan tingkat penalaran Claudia saja tidak mengubah penalaran semua worker. [Pengaturan model](model.md) menyediakan **Bawaan provider**, **Ikuti Claudia** dan pilihan khusus. Pilihan tugas tetap diutamakan. Sesi yang sudah dicadangkan dan riwayat peluncuran tetap memakai kombinasi sebelumnya.
+
+Perintah `ork models follow qa` mengaktifkan pewarisan seluruh pilihan Claudia untuk QA. `ork models reset qa` mengembalikannya ke bawaan provider. Ork menyimpan sumber pilihan saat reservasi dan menolak reservasi proses lama yang masih menyalin seluruh pengaturan Claudia tanpa pilihan eksplisit. Jika muncul peringatan versi lama, ikuti [panduan pemulihan](recovery.md#mengganti-provider-atau-model).
+
+**Regresi terisolasi.** Jalankan `python3 -B -m unittest tests.test_providers tests.test_models tests.test_provider_launch tests.test_skill_routing tests.test_startup` dan `node --test tests/panel.mjs`. Tes mencakup konfigurasi provider berbeda dari Claudia, pergantian provider berikutnya ketika Claudia masih aktif, opsi khusus, revisi usang, reset dan peluncuran dengan bawaan yang belum diketahui. [Catatan verifikasi](verification.md#provider-dan-model-agen) memisahkan hasil sebelumnya dari aturan baru.
+
+**Koreksi bawaan subagen Codex.** Uji pertama menunjukkan keempat worker memakai `xhigh` dari konfigurasi utama meskipun `[agents]` menetapkan `medium`. Ork meluncurkan worker sebagai proses tersendiri sehingga perlu meneruskan `default_subagent_model` dan `default_subagent_reasoning_effort` secara eksplisit. Sekarang Ork mengutamakan kedua nilai itu untuk worker dan memakai pengaturan utama untuk nilai yang belum diatur. Claudia tetap memakai konfigurasi utama atau pilihan khusus. Perbarui sesi MCP lama ketika siaga agar reservasi baru memakai aturan ini.
+
+**Uji ulang di Herdr Core.** Claudia menggunakan `gpt-6.2-astra` dengan `xhigh`. Keempat worker BE, FE, REVIEW dan QA menggunakan `gpt-6.3-astra` dengan `medium` sesuai bagian `[agents]`. [Hasil sebelum dan sesudah perbaikan](verification.md#uji-langsung-bawaan-provider-dengan-empat-worker) mencakup bukti pemakaian per sesi. Tes regresi juga memisahkan model utama dari model subagen, memeriksa konfigurasi parsial, pilihan eksplisit dan pengaturan yang sudah dicadangkan.
+
+**Uji tugas tulis di Herdr.** Claudia uji memakai `gpt-6.2-astra` dengan `xhigh`. FE menulis perubahan di salinan folder, QA menjalankan skenario wajib di Chrome dan Ork meluncurkan reviewer otomatis setelah laporan FE. Ketiga worker menggunakan `gpt-6.3-astra` dengan `medium` sesuai `[agents]`. [Hasil pengujian dan bukti per sesi](verification.md#tugas-tulis-dengan-qa-browser-dan-reviewer-otomatis) mencatat 8 langkah QA yang lulus dan satu putaran review tanpa temuan.
+
+**Uji perbaikan setelah `ISSUES`.** Pada [uji dua putaran di Herdr](verification.md#perbaikan-setelah-reviewer-menemukan-masalah), reviewer pertama menemukan validasi judul kosong dan spasi yang terlewat. Ork mengembalikan tugas ke penulis semula dan menandai bukti QA sebelumnya sebagai `STALE`. Setelah perbaikan, sesi QA yang sama menguji salinan baru dan reviewer kedua meluluskan perubahan. FE, QA dan kedua reviewer tetap menggunakan bawaan `[agents]` sepanjang uji.
+
+**Uji perbaikan setelah temuan QA.** Pada [uji browser di Herdr](verification.md#perbaikan-setelah-qa-browser-menemukan-masalah), QA menemukan judul kosong yang lolos sebelum reviewer mulai. QA mencatat `ISSUES` lewat `progress` dan tetap aktif. Claudia memakai `heal_task` satu kali untuk meneruskan diagnosis ke penulis yang sama. Setelah perbaikan, QA meluluskan 11/11 langkah dan reviewer otomatis meluluskan perubahan tanpa temuan. Seluruh 51 catatan pemakaian FE, QA dan reviewer cocok dengan model `gpt-6.3-astra` dan penalaran `medium` di `[agents]`.
+
 ### Rencana Claudia per proyek di T3 Code
 
 [Rangkuman dan mockup lokal](t3-code.md) memperlihatkan dua kelompok agen dalam satu repo. Pengguna dapat memberi arahan langsung ke BE-02 di masing-masing kelompok. Untuk mencegah arahan salah tujuan atau saling bertentangan, [12 usulan ORK-048 sampai ORK-059](backlog.md#claudia-per-proyek-di-t3-code) memisahkan identitas proyek dan penugasan, pilihan model, pengakuan revisi dan keputusan konflik. Langkah pertama menguji bagian yang memerlukan dukungan T3 Code.
@@ -36,7 +54,7 @@ Sebelumnya, petunjuk pencarian dan jumlah tugas terhambat bisa terpotong pada le
 
 ### Provider, model dan penalaran Claudia serta worker
 
-Sebelumnya setiap peran memakai bawaan Codex secara terpisah. Kini [Model agen](model.md) di **Monitor** dan **Model tugas** di **Board** mendukung Codex, Claude Code dan AGY. Worker mengikuti pilihan peluncuran Claudia kecuali ada pengaturan peran atau tugas. Ork memeriksa revisi, status antrean dan pilihan sebelumnya, lalu menyimpan kombinasi saat reservasi. Mengganti pilihan tidak menutup terminal, mengganti percakapan atau mengubah jadwal.
+Sebelumnya setiap peran memakai bawaan Codex secara terpisah. Saat dukungan beberapa provider diperkenalkan, [Model agen](model.md) di **Monitor** dan **Model tugas** di **Board** mulai mendukung Codex, Claude Code dan AGY. Saat itu worker mengikuti seluruh pilihan peluncuran Claudia kecuali ada pengaturan peran atau tugas. Ork memeriksa revisi, status antrean dan pilihan sebelumnya, lalu menyimpan kombinasi saat reservasi. Mengganti pilihan tidak menutup terminal, mengganti percakapan atau mengubah jadwal.
 
 Identitas terminal tetap diperiksa terhadap sesi, label, PID, waktu pembuatan, folder, proses dan aplikasi Herdr. Claude Code menerima MCP melalui opsi sesi. Untuk AGY, tombol **Hubungkan MCP AGY** mendaftarkan penghubung yang menyajikan alat hanya pada sesi Ork terkait. Sesi lama dan pilihan Codex yang sudah tersimpan tetap terbaca. [Perbarui sesi Codex](recovery.md#mengganti-provider-atau-model) saat siaga agar MCP lama tidak menjalankan tugas dengan pilihan yang salah.
 

@@ -2,6 +2,124 @@
 
 ## Provider dan model agen
 
+### Perbaikan setelah QA browser menemukan masalah
+
+Pada 30 Desember 2026, permintaan `uji-qa-issues` dijalankan di Herdr Core 0.1.23 terpisah dengan Codex CLI 0.180.0. Pengujian memakai proyek folder lokal. Claudia menjadwalkan satu penulis FE dan satu QA terpisah melalui `qa_for` serta mengaktifkan review otomatis. Operator memberi FE [satu kesempatan perbaikan](verifikasi-tugas.md#mengizinkan-perbaikan-satu-tugas). Hanya `index.html` di salinan FE yang boleh berubah.
+
+**Temuan berasal dari QA.** Pada revisi 1, perubahan sengaja belum memeriksa judul kosong. Skenario wajib `form.save` membuka halaman dan mengeklik **Simpan** tanpa mengisi judul. Ork mencatat `FAIL` dengan `cause=behavior` ketika status menjadi `Tersimpan`. QA mencatat fase `ISSUES` lewat `progress` dan mengirim temuan ke FE. QA tetap aktif untuk menguji ulang. Belum ada laporan akhir atau tugas reviewer saat itu.
+
+| Pemeriksaan | Revisi 1 | Revisi 2 |
+|---|---|---|
+| ID pengujian langsung | `v-e9afad8b343ade7c` | `v-9527cb0a1fc919af` |
+| Klik saat judul kosong | [Tersimpan](provider-qa-failure.png) | [Judul wajib diisi](provider-qa-retest.png) |
+| Isi judul `Uji Ork` lalu klik lagi | Terhenti pada pemeriksaan sebelumnya | `Tersimpan` |
+| Hasil saat dijalankan | `FAIL` | `PASS` · 11/11 langkah |
+| Status bukti saat review akhir | `STALE` | `PASS` |
+
+Claudia memeriksa penyebabnya dan meneruskan diagnosis melalui `heal_task` dengan ID pengujian pertama. FE mengakui revisi 2 dalam sesi yang sama, memperbaiki validasi dan memanggil `ready_for_qa` lagi. QA yang sama mengulangi skenario tanpa perubahan rencana. Nilai `parent` pada pengujian kedua mengacu ke pengujian pertama. Kedua salinan memiliki sidik isi yang berbeda. Untuk setiap pengujian, `X-Ork-Build` cocok dengan `content_hash` salinan terkait.
+
+Setelah QA ulang lulus, FE menyerahkan laporan dan Ork otomatis membuat tugas reviewer `tcf4c25fc5e235cb8`. Reviewer independen memberi `PASS` tanpa temuan pada putaran pertama. Sidik perubahan cocok dengan review akhir. Ketiga tugas mencapai `done`.
+
+**Uji tambahan.** Operator menjalankan `node cek.mjs` pada kedua salinan. Pada revisi 1, hanya 2/4 kasus yang lulus. Judul kosong dan tiga spasi sama-sama diterima. Pada revisi 2, FE memeriksa `judul.trim()` pada setiap klik. Keempat kasus lulus, termasuk judul dengan spasi di kedua sisi. Reviewer juga menjalankan tes ini pada revisi 2.
+
+| Terminal | Peran | Model terukur | Penalaran giliran | Catatan pemakaian |
+|---|---|---|---|---:|
+| t1 | Claudia | `gpt-6.2-astra` | `xhigh` | 38 |
+| t2 | FE | `gpt-6.3-astra` | `medium` | 22 |
+| t3 | QA | `gpt-6.3-astra` | `medium` | 20 |
+| t4 | REVIEW | `gpt-6.3-astra` | `medium` | 9 |
+
+**Model worker.** FE, QA dan REVIEW menggunakan `source=provider_default` sesuai [bawaan subagen Codex](model.md#bawaan-subagen-codex) di `[agents]`. Seluruh 51 catatan pemakaian worker cocok dengan argumen proses dan giliran yang sesuai. Pemeriksaan mencakup FE dan QA sebelum kegagalan serta setelah salinan kedua siap. Model diambil dari `token_usage_record.model` dan penalaran yang dipilih klien dari `turn_context.effort`.
+
+[Bukti per sesi, diagnosis, hasil browser dan urutan kejadian](provider-qa-repair-checks.json) mencakup jalur perbaikan sebelum laporan akhir QA. Uji ini tidak mencakup pembukaan kembali laporan akhir `ISSUES`, pengujian gabungan beberapa penulis atau pengiriman Git. Folder sumber tetap sama.
+
+**Regresi.** Di lingkungan Playwright Ork, 63 tes lulus melalui `python3 -B -m unittest tests.test_verification tests.test_qa tests.test_reviews tests.test_providers`.
+
+### Perbaikan setelah reviewer menemukan masalah
+
+Pada 30 Desember 2026, permintaan `uji-issues` berjalan di Herdr Core 0.1.23 terpisah dengan Codex CLI 0.180.0. Tujuan uji ini adalah memeriksa apakah [review otomatis](review.md) mengembalikan tugas ke penulis yang sama, [QA terpisah](verifikasi-tugas.md#menggunakan-worker-qa-terpisah) menguji perbaikan dan kedua reviewer tetap memakai [bawaan subagen Codex](model.md#bawaan-subagen-codex).
+
+**Kasus uji terkontrol.** Perubahan pertama sengaja hanya menargetkan judul berisi teks. Skenario wajib `form.save` mengisi judul `Uji Ork`, mengeklik **Simpan** dan memeriksa hasil `Tersimpan`. Kontrak akhir juga mengharuskan pesan `Judul wajib diisi` untuk judul kosong atau hanya spasi. Pemeriksaan terpisah `node cek.mjs` menguji empat masukan dengan klik berulang. Reviewer menentukan hasil dari perubahan aktual.
+
+| Bukti | Putaran 1 | Putaran 2 |
+|---|---|---|
+| Revisi FE di sesi `a2823335f098933b1` | 1 | 2 |
+| Laporan FE | `martina-r1-0ed56cce` | `martina-r2-a28e13fc` |
+| QA browser pada salinan baca FE | `v-0ed56cce7002286f` · 8/8 | `v-a28e13fcd6918c24` · 8/8 |
+| Status bukti QA saat selesai | `STALE` | `PASS` |
+| Pemeriksaan tambahan di Node dan Chrome | 2/4 · [Judul kosong masih diterima](provider-rework-before.png) | 4/4 · [Judul kosong ditolak](provider-rework-after.png) |
+| Tugas reviewer otomatis | `td7e8a5e827e2ab12` | `t82a32ca6e4d15ef8` |
+| Putusan reviewer | `ISSUES` di `index.html` baris 25 | `PASS` tanpa temuan |
+
+Reviewer pertama menemukan bahwa tombol selalu menampilkan `Tersimpan`. Ork mengembalikan tugas FE ke `running`, menaikkan revisi dan menandai bukti QA lama sebagai penghambat. FE mengakui revisi 2, memeriksa `judul.trim()` pada setiap klik dan memanggil `ready_for_qa` kembali. Sesi QA yang sama menguji salinan baru. Pada tiap putaran, `X-Ork-Build` cocok dengan sidik isi salinan untuk revisi itu. Kedua sidik berbeda. Uji tambahan oleh operator mengulangi empat masukan di Node dan Chrome pada masing-masing salinan. Tangkapan layar di tabel berasal dari uji tambahan tersebut.
+
+**Model dan tingkat penalaran.** Hanya Claudia uji yang memiliki pilihan khusus. Sesi FE, QA dan dua reviewer mencatat `source=provider_default`. Untuk setiap sesi, pemeriksaan mengaitkan argumen proses, terminal, PID dan ID percakapan dengan `token_usage_record.model` dan `turn_context.effort` pada giliran yang sama. Penalaran ini adalah pilihan klien. FE dan QA memiliki catatan pemakaian sebelum temuan dan setelah salinan kedua siap.
+
+| Terminal | Peran | Model | Penalaran | Catatan pemakaian |
+|---|---|---|---|---:|
+| t1 | Claudia | `gpt-6.2-astra` | `xhigh` | 40 |
+| t2 | FE | `gpt-6.3-astra` | `medium` | 20 |
+| t3 | QA | `gpt-6.3-astra` | `medium` | 31 |
+| t4 | REVIEW 1 | `gpt-6.3-astra` | `medium` | 8 |
+| t5 | REVIEW 2 | `gpt-6.3-astra` | `medium` | 10 |
+
+[Ringkasan per sesi, riwayat revisi, hasil QA dan dua putaran review](provider-rework-checks.json) mencatat 69 catatan pemakaian worker. Sidik perubahan yang disetujui Claudia cocok dengan putaran kedua. Sebanyak 55 tes regresi juga lulus melalui `python3 -B -m unittest tests.test_reviews tests.test_verification tests.test_providers` di lingkungan Playwright Ork. Semua tugas selesai dengan status `done`. Pengujian memakai satu penulis dan folder lokal tanpa Git. Tidak ada perubahan yang diterapkan ke sumber.
+
+### Tugas tulis dengan QA browser dan reviewer otomatis
+
+Pada 30 Desember 2026, Claudia menjalankan permintaan `uji-write` di Herdr Core 0.1.23 terpisah dengan Codex CLI 0.180.0. Pengaturan khusus hanya berlaku untuk Claudia uji. Di `config.toml`, nilai utama adalah `gpt-6.3-astra` dan `xhigh`. Nilai `default_subagent_model` dan `default_subagent_reasoning_effort` di [bagian `[agents]`](model.md#bawaan-subagen-codex) adalah `gpt-6.3-astra` dan `medium`.
+
+| Terminal uji | Peran | Model terukur | Penalaran giliran | Catatan pemakaian | Hasil |
+|---|---|---|---|---:|---|
+| t1 | Claudia | `gpt-6.2-astra` | `xhigh` | 27 | Review akhir selesai |
+| t2 | FE · tulis | `gpt-6.3-astra` | `medium` | 9 | `PASS` |
+| t3 | QA · baca | `gpt-6.3-astra` | `medium` | 9 | `PASS` |
+| t4 | REVIEW · baca otomatis | `gpt-6.3-astra` | `medium` | 8 | `PASS` |
+
+**Ketiga worker memakai `source=provider_default`.** Untuk setiap terminal, pemeriksaan mencocokkan PID, folder, ID sesi, percakapan Codex dan argumen peluncuran. Seluruh 26 catatan `token_usage_record.model` worker dengan pemakaian positif cocok dengan `turn_context.effort` pada ID giliran yang sama. Penalaran yang terukur adalah pilihan klien. [Bukti per sesi, hasil QA dan urutan kejadian](provider-write-checks.json).
+
+1. **Penulis.** Sebelum perubahan, klik **Simpan** menampilkan `Gagal`. Claudia mengaktifkan [review kode otomatis](review.md) sebelum menjadwalkan FE. Izin tulis hanya mencakup `index.html`. Di salinan kerja, FE mengganti satu literal pada baris 24 menjadi `Tersimpan`. Perbandingan byte memastikan isi lain tetap sama.
+2. **QA terpisah.** Tugas `qa_for` dimulai setelah FE memanggil [`ready_for_qa`](verifikasi-tugas.md#menggunakan-worker-qa-terpisah). Server lokal menyajikan salinan baca tersebut. Pada eksekusi langsung `v-2a0ab3be8f088cd1`, skenario wajib `form.save` lulus 8/8 langkah di Chrome melalui Playwright. Status awal `Belum disimpan` berubah menjadi `Tersimpan` setelah pengisian judul dan klik **Simpan**. Nilai `X-Ork-Build` cocok dengan sidik isi salinan FE dan QA. [Tangkapan layar sesudah klik](provider-write-qa.png).
+3. **Review otomatis.** Setelah hasil QA lulus dan laporan FE masuk, Ork mencatat `code_review_queued` dan meluncurkan tugas `t164a4c7b8a17163a` untuk memeriksa salinan FE tanpa izin tulis. Putaran pertama lulus tanpa temuan. Sidik perubahan pada putaran itu cocok dengan hasil review akhir. FE, QA dan REVIEW mencapai `done`.
+
+Uji ini memakai satu penulis Codex dan proyek folder sementara tanpa Git. Lingkungan uji ditutup tanpa menerapkan diff ke sumber. Putaran perbaikan setelah `ISSUES`, tes gabungan beberapa penulis dan pengiriman Git berada di luar cakupan uji ini.
+
+### Uji langsung bawaan provider dengan empat worker
+
+Pada 30 Desember 2026, konfigurasi utama Codex memakai `gpt-6.3-astra` dengan `xhigh`. [Bagian `[agents]`](model.md#bawaan-subagen-codex) menetapkan `gpt-6.3-astra` dengan `medium`. Untuk membedakan model dan tingkat penalaran, hanya Claudia uji yang diberi pilihan khusus melalui `ork models set planner gpt-6.2-astra --provider codex --effort xhigh` di lokasi data sementara. Claudia membuat dan menjadwalkan empat tugas baca independen melalui MCP Ork di Herdr Core 0.1.23 terpisah dengan Codex CLI 0.180.0.
+
+| Terminal uji | Peran | Sumber | Model terukur | Penalaran giliran | Catatan pemakaian |
+|---|---|---|---|---|---:|
+| t1 | Claudia | `planner` | `gpt-6.2-astra` | `xhigh` | 12 |
+| t2 | BE | `provider_default` | `gpt-6.3-astra` | `medium` | 6 |
+| t3 | FE | `provider_default` | `gpt-6.3-astra` | `medium` | 7 |
+| t4 | REVIEW | `provider_default` | `gpt-6.3-astra` | `medium` | 7 |
+| t5 | QA | `provider_default` | `gpt-6.3-astra` | `medium` | 7 |
+
+**Hasil 4/4 lulus.** Seluruh 27 catatan pemakaian worker cocok dengan giliran yang memakai model dan penalaran dari `[agents]`. Setiap worker mengakui revisi 1, membaca baris berbeda dari `peran.txt` dan mengirim laporan `PASS`. Claudia memeriksa keempat laporan sampai status tugas `done`. Folder contoh tidak berubah. Seluruh sesi uji ditutup. Uji ini tidak mengubah konfigurasi harian.
+
+**Cara memeriksa bukti.** [Ringkasan hasil per terminal](provider-default-checks.json) mencatat ID sesi, tugas dan laporan. Pemeriksaan mencocokkan terminal, PID, folder, percakapan yang dibuka proses Codex, waktu dan ID giliran. Model berasal dari `token_usage_record.model` dengan pemakaian positif. Tingkat penalaran berasal dari `turn_context.effort` pada giliran yang sama dan sesuai dengan argumen peluncuran. Bukti ini menunjukkan tingkat penalaran yang dipilih klien. Layanan tidak memberikan konfirmasi penalaran terpisah dalam catatan pemakaian.
+
+Uji empat worker ini hanya memakai tugas baca biasa di Codex. [Uji tugas tulis terpisah](#tugas-tulis-dengan-qa-browser-dan-reviewer-otomatis) mencakup reviewer otomatis dan QA browser. Kedua uji ini tidak mencakup klik di pengaturan panel, Claude Code atau AGY.
+
+**Sebelum perbaikan, 0/4 sesuai konfigurasi subagen.** Pada [uji pertama](provider-default-before-fix.json), Claudia uji memakai `gpt-6.2-astra` dengan `medium`. BE, FE, REVIEW dan QA menjalankan tugas baca dengan benar, tetapi seluruhnya memakai `xhigh` dari pengaturan utama. Kolom `provider_default` dalam bukti lama mencerminkan kesalahan pembacaan itu. Laporan tugas `PASS` hanya membuktikan hasil baca. Uji ulang di atas membandingkan hasil peluncuran dengan kedua nilai `[agents]` yang dibaca langsung dari berkas konfigurasi.
+
+### Pemeriksaan saat pemasangan
+
+**Sesudah koreksi `[agents]`.** Sebanyak 608 tes Python dan 94 tes panel lulus. Tiga tes baru sebelumnya gagal ketika Ork mengabaikan konfigurasi subagen. Pemeriksaan Herdr lulus pada sumber dan instalasi. Seluruh 18 berkas panel cocok. Sesudah pembaruan saat siaga, Claudia harian melanjutkan ID percakapan yang sama di `t57` dengan `registered=true`, `verified=true` dan `runtime_current=true`. Hasil `ork models` menunjukkan `gpt-6.3-astra` dengan `xhigh` untuk Claudia dan `medium` untuk ketiga peran worker. Tidak ada worker harian aktif saat pembaruan.
+
+Dalam bukti uji langsung, `models_sha256_at_start` mencatat berkas `ork/models.py` saat Claudia uji mulai. Pemformatan baris sesudahnya mengubah checksum berkas. Struktur kode hasil penguraian Python tetap identik (`models_ast_unchanged`). Kolom `source_sha256` mencatat berkas saat pemeriksaan akhir sesi.
+
+### Pemeriksaan sebelum koreksi konfigurasi subagen
+
+**Bawaan provider di Herdr.** Pada pengujian dengan konfigurasi sementara, [tes provider](../tests/test_providers.py) memeriksa perbedaan antara pengaturan Claudia dan bawaan Codex, Claude Code serta AGY. CLI Ork diuji dengan katalog dan program provider simulasi. [Tes panel](../tests/panel.mjs) memeriksa pemilihan **Ikuti Claudia** dan pengembalian ke **Bawaan provider**. Hasil ini menguji pemilihan saat reservasi dan argumen peluncuran. Model aktual tetap memerlukan bukti pemakaian.
+
+**Uji CLI terpasang dengan data simulasi.** Saat Claudia memakai `model-b` dengan `high`, pelaksana, reviewer dan QA memakai bawaan Codex `model-a` dengan `medium`. Perintah `ork models follow qa` mengubah QA saja ke `model-b` dengan `high`. Sesudah `ork models reset qa`, hasil ketiga peran kembali sama seperti sebelum `follow`.
+
+**Pemasangan lokal.** Seluruh 605 tes Python dalam empat kelompok dan 94 tes panel lulus. Pemeriksaan Herdr pada sumber dan instalasi lulus. Sebanyak 18 berkas Herdr terpasang cocok dengan sumber. Claudia Codex yang siaga tanpa draf atau worker aktif diperbarui dan melanjutkan ID percakapan yang sama. Hasil `ork status` menunjukkan `registered=true`, `verified=true` dan `runtime_current=true`. Ketiga peran menunjukkan `source=provider_default` di `ork models`. Uji inferensi worker dilakukan terpisah setelah pemasangan.
+
+### Bukti sebelum perubahan bawaan worker
+
 **Uji langsung di lingkungan terpisah.** CLI terpasang mendeteksi Codex 0.180.0, Claude Code 2.1.352 dan AGY 1.6.5. Katalog `agy models` mengembalikan 23 ID pada saat pengujian. Di lokasi data sementara, `ork models connect agy` mendaftarkan server pada HOME uji. Entri akun harian tetap sama. Claudia yang diatur memakai `sonnet` dan `high` mewariskan pilihan ke tiga peran. QA dapat diganti ke `gemini-4-neon-high` dengan `high`, lalu kembali mengikuti Claudia.
 
 Herdr Core 0.1.23 dijalankan dengan sesi dan direktori XDG sementara. Terminal Claude Code dan AGY memakai direktori uji serta tidak menerima prompt inferensi. Pengujian memeriksa kecocokan terminal, aplikasi `claude-code` dan `antigravity`, PID, folder kerja serta proses MCP Ork per sesi. Claude diuji dengan `--bare` dan alamat lokal tanpa layanan model. AGY diuji pada layar login. Konfigurasi MCP di direktori kerja saja tidak memuat server pada percobaan AGY ini. Karena itu integrasi menggunakan [pendaftaran eksplisit](model.md#menghubungkan-agy-sekali) dan `--no-server`.

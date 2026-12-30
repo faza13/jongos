@@ -14,7 +14,7 @@ from .identity import COORDINATOR
 from .store import need, uid
 
 BROWSERS = browser_mcp.diagnostics()
-RUNTIME = browser_mcp.runtime(BROWSERS) + "-qa2-mp"
+RUNTIME = browser_mcp.runtime(BROWSERS) + "-qa2-mp3"
 COORDINATOR_RUNTIME = RUNTIME + "-pr2-release-maint"
 ROOT = Path(__file__).resolve().parents[1]
 HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
@@ -220,7 +220,7 @@ def supports_decision_threads(data):
     compatible = (
         runtime == "worker-tools-v8"
         or re.fullmatch(
-            r"worker-tools-v(?:9|10-[0-9a-f]{12})(?:-qa(?:-pr)?|-qa2(?:-mp)?(?:-pr2(?:-release(?:-maint)?)?)?)?",
+            r"worker-tools-v(?:9|10-[0-9a-f]{12})(?:-qa(?:-pr)?|-qa2(?:-mp[23]?)?(?:-pr2(?:-release(?:-maint)?)?)?)?",
             str(runtime),
         )
         is not None

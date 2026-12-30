@@ -25,11 +25,11 @@ Setiap penulis memakai [salinan kerja dan cakupan file sendiri](local-write.md).
 
 ## Model Claudia dan agen
 
-Usulan untuk proyek T3 Code baru memakai **Provider default** bagi worker. Misalnya, saat bawaan Codex adalah GPT-6.3 Astra Medium, mengganti Claudia dari GPT-6.3 Astra Ultra ke GPT-6.4 Astra Ultra tetap memberi worker baru GPT-6.3 Astra Medium selama bawaan Codex tetap sama. Nama dan tingkat penalaran ini hanya contoh simulasi.
+Usulan untuk proyek T3 Code baru memakai **Provider default** bagi worker. Misalnya, saat bawaan Codex adalah GPT-6.3 Astra Medium, mengganti Claudia dari GPT-6.3 Astra Ultra ke GPT-6.4 Astra Ultra tetap memberi worker baru GPT-6.3 Astra Medium selama bawaan Codex tetap sama. Nama dan tingkat penalaran ini hanya contoh simulasi. Agar sejalan dengan [Herdr](model.md#bawaan-subagen-codex), **Provider default** untuk worker Codex perlu mengutamakan `[agents].default_subagent_model` dan `[agents].default_subagent_reasoning_effort` di `config.toml`. Gunakan nilai utama untuk setiap nilai yang belum diatur.
 
 | Pilihan | Dampak yang diharapkan |
 |---|---|
-| **Provider default** | Pakai provider pilihan peran dan biarkan provider menentukan model serta tingkat penalarannya. |
+| **Provider default** | Ikuti provider Claudia kecuali peran memilih provider lain. Gunakan model dan tingkat penalaran bawaan provider tersebut. |
 | **Follow Claudia** | Ikuti provider, model dan tingkat penalaran Claudia dalam proyek tersebut saat peluncuran. |
 | **Custom** | Pakai kombinasi yang dipilih untuk peran dalam satu proyek. |
 | **This task** | Timpa pilihan peran untuk satu penugasan. Menghapus pilihan ini mengembalikan aturan peran. |
@@ -65,6 +65,6 @@ Selama aturan belum disepakati, tahan perubahan yang bergantung padanya. Pekerja
 
 ## Batas implementasi
 
-Ork saat ini memakai satu koordinator aktif per basis data. [Pengaturan model Herdr](model.md) berlaku lintas proyek dengan urutan tugas → peran → Claudia. [Pesan antar-worker](kolaborasi.md) dibatasi pada permintaan yang sama. Hanya Claudia yang dapat [merevisi arahan melalui `steer`](recovery.md#meminta-revisi-saat-tugas-ditinjau). [Pemeriksaan konflik file](workflow.md#memeriksa-konflik-file) menangani jalur yang bertumpang tindih. Dua file berbeda masih bisa menerapkan batas kredit yang bertentangan.
+Ork saat ini memakai satu koordinator aktif per basis data. [Pengaturan model Herdr](model.md) berlaku lintas proyek dengan urutan tugas → peran → bawaan provider Claudia. **Ikuti Claudia** tersedia sebagai pilihan eksplisit di Herdr. [Pesan antar-worker](kolaborasi.md) dibatasi pada permintaan yang sama. Hanya Claudia yang dapat [merevisi arahan melalui `steer`](recovery.md#meminta-revisi-saat-tugas-ditinjau). [Pemeriksaan konflik file](workflow.md#memeriksa-konflik-file) menangani jalur yang bertumpang tindih. Dua file berbeda masih bisa menerapkan batas kredit yang bertentangan.
 
 **Usulan pembagian kerja.** Ork menyimpan penugasan, revisi, keputusan dan bukti. T3 Code menyediakan thread, kolom chat dan navigasi. Langkah pertama [ORK-048](backlog.md#ork-048-uji-jalur-integrasi-t3-code) menguji apakah antarmuka yang tersedia cukup untuk memasang panel dan menerima arahan sebelum agen bertindak. Jika perlu perubahan T3 Code, batasi pada penghubung dan panel yang dapat dinonaktifkan. Uji ulang saat versi T3 Code berubah. Sampai ada bukti langsung, dukungan panel terintegrasi dan sinkronisasi otomatis masih berupa rancangan.

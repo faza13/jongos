@@ -1865,13 +1865,13 @@ test('Monitor creates a read schedule explicitly, pauses and reads history witho
 
 function providerSettings(task) {
   const effective = {provider:'codex',model:'alpha',effort:'ultra'}
-  const setting = {override:null,effective,source:'planner',token:'current'}
+  const setting = {override:null,effective,source:'provider_default',token:'current'}
   const providers = {
     codex:{installed:true,models:[{id:'alpha',efforts:['high','ultra']},{id:'beta',efforts:['low']}]},
     claude:{installed:true,models:[{id:'opus',efforts:['high','max']}]},
     agy:{installed:true,connected:true,models:[]}
   }
-  const settings = {planner:{...setting,override:effective},worker:setting,reviewer:setting,qa:setting}
+  const settings = {planner:{...setting,override:effective,source:'planner'},worker:setting,reviewer:setting,qa:setting}
   return {providers,settings,task:task && {...setting,...task,role:'qa',token:'task-choice'}}
 }
 
@@ -1900,10 +1900,12 @@ test('Monitor stages model and reasoning independently of launch history, guards
   const data=providerSettings()
   result(data)
   assert.ok(texts.includes('Claudia · Saat diluncurkan · Claude Code · opus · max'))
-  assert.equal(texts.filter(s=>s==='Ikuti Claudia').length,3)
+  assert.equal(texts.filter(s=>s==='Bawaan provider').length,3)
   assert.ok(!clicks.has('model-alpha'))
   click('role-qa')
   assert.ok(!clicks.has('save-model'))
+  assert.ok(!clicks.has('model-beta'))
+  click('provider-codex')
   click('model-beta')
   assert.ok(!clicks.has('effort-ultra'))
   click('effort-low')
@@ -1932,6 +1934,40 @@ test('Monitor stages model and reasoning independently of launch history, guards
   assert.ok(texts.includes('Claudia · Belum terverifikasi'))
   assert.ok(texts.includes('Saat diluncurkan · Codex · alpha · ultra'))
   assert.ok(texts.includes('Saat diluncurkan · Claude Code · opus · max'))
+})
+
+test('Following Claudia is explicit and can be reset even without a custom model', async ()=>{
+  const {calls,click,result} = await modelPanel('Monitor')
+  const data = providerSettings()
+  data.providers.codex.models[1].efforts.push('medium')
+  for (const role of ['worker','reviewer','qa']) {
+    data.settings[role]={...data.settings[role],effective:{provider:'codex',model:'beta',effort:'medium'}}
+  }
+  click('edit-models')
+  result(data)
+  assert.ok(texts.some(t=>t.includes('[agents]')))
+  assert.equal(texts.filter(s=>s==='Codex · beta · medium').length,3)
+  assert.equal(texts.filter(s=>s==='Codex · alpha · ultra').length,1)
+  click('role-planner')
+  assert.ok(!clicks.has('follow-model'))
+  click('cancel-model')
+  click('role-worker')
+  click('reset-model')
+  assert.ok(!clicks.has('save-model'))
+  click('follow-model')
+  assert.equal(calls.length,1)
+  click('save-model')
+  assert.deepEqual(calls.at(-1).args,['models','follow','worker','--token','current'])
+  data.settings.worker={override:null,source:'planner',effective:data.settings.planner.effective,token:'following'}
+  result(data)
+  assert.equal(texts.filter(s=>s==='Ikuti Claudia').length,1)
+  assert.equal(texts.filter(s=>s==='Bawaan provider').length,2)
+  click('role-worker')
+  click('follow-model')
+  assert.ok(!clicks.has('save-model'))
+  click('reset-model')
+  click('save-model')
+  assert.deepEqual(calls.at(-1).args,['models','reset','worker','--token','following'])
 })
 
 test('Model catalog is loaded explicitly and folding discards the previous draft', async ()=>{
@@ -2027,6 +2063,7 @@ test('A queued task config uses its own token, role and revision, including disc
   const data=providerSettings(task)
   result(data)
   assert.ok(texts.includes('Ikuti peran QA'))
+  assert.ok(!clicks.has('follow-model'))
   click('provider-agy')
   click('discover-agy')
   assert.deepEqual(calls[1].args,['models','discover','agy','--task','job'])

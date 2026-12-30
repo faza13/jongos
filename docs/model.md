@@ -2,22 +2,43 @@
 
 [Indeks](README.md) · [Monitor](monitor.md) · [Profil worker](pstack.md#profil-worker) · [Pemulihan](recovery.md)
 
-Secara bawaan, Claudia memakai Codex. Semua worker mengikuti **provider, model dan tingkat penalaran Claudia**. Ork memakai satu kombinasi lengkap menurut urutan **tugas → peran → Claudia**. Misalnya, jika Claudia memakai Codex dan QA memakai Claude Code, satu tugas QA masih bisa memakai AGY. Saat pilihan tugas dihapus, tugas itu kembali memakai Claude Code.
+Claudia memakai Codex jika belum diatur. Pelaksana, reviewer dan QA secara otomatis memakai **provider Claudia** dengan **model dan tingkat penalaran bawaan provider**. Pilihan tugas mengalahkan pilihan peran. Jika keduanya kosong, Ork memakai **Bawaan provider**.
+
+## Bawaan subagen Codex
+
+Ork menjalankan tiap worker di proses Codex tersendiri. Karena itu Ork membaca nilai subagen dari `$CODEX_HOME/config.toml` (biasanya `~/.codex/config.toml`) dan meneruskannya sebagai argumen peluncuran. Contoh konfigurasi dengan dua tingkat penalaran berbeda.
+
+```toml
+model = "gpt-6.3-astra"
+model_reasoning_effort = "xhigh"
+
+[agents]
+default_subagent_model = "gpt-6.3-astra"
+default_subagent_reasoning_effort = "medium"
+```
+
+Dengan contoh ini, Claudia menggunakan `xhigh` dan worker menggunakan `medium`. Jika Claudia dipilih secara khusus memakai `gpt-6.2-astra` dengan `xhigh`, BE, FE, REVIEW dan QA tetap memakai `gpt-6.3-astra` dengan `medium`. Jalankan `ork models` dan periksa `settings.worker.effective`, `settings.reviewer.effective` serta `settings.qa.effective`. [Hasil uji langsung](verification.md#uji-langsung-bawaan-provider-dengan-empat-worker).
+
+Ork membaca model dan penalaran secara terpisah. Untuk setiap nilai bawaan worker, Ork mengutamakan pengaturan subagen profil aktif lalu `[agents]` umum. Jika suatu nilai belum diatur, Ork memakai nilai utama dari profil aktif atau konfigurasi umum. Jika model dipilih khusus untuk peran atau tugas dan **Reasoning** tetap **Bawaan**, penalaran subagen berlaku selama tersedia untuk model itu. Pilihan eksplisit tetap diutamakan. **Ikuti Claudia** menggunakan seluruh pilihan peluncuran Claudia.
 
 ## Mengatur peran
 
-Buka **Herdr → Ork → Monitor → Pengaturan tugas → Model agen → Atur model**. Klik **Pilih** di samping peran. Pilih **Provider**, **Model** dan **Reasoning**, lalu klik **Simpan**. Perubahan berlaku di semua proyek dalam satu lokasi data Ork. **Batal** membuang perubahan di formulir.
+Buka **Herdr → Ork → Monitor → Pengaturan tugas → Model agen → Atur model**. Untuk mengatur Claudia, klik **Pilih** di samping **Claudia**. Pilih **Provider**, **Model** dan **Reasoning**, lalu klik **Simpan**. Perubahan berlaku di semua proyek dalam satu lokasi data Ork. **Batal** membuang perubahan di formulir.
 
 | Peran di panel | CLI | Sesi | Cara menghapus pilihan khusus |
 |---|---|---|---|
 | Claudia | `planner` | Koordinator, termasuk saat membuat draf workflow | **Bawaan Codex → Simpan** |
-| Pelaksana | `worker` | BE, FE, DEV, DOCS dan kode pekerjaan kustom | **Ikuti Claudia → Simpan** |
-| Reviewer | `reviewer` | `job=REVIEW`, termasuk review kode independen | **Ikuti Claudia → Simpan** |
-| QA | `qa` | `job=QA` | **Ikuti Claudia → Simpan** |
+| Pelaksana | `worker` | BE, FE, DEV, DOCS dan kode pekerjaan kustom | **Bawaan provider → Simpan** |
+| Reviewer | `reviewer` | `job=REVIEW`, termasuk review kode independen | **Bawaan provider → Simpan** |
+| QA | `qa` | `job=QA` | **Bawaan provider → Simpan** |
 
-**Bawaan** di bagian **Model** atau **Reasoning** memakai pengaturan CLI provider tersebut. Pilih model tertentu untuk mengatur penalaran. Memilih **Bawaan** di dalam provider tertentu tetap menyimpan provider itu. Gunakan **Ikuti Claudia** untuk menghapus seluruh pilihan peran.
+Untuk pelaksana, reviewer dan QA, klik **Pilih**, tentukan salah satu aturan berikut lalu klik **Simpan**.
 
-**Kapan pilihan berlaku.** Ork menyimpan pilihan saat mencadangkan sesi. Worker mengikuti konfigurasi peluncuran Claudia yang aktif. Bila belum ada Claudia aktif, Ork memakai pilihan Claudia berikutnya. Untuk sesi Codex lama tanpa catatan lengkap, Ork memakai model peluncuran yang tercatat dan melengkapi nilai bawaan dari konfigurasi lokal jika tersedia. Pilihan per peran Codex dari versi sebelumnya tetap dipakai sampai dihapus.
+- **Bawaan provider** menghapus pilihan peran. Hanya provider yang mengikuti Claudia. Ork membaca model dan penalaran bawaan CLI provider itu saat mencadangkan worker.
+- **Ikuti Claudia** mengikuti provider, model dan penalaran yang dipakai untuk meluncurkan Claudia.
+- **Provider khusus** mempertahankan pilihan peran meskipun provider Claudia berubah. Misalnya, memilih **Codex → Bawaan** untuk model selalu memakai bawaan Codex. Pilih model tertentu untuk mengatur **Reasoning**.
+
+**Kapan pilihan berlaku.** Ork menyimpan pilihan saat mencadangkan sesi. Acuannya adalah Claudia yang aktif di terminal. Jika belum ada, acuannya adalah pengaturan Claudia berikutnya. Sesi Claudia lama tanpa catatan provider dianggap memakai Codex. Pengaturan khusus per peran dan per tugas yang sudah tersimpan tetap berlaku. Bila versi lama menampilkan **Ikuti Claudia** karena peran belum diatur, peran itu kini memakai **Bawaan provider**. Pilih **Ikuti Claudia** secara eksplisit untuk mempertahankan perilaku sebelumnya.
 
 Mengubah pilihan untuk Claudia tidak memindahkan percakapan atau mengubah worker aktif. Pada **Board**, periksa keterangan **Saat diluncurkan**. Untuk memulai Claudia dengan pilihan baru, tunggu sampai siaga, simpan draf, akhiri sesi di tab lama lalu jalankan `ork start`. Jika Claudia masih aktif, perintah itu hanya memfokuskan sesi. **Perbarui Claudia** dan **Perbarui worker** hanya melanjutkan percakapan Codex dengan pilihan sebelumnya. Perubahan melalui perintah di dalam CLI seperti `/model` tidak mengganti pengaturan Ork.
 
@@ -35,7 +56,7 @@ Pasang CLI pilihan dan masuk ke akun masing-masing. Jalankan `ork doctor` untuk 
 
 | Provider | Sumber pilihan | Cara Ork meneruskan pengaturan |
 |---|---|---|
-| Codex | Model `visibility=list` dan tingkat penalaran dari `$CODEX_HOME/models_cache.json` atau `~/.codex/models_cache.json`. Ork membaca `model` dan `model_reasoning_effort` di `config.toml`, termasuk profil aktif. | `--model` dan `-c model_reasoning_effort=...`. Jika penalaran bawaan tidak tersedia, Ork memakai bawaan model dari katalog. |
+| Codex | Model `visibility=list` dan tingkat penalaran dari `$CODEX_HOME/models_cache.json` atau `~/.codex/models_cache.json`. Claudia memakai `model` dan `model_reasoning_effort` di `config.toml`, termasuk profil aktif. Worker mengutamakan [bawaan subagen](#bawaan-subagen-codex). | `--model` dan `-c model_reasoning_effort=...`. Jika penalaran bawaan tidak tersedia, Ork memakai bawaan model dari katalog. |
 | Claude Code | Alias `sonnet`, `opus`, `fable` dan `haiku`. Ork membaca alias dan penalaran yang dikenali dari pengaturan CLI lokal. Daftar alias tidak memastikan akses akun. | `--model` dan `--effort`. Haiku memakai penalaran bawaan. Ork meneruskan MCP sesi lewat `--mcp-config`. |
 | AGY | **Muat model AGY** atau **Segarkan model AGY** menjalankan `agy models` dan menyimpan daftar ID di Ork. Periksa halaman lain melalui **Berikutnya ›**. | `--model` dan `--effort`. Untuk ID yang berakhir dengan tingkat penalaran, misalnya `gemini-4-neon-high`, gunakan `high`. Untuk mengubah tingkat itu, pilih varian model lain. |
 
@@ -51,12 +72,13 @@ Pilih **AGY → Hubungkan MCP AGY** bila diminta. Tombol ini mendaftarkan server
 
 ## Mengatur lewat CLI
 
-Jalankan `ork models` untuk membaca `providers` dan `settings`. Di setiap peran, `override` berisi pilihan khusus atau `null`, `effective` berisi kombinasi yang akan digunakan dan `source` menunjukkan asalnya. `available` dan `roles` tetap tersedia untuk kompatibilitas dengan pembaca lama. Gunakan `settings` untuk membedakan **Ikuti Claudia** dari pilihan provider dengan model bawaan.
+Jalankan `ork models` untuk membaca `providers` dan `settings`. Di setiap peran, `override` berisi pilihan khusus atau `null`, `effective` berisi kombinasi yang akan digunakan dan `source` menunjukkan asalnya. `available` dan `roles` tetap tersedia untuk kompatibilitas dengan pembaca lama. Untuk peran selain Claudia, `source=provider_default` menandai **Bawaan provider** dan `source=planner` menandai **Ikuti Claudia**. Keduanya memiliki `override=null`. Pilihan khusus memakai nama peran sebagai `source`. Pilihan khusus tugas menggunakan `source=task`.
 
-Contoh berikut memilih Claude Code untuk Claudia berikutnya, lalu mengembalikan QA ke pengaturan Claudia. Tanpa `--provider`, perintah `set` memakai Codex.
+Contoh berikut memilih Claude Code untuk Claudia berikutnya. Perintah `follow` mengatur QA agar mengikuti seluruh pilihan Claudia. Perintah `reset` mengembalikan QA ke bawaan provider Claudia. Tanpa `--provider`, perintah `set` memakai Codex.
 
 ```sh
 ork models set planner sonnet --provider claude --effort high
+ork models follow qa
 ork models reset qa
 ork models list
 ```
@@ -71,7 +93,7 @@ ork models set worker gemini-4-neon-high --provider agy --effort high --task ID_
 ork models reset worker --task ID_TUGAS --revision 3
 ```
 
-Untuk melindungi perubahan bersamaan, sertakan `--token` dari `settings.<peran>.token` atau `task.token` pada `set` atau `reset`. Panel selalu mengirim nilai ini. Opsi lama `--expected` hanya memeriksa ID model sebelumnya atau `default` bila pilihan khusus kosong.
+Untuk melindungi perubahan bersamaan, sertakan `--token` dari `settings.<peran>.token` atau `task.token` pada `set`, `follow` atau `reset`. Panel selalu mengirim nilai ini. Opsi lama `--expected` hanya memeriksa ID model sebelumnya atau `default` bila pilihan khusus kosong.
 
 ## Memeriksa model yang dipakai
 

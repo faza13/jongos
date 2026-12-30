@@ -38,31 +38,47 @@ function validResponse(data, task) {
 function roleSummary(setting, role, task) {
   if (setting.override) return task ? "Khusus tugas ini" : "Pilihan khusus";
   if (task) return "Ikuti peran " + roles[role];
-  return role === "planner" ? "Bawaan Codex" : "Ikuti Claudia";
+  if (role === "planner") return "Bawaan Codex";
+  return setting.source === "planner" ? "Ikuti Claudia" : "Bawaan provider";
 }
 
-function begin(role, setting) {
+function begin(role, setting, task = false) {
+  if (!task && role !== "planner" && !setting.override) {
+    const mode = setting.source === "planner" ? "follow" : "reset";
+    return {role, mode, provider:setting.effective.provider, model:null, effort:null};
+  }
   // Keep an explicit "Bawaan" choice editable, even when the resolved profile
   // has concrete values from the local CLI configuration.
-  return {role,...(setting.override ?? setting.effective)};
+  return {role,mode:"set",...(setting.override ?? setting.effective)};
 }
 
 function choices(t, draft, data, setting, task, action, request) {
-  const {provider, model, effort, role, reset} = draft;
+  const {provider, model, effort, role, mode} = draft;
   const entry = data.providers[provider];
   const needsConnection = provider === "agy" && entry.connected === false;
   const selected = entry.models.find(m => m.id === model);
-  const inherit = task ? "Ikuti peran" : role === "planner" ? "Bawaan Codex" : "Ikuti Claudia";
-  const change = values => action(() => ({...draft, reset:false, picked:true, ...values}));
+  const workerRole = !task && role !== "planner";
+  const inherit = task ? "Ikuti peran" : workerRole ? "Bawaan provider" : "Bawaan Codex";
+  const change = values => action(() => ({...draft, mode:"set", picked:true, ...values}));
   const form = col(6).pt(4);
+  const following = workerRole && setting.source === "planner";
+  if (workerRole) {
+    form.child(row(4).flex_wrap()
+      .child(button(t,"reset-model",inherit,change({mode:"reset"}),mode === "reset"))
+      .child(button(t,"follow-model","Ikuti Claudia",change({mode:"follow"}),mode === "follow")));
+  }
   const group = row(4).flex_wrap();
   for (const [id, name] of Object.entries(providers)) {
-    const active = !reset && provider === id;
+    const active = mode === "set" && provider === id;
     group.child(button(t,"provider-" + id,name,
       change(id === provider ? {} : {provider:id,model:null,effort:null,page:0}),active));
   }
-  form.child(line("Provider",t.foreground).font_medium()).child(group);
-  if (reset) {
+  form.child(line(workerRole ? "Provider khusus" : "Provider",t.foreground).font_medium()).child(group);
+  if (mode === "follow") {
+    form.child(body("Pakai provider, model dan reasoning Claudia saat diluncurkan.",t.accent));
+  } else if (mode === "reset" && workerRole) {
+    form.child(body("Ikuti provider Claudia dan gunakan bawaan subagen jika tersedia.",t.accent));
+  } else if (mode === "reset") {
     form.child(body(inherit + " untuk sesi berikutnya. Pilihan khusus akan dihapus.",t.accent));
   } else if (!entry.installed) {
     form.child(body("CLI " + providers[provider] + " tidak ditemukan. Pasang CLI lalu buka kembali pengaturan.",t.blocked));
@@ -102,13 +118,14 @@ function choices(t, draft, data, setting, task, action, request) {
       form.child(body("Reasoning " + effort + " tidak tersedia untuk model ini.",t.blocked));
   }
   const changed = draft.picked && ["provider","model","effort"].some(k => setting.override?.[k] !== draft[k]);
-  const canSave = reset ? !!setting.override : changed && entry.installed && !needsConnection &&
-    (!model || selected) && (!effort || selected?.efforts.includes(effort));
-  if (!reset && canSave) form.child(body("Pilihan baru · " + profile(draft),t.foreground));
-  if (setting.override) form.child(button(t,"reset-model",inherit,action(() => ({...draft,reset:true})),reset));
+  const canSave = mode === "reset" ? !!setting.override || following :
+    mode === "follow" ? !following : changed && entry.installed && !needsConnection &&
+      (!model || selected) && (!effort || selected?.efforts.includes(effort));
+  if (mode === "set" && canSave) form.child(body("Pilihan baru · " + profile(draft),t.foreground));
+  if (!workerRole && setting.override) form.child(button(t,"reset-model",inherit,change({mode:"reset"}),mode === "reset"));
   return form.child(row().justify_end()
     .child(button(t,"cancel-model","Batal",action(() => null)))
-    .child(button(t,"save-model","Simpan",canSave && request(reset ? "reset" : "set"),true)));
+    .child(button(t,"save-model","Simpan",canSave && request(mode),true)));
 }
 
 export function modelSettings(t, view, task = null) {
@@ -131,7 +148,7 @@ export function modelSettings(t, view, task = null) {
   const request = kind => ready() && (cx => {
     if (!ready()) return;
     const args = ["models"];
-    const save = kind === "set" || kind === "reset";
+    const save = kind === "set" || kind === "reset" || kind === "follow";
     const agy = kind === "discover" || kind === "connect";
     const target = task ? data?.task : data?.settings[draft?.role];
     if (save) {
@@ -161,7 +178,7 @@ export function modelSettings(t, view, task = null) {
         view.message = task ? "Pilihan model tugas tersimpan." :
           "Pilihan " + roles[draft.role] + " tersimpan untuk sesi baru.";
       }
-      if (task && !next) next = begin(result.task.role,result.task);
+      if (task && !next) next = begin(result.task.role,result.task,true);
       view.modelEditor = {data:result, draft:next};
     }});
   });
@@ -174,12 +191,12 @@ export function modelSettings(t, view, task = null) {
     return box.child(body("Tugas berubah. Tutup dan buka kembali pengaturan model.",t.blocked));
   if (!task) {
     box.child(body("Pilihan berlaku untuk sesi baru di semua proyek. Sesi aktif tetap berjalan.",t.muted));
+    box.child(body("Worker mengikuti provider Claudia. Untuk Codex, Ork mengutamakan model dan reasoning di [agents] dalam config.toml.",t.muted));
     const lead = view.data.coordinator;
     if (lead?.provider) {
       box.child(body("Claudia · " + launchSummary(lead),t.accent));
       if (lead.runtime_current === false) box.child(body(
         "Claudia memakai versi lama. Periksa pembaruan di Board sebelum menugaskan worker.",t.blocked));
-      else box.child(body("Worker yang mengikuti Claudia memakai pengaturan sesi aktif sampai Claudia memulai sesi baru.",t.muted));
     }
   } else if (task.auto_dispatch) {
     box.child(body("Tugas tetap terjadwal. Simpan sebelum worker mulai.",t.muted));

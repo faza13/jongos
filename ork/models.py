@@ -17,6 +17,17 @@ def install(s):
     s.sql("""CREATE TABLE IF NOT EXISTS agent_launches(
         session_id TEXT PRIMARY KEY REFERENCES sessions, provider TEXT NOT NULL,
         model TEXT, effort TEXT, source TEXT NOT NULL)""")
+    # Pre-upgrade MCP processes still copy Claudia's model for every unset role.
+    # They can also drain the queue after a report. Reject that reservation unless
+    # the user explicitly opted into following the whole launch profile.
+    s.sql("""CREATE TRIGGER IF NOT EXISTS require_explicit_follow
+        BEFORE INSERT ON agent_launches WHEN NEW.source='planner' AND EXISTS(
+            SELECT 1 FROM sessions a JOIN tasks t ON t.id=a.task_id
+            WHERE a.id=NEW.session_id AND NOT EXISTS(
+                SELECT 1 FROM metadata WHERE key='follow_claudia:' ||
+                    CASE t.job WHEN 'QA' THEN 'qa' WHEN 'REVIEW' THEN 'reviewer'
+                    ELSE 'worker' END))
+        BEGIN SELECT RAISE(ABORT,'Perbarui sesi Ork untuk memakai bawaan provider.'); END""")
     # An MCP server already running during an upgrade still dispatches Codex only.
     # Prevent it from reserving the wrong provider before it is refreshed.
     s.sql("""CREATE TRIGGER IF NOT EXISTS require_agent_selection
@@ -86,13 +97,21 @@ def status(s, task_id=None):
     )
     if live and not live["provider"]:
         live = providers.resolve(providers.choice(model=live["model"]), catalogs)
-    inherited = live or selected
+    claudia = live or selected
+    defaults = providers.resolve(providers.choice(claudia["provider"]), catalogs, subagent=True)
+    following = {
+        row["key"].removeprefix("follow_claudia:")
+        for row in s.rows("SELECT key FROM metadata WHERE key GLOB 'follow_claudia:*'")
+    }
     for role in ROLES[1:]:
         override = _override(s, role)
-        effective = providers.resolve(override, catalogs) if override else inherited
-        settings[role] = _setting(
-            role, override, effective, role if override else "planner", inherited
-        )
+        if override:
+            effective, source = providers.resolve(override, catalogs, subagent=True), role
+        elif role in following:
+            effective, source = claudia, "planner"
+        else:
+            effective, source = defaults, "provider_default"
+        settings[role] = _setting(role, override, effective, source, [claudia, defaults])
     result = {
         "providers": catalogs,
         "settings": settings,
@@ -104,7 +123,11 @@ def status(s, task_id=None):
         role = _role(task["job"])
         parent = settings[role]
         override = _override(s, task_id)
-        effective = providers.resolve(override, catalogs) if override else parent["effective"]
+        effective = (
+            providers.resolve(override, catalogs, subagent=True)
+            if override
+            else parent["effective"]
+        )
         result["task"] = {
             **{k: task[k] for k in ("id", "revision", "state", "job")},
             "role": role,
@@ -131,11 +154,22 @@ def configure(
     revision=None,
     token=None,
     reset=None,
+    follow=False,
 ):
     need(role in ROLES, "Pilih planner, worker, reviewer atau qa.")
     need(task_id is not None or revision is None, "Revisi hanya berlaku untuk tugas.")
+    if follow:
+        need(
+            role != "planner"
+            and task_id is None
+            and not reset
+            and model is None
+            and effort is None
+            and provider == "codex",
+            "Ikuti Claudia hanya untuk peran worker, reviewer atau qa tanpa pilihan khusus.",
+        )
     if reset is None:
-        reset = model is None and provider == "codex" and effort is None
+        reset = not follow and model is None and provider == "codex" and effort is None
     with s.tx():
         before = status(s, task_id)
         if task_id is not None:
@@ -163,12 +197,17 @@ def configure(
         key = "agent:" + (task_id or role)
         if not task_id:
             s.sql("DELETE FROM metadata WHERE key=?", ("model:" + role,))
-        if reset:
+            s.sql("DELETE FROM metadata WHERE key=?", ("follow_claudia:" + role,))
+        if follow:
+            s.sql("DELETE FROM metadata WHERE key=?", (key,))
+            s.sql("INSERT INTO metadata VALUES(?, '1')", ("follow_claudia:" + role,))
+            summary = "ikuti Claudia"
+        elif reset:
             s.sql("DELETE FROM metadata WHERE key=?", (key,))
             summary = (
                 "ikuti peran"
                 if task_id
-                else ("bawaan Codex" if role == "planner" else "ikuti Claudia")
+                else ("bawaan Codex" if role == "planner" else "bawaan provider Claudia")
             )
         else:
             config = providers.choice(provider, model, effort)
@@ -210,7 +249,8 @@ def resume_config(s, sid):
     )
     catalogs = providers.catalog(s)
     if not sid or not s.one("SELECT 1 FROM agent_launches WHERE session_id=?", sid, optional=True):
-        config = providers.resolve(config, catalogs)
+        task_id = sid and s.one("SELECT task_id FROM sessions WHERE id=?", sid)["task_id"]
+        config = providers.resolve(config, catalogs, subagent=bool(task_id))
     providers.check(config, catalogs)
     return config
 
@@ -347,6 +387,9 @@ def add_commands(commands):
         cmd = actions.add_parser(action)
         cmd.add_argument("provider", choices=["agy"])
         cmd.add_argument("--task", default=argparse.SUPPRESS)
+    follow = actions.add_parser("follow", help="Ikuti provider, model dan penalaran Claudia")
+    follow.add_argument("role", choices=ROLES[1:])
+    follow.add_argument("--token", help="Token pilihan dari ork models")
     for action in ("set", "reset"):
         command = actions.add_parser(action)
         command.add_argument("role", choices=ROLES)
@@ -364,6 +407,8 @@ def add_commands(commands):
 def handle(s, a):
     if a.action == "history":
         return history(s, a.task_id)
+    if a.action == "follow":
+        return configure(s, a.role, None, follow=True, token=a.token, task_id=a.task)
     if a.action == "connect":
         agy.connect(s, providers.executable("agy"))
     if a.action == "discover":

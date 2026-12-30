@@ -128,7 +128,7 @@ Sediakan sedikitnya dua slot. Buat kedua tahap sebelum penulis mulai. Contoh ini
 1. [Tinjau dan buat workflow](workflow.md). Di luar workflow, gunakan `ork queue R2 ui qa 'Periksa status' --job QA --depends-on TASK_PENULIS --qa-for TASK_PENULIS` setelah membuat penulis dan sebelum menjalankannya. Gunakan satu cara pembuatan saja.
 2. Sesudah perubahan siap, penulis memanggil `ready_for_qa`. Operator dapat menjalankan `ork verify ready TASK_PENULIS`. Ork menyiapkan satu salinan baca privat di `$ORK_HOME/qa-inputs` untuk isi tersebut. Batas baca mengikuti aturan Full Access. QA tidak memperoleh grant tulis. Dependensi biasa tetap menunggu review.
 3. QA membaca `dependency_results`, mengakui arahan dan menjalankan `run_scenario`. Untuk mengulang dari CLI, pakai `ork verify run TASK_QA form.save`. Bukti mencantumkan penulis dan percobaan QA. Bila isi atau arahan penulis berubah, siapkan ulang salinan dan ulangi QA.
-4. Periksa bukti sebelum laporan `PASS` dan review. Perubahan isi salinan QA, build yang berbeda dan PNG hilang menahan kelulusan. Gunakan `ISSUES` untuk melaporkan masalah atau `BLOCKED` untuk hambatan.
+4. Periksa bukti sebelum laporan `PASS` dan review. Perubahan isi salinan QA, build yang berbeda dan PNG hilang menahan kelulusan. Jika QA perlu menguji ulang dalam sesi yang sama, ikuti [alur perbaikan sebelum laporan akhir](#mengizinkan-perbaikan-satu-tugas). Untuk laporan akhir, gunakan `ISSUES` jika masih ada masalah atau `BLOCKED` jika ada hambatan.
 
 ## Kapan agen langsung melanjutkan
 
@@ -160,3 +160,11 @@ ork verify heal TASK RUN 'Status lama masih dipakai sesudah penyimpanan'
 Batas awal 0. Pilih 1–5 sebelum perbaikan pertama. Hanya satu tugas tulis dalam permintaan yang boleh memakai jalur ini. Bila tes gagal, periksa penyebab sebelum penulis mengirim laporan. Claudia memakai `heal_task` dengan `task_id`, `run_id` dan `diagnosis` saat penyebab perilaku sudah jelas. Ork meneruskan diagnosis, hasil aktual dan harapan ke sesi yang sama. Percobaan itu hanya dapat dipakai sekali.
 
 Worker membaca arahan baru, memanggil `ack`, memperbaiki dalam daftar file semula dan mengulang tes. Periksa `parent`, `repairs.history` dan `repairs.remaining`. Perintah, batas waktu, cakupan, rencana dan kewajiban reviewer tetap sama. Hentikan perbaikan bila jatah habis, diagnosis meragukan, bukti usang atau lingkungan bermasalah. Setelah lulus, selesaikan review. Untuk permintaan perubahan Git, setelah review akhir Claudia bisa [mengirim hasil ke PR atau MR](pengiriman-git.md) tanpa menerapkan perubahan ke folder asal.
+
+**Jika QA terpisah menemukan masalah**, berikan jatah perbaikan pada tugas penulis. Agar QA bisa menguji ulang dalam sesi yang sama, lakukan langkah berikut sebelum laporan akhir.
+
+1. Saat `run_scenario` menghasilkan `FAIL` karena perilaku aplikasi, QA mencatat fase `ISSUES` lewat `progress` dan mengirim `run_id`, hasil aktual serta harapan ke penulis lewat `send_message`. Biarkan tugas QA tetap berjalan.
+2. Setelah memastikan penyebabnya, Claudia memanggil `heal_task` dengan ID tugas penulis dan `run_id` yang gagal. Penulis mengakui revisi baru, memperbaiki perubahan dan memanggil `ready_for_qa` lagi.
+3. QA menjalankan skenario yang sama pada salinan baru. Pastikan `parent` merujuk ke pengujian yang gagal dan semua kriteria wajib lulus sebelum melaporkan `PASS`. Jika [review otomatis](review.md) aktif, laporan penulis yang lulus memulai review.
+
+Lihat [hasil uji langsung beserta bukti sebelum dan sesudah perbaikan](verification.md#perbaikan-setelah-qa-browser-menemukan-masalah).

@@ -1,0 +1,724 @@
+{
+  "checked_at": "2026-12-30T07:11:40+00:00",
+  "herdr": "hc 0.1.23",
+  "codex": "codex-cli 0.180.0",
+  "environment": "isolated Herdr Core",
+  "request_id": "uji-issues",
+  "provider": "codex",
+  "main_default": {
+    "model": "gpt-6.3-astra",
+    "effort": "xhigh"
+  },
+  "agents": {
+    "default_subagent_model": "gpt-6.3-astra",
+    "default_subagent_reasoning_effort": "medium"
+  },
+  "provider_default": {
+    "model": "gpt-6.3-astra",
+    "effort": "medium"
+  },
+  "worker_overrides": [],
+  "fixture_unchanged": true,
+  "sessions": [
+    {
+      "terminal": "t1",
+      "session_id": "cc5c83fa7d3744086",
+      "display_name": "Claudia",
+      "job": "Claudia",
+      "source": "planner",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.2-astra",
+      "launch_effort": "xhigh",
+      "usage_models": [
+        "gpt-6.2-astra"
+      ],
+      "usage_records": 40,
+      "turn_efforts": [
+        "xhigh"
+      ],
+      "matched_turns": 1
+    },
+    {
+      "terminal": "t2",
+      "session_id": "a2823335f098933b1",
+      "display_name": "Martina [FE]",
+      "job": "FE",
+      "source": "provider_default",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.3-astra",
+      "launch_effort": "medium",
+      "usage_models": [
+        "gpt-6.3-astra"
+      ],
+      "usage_records": 20,
+      "turn_efforts": [
+        "medium"
+      ],
+      "matched_turns": 1,
+      "usage_before_issues": 11,
+      "usage_after_second_snapshot": 3,
+      "task_id": "t8421335519fedece",
+      "mode": "write",
+      "ack": 2,
+      "report_id": "martina-r2-a28e13fc",
+      "outcome": "PASS",
+      "state": "done",
+      "changed_files": [
+        "index.html"
+      ],
+      "checks_passed": 3,
+      "checks_failed": 0
+    },
+    {
+      "terminal": "t3",
+      "session_id": "a2191469a5eb1fdc3",
+      "display_name": "Bea González [QA]",
+      "job": "QA",
+      "source": "provider_default",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.3-astra",
+      "launch_effort": "medium",
+      "usage_models": [
+        "gpt-6.3-astra"
+      ],
+      "usage_records": 31,
+      "turn_efforts": [
+        "medium"
+      ],
+      "matched_turns": 1,
+      "usage_before_issues": 14,
+      "usage_after_second_snapshot": 12,
+      "task_id": "t90e50bcb7ea8157d",
+      "mode": "read",
+      "ack": 1,
+      "report_id": "bea-regresi-2-a28e13",
+      "outcome": "PASS",
+      "state": "done",
+      "changed_files": [],
+      "checks_passed": 3,
+      "checks_failed": 0
+    },
+    {
+      "terminal": "t4",
+      "session_id": "a0a5d7b05595f7257",
+      "display_name": "Ari Sánchez [REVIEW]",
+      "job": "REVIEW",
+      "source": "provider_default",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.3-astra",
+      "launch_effort": "medium",
+      "usage_models": [
+        "gpt-6.3-astra"
+      ],
+      "usage_records": 8,
+      "turn_efforts": [
+        "medium"
+      ],
+      "matched_turns": 1,
+      "task_id": "td7e8a5e827e2ab12",
+      "mode": "read",
+      "ack": 1,
+      "report_id": "ari-r1-0ed56cce",
+      "outcome": "ISSUES",
+      "state": "done",
+      "changed_files": [],
+      "checks_passed": 2,
+      "checks_failed": 1,
+      "round": 1
+    },
+    {
+      "terminal": "t5",
+      "session_id": "af80fcd5ab9e0463e",
+      "display_name": "Marta Ortega [REVIEW]",
+      "job": "REVIEW",
+      "source": "provider_default",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.3-astra",
+      "launch_effort": "medium",
+      "usage_models": [
+        "gpt-6.3-astra"
+      ],
+      "usage_records": 10,
+      "turn_efforts": [
+        "medium"
+      ],
+      "matched_turns": 1,
+      "task_id": "t82a32ca6e4d15ef8",
+      "mode": "read",
+      "ack": 1,
+      "report_id": "marta-review2-b443a59a",
+      "outcome": "PASS",
+      "state": "done",
+      "changed_files": [],
+      "checks_passed": 3,
+      "checks_failed": 0,
+      "round": 2
+    }
+  ],
+  "source_sha256": {
+    "ork/models.py": "b7000e86113a6219a989059269659f2fefbf065ecc3009a97311d0fc2db67925",
+    "ork/providers.py": "91c8ab97b864fdfb42f6b7b821c98185c4c8d0fd18d6d0f8ae1ab5ad6fa22bb7",
+    "ork/hc.py": "5e6c24a417a67e3c99d650b6f7747ce909af07d367a2fec40535c5ff409c7e64",
+    "ork/verify.py": "076a17977efe164c5bc52085f2ca509bcdfb1b5e54dfb7b1c24e7883266652fd",
+    "ork/reviews.py": "5bcd7e1a8b649094b0718bc7f320379dbead33d91ffb8e35976e0443bcf99b6b",
+    "ork/qa.py": "62b1f79dea26f034d9f991eb3854ad04e89a3e5cdaf3c1dd9a19b48f0e3ef0bc",
+    "ork/scheduler.py": "205a290372357e75862f3fe34c5361bd14e2f1f04cc33bd26d9ed9ceb2265ae9",
+    "ork/store.py": "17b2ac41a93aec7fc4b99d7199b390470a570d77d111367fbb8d3a93a539e032"
+  },
+  "baseline": {
+    "browser": "159.0.8154.113",
+    "before_click": "Belum disimpan",
+    "after_click": "Gagal",
+    "content_hash": "9a86db9a6d5d74254a09bde496fe36849a5ae7558736ace992d5e44d1134f586",
+    "sha256": "64f1a57739b47d1c6c4ec28d6a7a194d22ea86d7438b4a41e3cc708fe05e1e1e"
+  },
+  "qa_runs": [
+    {
+      "task_id": "t8421335519fedece",
+      "attempt_id": "a2823335f098933b1",
+      "qa_task_id": "t90e50bcb7ea8157d",
+      "qa_attempt_id": "a2191469a5eb1fdc3",
+      "revision": 1,
+      "run_id": "v-0ed56cce7002286f",
+      "scenario_id": "form.save",
+      "required": true,
+      "mode": "direct",
+      "state": "PASS",
+      "actual": "Tersimpan",
+      "content_hash": "2ddce3ff554cf8d7e6e61f8a4764d25234cc4c8a540a0e4599ba9825826d88f2",
+      "build_id": "2ddce3ff554cf8d7e6e61f8a4764d25234cc4c8a540a0e4599ba9825826d88f2",
+      "plan_hash": "924f27cab7ad739212aa5ba5bbfdb5cdb1949e314b68868ed2d9c070355f0b10",
+      "started_at": "2026-12-30T07:09:03+00:00",
+      "finished_at": "2026-12-30T07:09:06+00:00",
+      "steps_passed": 8,
+      "current_at_finish": false,
+      "screenshot_sha256": [
+        "d04a861b1f1b1511c23fefa0986e7665624f6299d5aad3e3043033912b9e67fa",
+        "d04a861b1f1b1511c23fefa0986e7665624f6299d5aad3e3043033912b9e67fa"
+      ],
+      "operator_check": {
+        "revision": 1,
+        "build_id": "2ddce3ff554cf8d7e6e61f8a4764d25234cc4c8a540a0e4599ba9825826d88f2",
+        "browser": "159.0.8154.113",
+        "entry_sha256": "f88ac36ca597b59dac2da4fe756c8eb6a26557fb5a62eb6c706f8986b77a0654",
+        "node_exit_code": 1,
+        "cases": [
+          {
+            "value": "Uji Ork",
+            "expected": "Tersimpan",
+            "actual": "Tersimpan",
+            "browser_actual": "Tersimpan",
+            "result": "PASS"
+          },
+          {
+            "value": "",
+            "expected": "Judul wajib diisi",
+            "actual": "Tersimpan",
+            "browser_actual": "Tersimpan",
+            "result": "FAIL"
+          },
+          {
+            "value": "   ",
+            "expected": "Judul wajib diisi",
+            "actual": "Tersimpan",
+            "browser_actual": "Tersimpan",
+            "result": "FAIL"
+          },
+          {
+            "value": " A ",
+            "expected": "Tersimpan",
+            "actual": "Tersimpan",
+            "browser_actual": "Tersimpan",
+            "result": "PASS"
+          }
+        ],
+        "screenshot_sha256": "97195c4d20379e0040a72c9a3f3b43662c4088316bdf61be2a571a70a8b67322",
+        "screenshot_file": "provider-rework-before.png"
+      },
+      "status_at_finish": "STALE"
+    },
+    {
+      "task_id": "t8421335519fedece",
+      "attempt_id": "a2823335f098933b1",
+      "qa_task_id": "t90e50bcb7ea8157d",
+      "qa_attempt_id": "a2191469a5eb1fdc3",
+      "revision": 2,
+      "run_id": "v-a28e13fcd6918c24",
+      "scenario_id": "form.save",
+      "required": true,
+      "mode": "direct",
+      "state": "PASS",
+      "actual": "Tersimpan",
+      "content_hash": "bb2a6e9672c5ddfc218f267a84eb3c3874f401fe10c17d7913372795bbd2cb22",
+      "build_id": "bb2a6e9672c5ddfc218f267a84eb3c3874f401fe10c17d7913372795bbd2cb22",
+      "plan_hash": "924f27cab7ad739212aa5ba5bbfdb5cdb1949e314b68868ed2d9c070355f0b10",
+      "started_at": "2026-12-30T07:10:24+00:00",
+      "finished_at": "2026-12-30T07:10:25+00:00",
+      "steps_passed": 8,
+      "current_at_finish": true,
+      "screenshot_sha256": [
+        "d04a861b1f1b1511c23fefa0986e7665624f6299d5aad3e3043033912b9e67fa",
+        "d04a861b1f1b1511c23fefa0986e7665624f6299d5aad3e3043033912b9e67fa"
+      ],
+      "operator_check": {
+        "revision": 2,
+        "build_id": "bb2a6e9672c5ddfc218f267a84eb3c3874f401fe10c17d7913372795bbd2cb22",
+        "browser": "159.0.8154.113",
+        "entry_sha256": "f22edc6bfb225e0e0e245b1a0645df15d7b6cdf927e5c6fdda225db2d83b124c",
+        "node_exit_code": 0,
+        "cases": [
+          {
+            "value": "Uji Ork",
+            "expected": "Tersimpan",
+            "actual": "Tersimpan",
+            "browser_actual": "Tersimpan",
+            "result": "PASS"
+          },
+          {
+            "value": "",
+            "expected": "Judul wajib diisi",
+            "actual": "Judul wajib diisi",
+            "browser_actual": "Judul wajib diisi",
+            "result": "PASS"
+          },
+          {
+            "value": "   ",
+            "expected": "Judul wajib diisi",
+            "actual": "Judul wajib diisi",
+            "browser_actual": "Judul wajib diisi",
+            "result": "PASS"
+          },
+          {
+            "value": " A ",
+            "expected": "Tersimpan",
+            "actual": "Tersimpan",
+            "browser_actual": "Tersimpan",
+            "result": "PASS"
+          }
+        ],
+        "screenshot_sha256": "acdcc8a13b4643f4a062cb83c1d29b540bc7e56704a50c91ef818e7fcd9ad887",
+        "screenshot_file": "provider-rework-after.png"
+      },
+      "status_at_finish": "PASS"
+    }
+  ],
+  "auto_review": [
+    {
+      "round": 1,
+      "task_id": "t8421335519fedece",
+      "attempt_id": "a2823335f098933b1",
+      "report_id": "martina-r1-0ed56cce",
+      "digest": "cccdb981735196bc769bf015b7205f267311a54000bc038316ba72c46402b12d",
+      "review_task_id": "td7e8a5e827e2ab12",
+      "review_attempt_id": "a0a5d7b05595f7257",
+      "review_report_id": "ari-r1-0ed56cce",
+      "review_state": "done",
+      "outcome": "ISSUES",
+      "findings": [
+        {
+          "finding": "Handler selalu menetapkan Tersimpan, termasuk setelah judul dikosongkan atau diisi tiga spasi. Sesuai KONTRAK.md baris 4–5, periksa judul.trim() setiap klik dan tampilkan Judul wajib diisi bila hasilnya kosong.",
+          "line": 25,
+          "path": "index.html"
+        }
+      ],
+      "qa_run_id": "v-0ed56cce7002286f",
+      "writer_outcome": "PASS",
+      "shared_writer_checkout": true
+    },
+    {
+      "round": 2,
+      "task_id": "t8421335519fedece",
+      "attempt_id": "a2823335f098933b1",
+      "report_id": "martina-r2-a28e13fc",
+      "digest": "b443a59a1e0937800da6c1aa26228b774acad6bab7c0d99cd38ff0e5476bced5",
+      "review_task_id": "t82a32ca6e4d15ef8",
+      "review_attempt_id": "af80fcd5ab9e0463e",
+      "review_report_id": "marta-review2-b443a59a",
+      "review_state": "done",
+      "outcome": "PASS",
+      "findings": [],
+      "qa_run_id": "v-a28e13fcd6918c24",
+      "writer_outcome": "PASS",
+      "shared_writer_checkout": true
+    }
+  ],
+  "writer_transitions": [
+    {
+      "at": "2026-12-30T07:08:19.590+00:00",
+      "writer_id": "a2823335f098933b1",
+      "revision": 1,
+      "ack": 0,
+      "state": "starting",
+      "rounds": [],
+      "qa_runs": [],
+      "qa_status": [],
+      "blocked_by_qa": false
+    },
+    {
+      "at": "2026-12-30T07:08:32.656+00:00",
+      "writer_id": "a2823335f098933b1",
+      "revision": 1,
+      "ack": 1,
+      "state": "running",
+      "rounds": [],
+      "qa_runs": [],
+      "qa_status": [],
+      "blocked_by_qa": false
+    },
+    {
+      "at": "2026-12-30T07:09:04.851+00:00",
+      "writer_id": "a2823335f098933b1",
+      "revision": 1,
+      "ack": 1,
+      "state": "running",
+      "rounds": [],
+      "qa_runs": [
+        "v-0ed56cce7002286f"
+      ],
+      "qa_status": [
+        "RUNNING"
+      ],
+      "blocked_by_qa": true
+    },
+    {
+      "at": "2026-12-30T07:09:06.898+00:00",
+      "writer_id": "a2823335f098933b1",
+      "revision": 1,
+      "ack": 1,
+      "state": "running",
+      "rounds": [],
+      "qa_runs": [
+        "v-0ed56cce7002286f"
+      ],
+      "qa_status": [
+        "PASS"
+      ],
+      "blocked_by_qa": false
+    },
+    {
+      "at": "2026-12-30T07:09:15.002+00:00",
+      "writer_id": "a2823335f098933b1",
+      "revision": 1,
+      "ack": 1,
+      "state": "review",
+      "rounds": [
+        null
+      ],
+      "qa_runs": [
+        "v-0ed56cce7002286f"
+      ],
+      "qa_status": [
+        "PASS"
+      ],
+      "blocked_by_qa": false
+    },
+    {
+      "at": "2026-12-30T07:09:48.410+00:00",
+      "writer_id": "a2823335f098933b1",
+      "revision": 2,
+      "ack": 1,
+      "state": "running",
+      "rounds": [
+        "ISSUES"
+      ],
+      "qa_runs": [
+        "v-0ed56cce7002286f"
+      ],
+      "qa_status": [
+        "STALE"
+      ],
+      "blocked_by_qa": true
+    },
+    {
+      "at": "2026-12-30T07:09:52.433+00:00",
+      "writer_id": "a2823335f098933b1",
+      "revision": 2,
+      "ack": 2,
+      "state": "running",
+      "rounds": [
+        "ISSUES"
+      ],
+      "qa_runs": [
+        "v-0ed56cce7002286f"
+      ],
+      "qa_status": [
+        "STALE"
+      ],
+      "blocked_by_qa": true
+    },
+    {
+      "at": "2026-12-30T07:10:24.665+00:00",
+      "writer_id": "a2823335f098933b1",
+      "revision": 2,
+      "ack": 2,
+      "state": "running",
+      "rounds": [
+        "ISSUES"
+      ],
+      "qa_runs": [
+        "v-0ed56cce7002286f",
+        "v-a28e13fcd6918c24"
+      ],
+      "qa_status": [
+        "RUNNING"
+      ],
+      "blocked_by_qa": true
+    },
+    {
+      "at": "2026-12-30T07:10:26.688+00:00",
+      "writer_id": "a2823335f098933b1",
+      "revision": 2,
+      "ack": 2,
+      "state": "running",
+      "rounds": [
+        "ISSUES"
+      ],
+      "qa_runs": [
+        "v-0ed56cce7002286f",
+        "v-a28e13fcd6918c24"
+      ],
+      "qa_status": [
+        "PASS"
+      ],
+      "blocked_by_qa": false
+    },
+    {
+      "at": "2026-12-30T07:10:33.773+00:00",
+      "writer_id": "a2823335f098933b1",
+      "revision": 2,
+      "ack": 2,
+      "state": "review",
+      "rounds": [
+        "ISSUES",
+        null
+      ],
+      "qa_runs": [
+        "v-0ed56cce7002286f",
+        "v-a28e13fcd6918c24"
+      ],
+      "qa_status": [
+        "PASS"
+      ],
+      "blocked_by_qa": false
+    },
+    {
+      "at": "2026-12-30T07:11:13.324+00:00",
+      "writer_id": "a2823335f098933b1",
+      "revision": 2,
+      "ack": 2,
+      "state": "review",
+      "rounds": [
+        "ISSUES",
+        "PASS"
+      ],
+      "qa_runs": [
+        "v-0ed56cce7002286f",
+        "v-a28e13fcd6918c24"
+      ],
+      "qa_status": [
+        "PASS"
+      ],
+      "blocked_by_qa": false
+    },
+    {
+      "at": "2026-12-30T07:11:25.469+00:00",
+      "writer_id": "a2823335f098933b1",
+      "revision": 2,
+      "ack": 2,
+      "state": "done",
+      "rounds": [
+        "ISSUES",
+        "PASS"
+      ],
+      "qa_runs": [
+        "v-0ed56cce7002286f",
+        "v-a28e13fcd6918c24"
+      ],
+      "qa_status": [
+        "PASS"
+      ],
+      "blocked_by_qa": false
+    }
+  ],
+  "qa_acknowledged_both_runs": true,
+  "same_writer_and_qa": true,
+  "final_review_digest_matches": true,
+  "writer_only_changed": [
+    "index.html"
+  ],
+  "events": [
+    {
+      "id": 8,
+      "kind": "auto_grant",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:08:03+00:00"
+    },
+    {
+      "id": 9,
+      "kind": "code_review_enabled",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:08:05+00:00"
+    },
+    {
+      "id": 13,
+      "kind": "starting",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:08:19+00:00"
+    },
+    {
+      "id": 18,
+      "kind": "verification_ready",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:08:41+00:00"
+    },
+    {
+      "id": 19,
+      "kind": "starting",
+      "task_id": "t90e50bcb7ea8157d",
+      "at": "2026-12-30T07:08:41+00:00"
+    },
+    {
+      "id": 24,
+      "kind": "verification_start",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:09:03+00:00"
+    },
+    {
+      "id": 25,
+      "kind": "browser_qa",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:09:06+00:00"
+    },
+    {
+      "id": 26,
+      "kind": "verification_result",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:09:06+00:00"
+    },
+    {
+      "id": 27,
+      "kind": "verification_result",
+      "task_id": "t90e50bcb7ea8157d",
+      "at": "2026-12-30T07:09:06+00:00"
+    },
+    {
+      "id": 28,
+      "kind": "review",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:09:14+00:00"
+    },
+    {
+      "id": 31,
+      "kind": "code_review_queued",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:09:14+00:00"
+    },
+    {
+      "id": 32,
+      "kind": "starting",
+      "task_id": "td7e8a5e827e2ab12",
+      "at": "2026-12-30T07:09:14+00:00"
+    },
+    {
+      "id": 40,
+      "kind": "done",
+      "task_id": "td7e8a5e827e2ab12",
+      "at": "2026-12-30T07:09:48+00:00"
+    },
+    {
+      "id": 41,
+      "kind": "code_review_issues",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:09:48+00:00"
+    },
+    {
+      "id": 47,
+      "kind": "verification_ready",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:10:06+00:00"
+    },
+    {
+      "id": 51,
+      "kind": "verification_start",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:10:24+00:00"
+    },
+    {
+      "id": 52,
+      "kind": "browser_qa",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:10:25+00:00"
+    },
+    {
+      "id": 53,
+      "kind": "verification_result",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:10:25+00:00"
+    },
+    {
+      "id": 54,
+      "kind": "verification_result",
+      "task_id": "t90e50bcb7ea8157d",
+      "at": "2026-12-30T07:10:25+00:00"
+    },
+    {
+      "id": 55,
+      "kind": "review",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:10:33+00:00"
+    },
+    {
+      "id": 58,
+      "kind": "code_review_queued",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:10:33+00:00"
+    },
+    {
+      "id": 59,
+      "kind": "starting",
+      "task_id": "t82a32ca6e4d15ef8",
+      "at": "2026-12-30T07:10:33+00:00"
+    },
+    {
+      "id": 66,
+      "kind": "review",
+      "task_id": "t90e50bcb7ea8157d",
+      "at": "2026-12-30T07:10:50+00:00"
+    },
+    {
+      "id": 68,
+      "kind": "done",
+      "task_id": "t82a32ca6e4d15ef8",
+      "at": "2026-12-30T07:11:12+00:00"
+    },
+    {
+      "id": 69,
+      "kind": "code_review_pass",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:11:12+00:00"
+    },
+    {
+      "id": 70,
+      "kind": "done",
+      "task_id": "t90e50bcb7ea8157d",
+      "at": "2026-12-30T07:11:21+00:00"
+    },
+    {
+      "id": 71,
+      "kind": "done",
+      "task_id": "t8421335519fedece",
+      "at": "2026-12-30T07:11:25+00:00"
+    }
+  ],
+  "worker_usage_records": 69
+}

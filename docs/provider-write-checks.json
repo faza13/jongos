@@ -1,0 +1,344 @@
+{
+  "checked_at": "2026-12-30T07:04:27+00:00",
+  "herdr": "hc 0.1.23",
+  "codex": "codex-cli 0.180.0",
+  "environment": "isolated Herdr Core",
+  "request_id": "uji-write",
+  "provider": "codex",
+  "main_default": {
+    "model": "gpt-6.3-astra",
+    "effort": "xhigh"
+  },
+  "agents": {
+    "default_subagent_model": "gpt-6.3-astra",
+    "default_subagent_reasoning_effort": "medium"
+  },
+  "provider_default": {
+    "model": "gpt-6.3-astra",
+    "effort": "medium"
+  },
+  "worker_overrides": [],
+  "fixture_unchanged": true,
+  "sessions": [
+    {
+      "terminal": "t1",
+      "session_id": "c9f73afeb5dac6140",
+      "display_name": "Claudia",
+      "job": "Claudia",
+      "source": "planner",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.2-astra",
+      "launch_effort": "xhigh",
+      "usage_models": [
+        "gpt-6.2-astra"
+      ],
+      "usage_records": 27,
+      "turn_efforts": [
+        "xhigh"
+      ],
+      "matched_turns": 1
+    },
+    {
+      "terminal": "t2",
+      "session_id": "a551eefdd477afd02",
+      "display_name": "Martina [FE]",
+      "job": "FE",
+      "source": "provider_default",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.3-astra",
+      "launch_effort": "medium",
+      "usage_models": [
+        "gpt-6.3-astra"
+      ],
+      "usage_records": 9,
+      "turn_efforts": [
+        "medium"
+      ],
+      "matched_turns": 1,
+      "task_id": "t6ea16721b3112caa",
+      "mode": "write",
+      "ack": 1,
+      "report_id": "martina-save-2a0ab3be",
+      "outcome": "PASS",
+      "state": "done",
+      "changed_files": [
+        "index.html"
+      ],
+      "checks_passed": 3
+    },
+    {
+      "terminal": "t3",
+      "session_id": "a5069c08548699f80",
+      "display_name": "Bea González [QA]",
+      "job": "QA",
+      "source": "provider_default",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.3-astra",
+      "launch_effort": "medium",
+      "usage_models": [
+        "gpt-6.3-astra"
+      ],
+      "usage_records": 9,
+      "turn_efforts": [
+        "medium"
+      ],
+      "matched_turns": 1,
+      "task_id": "tcd92f6539cdbe9b8",
+      "mode": "read",
+      "ack": 1,
+      "report_id": "bea-2a0ab3be8f088cd1",
+      "outcome": "PASS",
+      "state": "done",
+      "changed_files": [],
+      "checks_passed": 5
+    },
+    {
+      "terminal": "t4",
+      "session_id": "abf3a43fb756c30ec",
+      "display_name": "Ari Sánchez [REVIEW]",
+      "job": "REVIEW",
+      "source": "provider_default",
+      "registered": true,
+      "verified": true,
+      "runtime_current": true,
+      "launch_model": "gpt-6.3-astra",
+      "launch_effort": "medium",
+      "usage_models": [
+        "gpt-6.3-astra"
+      ],
+      "usage_records": 8,
+      "turn_efforts": [
+        "medium"
+      ],
+      "matched_turns": 1,
+      "task_id": "t164a4c7b8a17163a",
+      "mode": "read",
+      "ack": 1,
+      "report_id": "ari-r1-abf3a43f",
+      "outcome": "PASS",
+      "state": "done",
+      "changed_files": [],
+      "checks_passed": 3
+    }
+  ],
+  "source_sha256": {
+    "ork/models.py": "b7000e86113a6219a989059269659f2fefbf065ecc3009a97311d0fc2db67925",
+    "ork/providers.py": "91c8ab97b864fdfb42f6b7b821c98185c4c8d0fd18d6d0f8ae1ab5ad6fa22bb7",
+    "ork/hc.py": "5e6c24a417a67e3c99d650b6f7747ce909af07d367a2fec40535c5ff409c7e64",
+    "ork/verify.py": "076a17977efe164c5bc52085f2ca509bcdfb1b5e54dfb7b1c24e7883266652fd",
+    "ork/reviews.py": "5bcd7e1a8b649094b0718bc7f320379dbead33d91ffb8e35976e0443bcf99b6b",
+    "ork/qa.py": "62b1f79dea26f034d9f991eb3854ad04e89a3e5cdaf3c1dd9a19b48f0e3ef0bc",
+    "ork/scheduler.py": "205a290372357e75862f3fe34c5361bd14e2f1f04cc33bd26d9ed9ceb2265ae9",
+    "ork/store.py": "17b2ac41a93aec7fc4b99d7199b390470a570d77d111367fbb8d3a93a539e032"
+  },
+  "baseline": {
+    "browser": "159.0.8154.113",
+    "before_click": "Belum disimpan",
+    "after_click": "Gagal",
+    "content_hash": "c87edd2452f21a72a48d7c1d9d1f6fc31fc836a671985972fc502d206367ea03",
+    "sha256": "9bff89b9227774e79cca06ae19e3e40f7174f7fb31ff1f72d1a4671fa430595b"
+  },
+  "write_change": {
+    "path": "index.html",
+    "line": 24,
+    "old": "Gagal",
+    "new": "Tersimpan",
+    "source_unchanged": true,
+    "applied": false
+  },
+  "qa": {
+    "task_id": "t6ea16721b3112caa",
+    "attempt_id": "a551eefdd477afd02",
+    "qa_task_id": "tcd92f6539cdbe9b8",
+    "qa_attempt_id": "a5069c08548699f80",
+    "run_id": "v-2a0ab3be8f088cd1",
+    "scenario_id": "form.save",
+    "required": true,
+    "mode": "direct",
+    "state": "PASS",
+    "expected": "Sesudah klik Simpan, status berubah dari Belum disimpan menjadi Tersimpan",
+    "actual": "Tersimpan",
+    "content_hash": "1ec85fced0e11cb6aaef76dc03805c81be0241e9638923d4f0ce8320a11ed3b2",
+    "build_id": "1ec85fced0e11cb6aaef76dc03805c81be0241e9638923d4f0ce8320a11ed3b2",
+    "plan_hash": "8f00de40d15bb0ce64f8ad3b1085854e1ede5a9ee16e98c0b355a7fe1abd2e39",
+    "started_at": "2026-12-30T07:03:13+00:00",
+    "finished_at": "2026-12-30T07:03:14+00:00",
+    "duration_ms": 1733,
+    "snapshot_hash": "1ec85fced0e11cb6aaef76dc03805c81be0241e9638923d4f0ce8320a11ed3b2",
+    "read_only": true,
+    "steps": [
+      {
+        "action": "open",
+        "actual": "HTTP 200",
+        "state": "PASS"
+      },
+      {
+        "action": "expect_text",
+        "actual": "Belum disimpan",
+        "selector": "#hasil",
+        "state": "PASS"
+      },
+      {
+        "action": "fill",
+        "actual": "Isian sesuai",
+        "selector": "#judul",
+        "state": "PASS"
+      },
+      {
+        "action": "click",
+        "actual": "Klik berhasil",
+        "selector": "#simpan",
+        "state": "PASS"
+      },
+      {
+        "action": "expect_text",
+        "actual": "Tersimpan",
+        "selector": "#hasil",
+        "state": "PASS"
+      },
+      {
+        "action": "screenshot",
+        "state": "PASS"
+      },
+      {
+        "action": "layout",
+        "actual": "Lebar halaman 460 px, area tersedia 460 px",
+        "state": "PASS"
+      },
+      {
+        "action": "screenshot",
+        "state": "PASS"
+      }
+    ],
+    "screenshot_count": 2,
+    "screenshot_file": "provider-write-qa.png",
+    "screenshot_sha256": "d04a861b1f1b1511c23fefa0986e7665624f6299d5aad3e3043033912b9e67fa"
+  },
+  "auto_review": {
+    "task_id": "t6ea16721b3112caa",
+    "round": 1,
+    "attempt_id": "a551eefdd477afd02",
+    "report_id": "martina-save-2a0ab3be",
+    "review_task_id": "t164a4c7b8a17163a",
+    "review_attempt_id": "abf3a43fb756c30ec",
+    "review_report_id": "ari-r1-abf3a43f",
+    "review_state": "done",
+    "outcome": "PASS",
+    "digest": "0e8205191231e65cc379352650feee97f627d4b64175c1f15bca6af78649c1ba",
+    "findings": [],
+    "enabled": true,
+    "shared_writer_checkout": true,
+    "digest_matches_final_review": true
+  },
+  "events": [
+    {
+      "id": 8,
+      "task_id": "t6ea16721b3112caa",
+      "kind": "auto_grant",
+      "at": "2026-12-30T07:02:14+00:00"
+    },
+    {
+      "id": 9,
+      "task_id": "t6ea16721b3112caa",
+      "kind": "code_review_enabled",
+      "at": "2026-12-30T07:02:16+00:00"
+    },
+    {
+      "id": 13,
+      "task_id": "t6ea16721b3112caa",
+      "kind": "starting",
+      "at": "2026-12-30T07:02:27+00:00"
+    },
+    {
+      "id": 19,
+      "task_id": "t6ea16721b3112caa",
+      "kind": "verification_ready",
+      "at": "2026-12-30T07:02:50+00:00"
+    },
+    {
+      "id": 20,
+      "task_id": "tcd92f6539cdbe9b8",
+      "kind": "starting",
+      "at": "2026-12-30T07:02:50+00:00"
+    },
+    {
+      "id": 25,
+      "task_id": "t6ea16721b3112caa",
+      "kind": "verification_start",
+      "at": "2026-12-30T07:03:13+00:00"
+    },
+    {
+      "id": 26,
+      "task_id": "t6ea16721b3112caa",
+      "kind": "browser_qa",
+      "at": "2026-12-30T07:03:14+00:00"
+    },
+    {
+      "id": 27,
+      "task_id": "t6ea16721b3112caa",
+      "kind": "verification_result",
+      "at": "2026-12-30T07:03:14+00:00"
+    },
+    {
+      "id": 28,
+      "task_id": "tcd92f6539cdbe9b8",
+      "kind": "verification_result",
+      "at": "2026-12-30T07:03:14+00:00"
+    },
+    {
+      "id": 29,
+      "task_id": "t6ea16721b3112caa",
+      "kind": "review",
+      "at": "2026-12-30T07:03:24+00:00"
+    },
+    {
+      "id": 32,
+      "task_id": "t6ea16721b3112caa",
+      "kind": "code_review_queued",
+      "at": "2026-12-30T07:03:24+00:00"
+    },
+    {
+      "id": 33,
+      "task_id": "t164a4c7b8a17163a",
+      "kind": "starting",
+      "at": "2026-12-30T07:03:24+00:00"
+    },
+    {
+      "id": 35,
+      "task_id": "tcd92f6539cdbe9b8",
+      "kind": "review",
+      "at": "2026-12-30T07:03:26+00:00"
+    },
+    {
+      "id": 36,
+      "task_id": "tcd92f6539cdbe9b8",
+      "kind": "done",
+      "at": "2026-12-30T07:03:36+00:00"
+    },
+    {
+      "id": 40,
+      "task_id": "t164a4c7b8a17163a",
+      "kind": "done",
+      "at": "2026-12-30T07:03:58+00:00"
+    },
+    {
+      "id": 41,
+      "task_id": "t6ea16721b3112caa",
+      "kind": "code_review_pass",
+      "at": "2026-12-30T07:03:58+00:00"
+    },
+    {
+      "id": 42,
+      "task_id": "t6ea16721b3112caa",
+      "kind": "done",
+      "at": "2026-12-30T07:04:06+00:00"
+    }
+  ],
+  "worker_usage_records": 26
+}
