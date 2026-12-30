@@ -2552,8 +2552,10 @@ test('Board distinguishes interrupted publication from cleanup after a decision'
   assert.ok(!clicks.has('apply-diff') && !clicks.has('reject-diff'))
   click('rollback-diff')
   assert.deepEqual(calls[1].args,['diff','tx','--rollback'])
-  calls[1].result({...data,rollback:true,can_restore:true,committed:false,fingerprint:'undo'})
+  calls[1].result({...data,rollback:true,can_restore:true,committed:false,fingerprint:'undo',
+    unverified_directories:['nested']})
   render()
+  assert.ok(texts.includes('Direktori tanpa catatan identitas tetap disimpan. Periksa nested.'))
   assert.ok(texts.includes('Batalkan perubahan parsial'))
   const stale=clicks.get('restore-diff')
   calls[1].result({...data,rollback:true,can_restore:true,committed:true,fingerprint:'clean'})

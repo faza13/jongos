@@ -115,6 +115,20 @@ class DirectoryRecovery(unittest.TestCase):
         self.recover()
         self.assertTrue(self.nested.is_dir())
 
+    def test_legacy_mkdir_without_identity_is_reported_and_preserved(self):
+        self.crash("mkdir")
+        # Older publishers created the directory in the source before recording it.
+        (self.backup / "pending.dir").rename(self.nested)
+        self.d.s.sql(
+            "UPDATE metadata SET value=json_remove(value, '$.version', '$.missing_dirs') "
+            "WHERE key='diff-pending:notes'"
+        )
+        self.preview = self.diff("--rollback")
+        self.assertTrue(self.preview["can_restore"])
+        self.assertEqual(self.preview.get("unverified_directories"), ["nested"])
+        self.recover()
+        self.assertTrue(self.nested.is_dir())
+
     def test_crash_after_publishing_nested_directory(self):
         self.crash("published", "api")
         self.assertEqual(list((self.nested / "sub").iterdir()), [])
