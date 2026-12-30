@@ -44,6 +44,36 @@ dan worker memakai simulasi. Sesi Claudia harian tidak menerima tugas uji.
 Jalur pemasangan direktori di Linux belum diuji. Sebagian skenario mengulang
 tes bawaan sehingga angka di setiap baris tidak dapat dijumlahkan.
 
+### Uji langsung P0 dan P2 dengan lima worker
+
+Pada 30 Desember 2026, seluruh 18 file panel dan layout Herdr cocok dengan
+sumber `1641a67`. Proses MCP lama dan baru memakai penanda `mp4`. Karena
+`runtime_current=true` juga muncul pada proses lama, operator memeriksa waktu
+mulai proses, identitas percakapan dan isi riwayat sesudah pembaruan.
+
+Claudia melanjutkan percakapan yang sama di terminal baru. Seluruh 1.321.044
+byte awal riwayat cocok dengan cadangan. Enam tugas, 12 laporan, lima keputusan,
+tiga izin tulis dan lima catatan sesi worker tetap sama. Saat itu tidak ada
+worker harian aktif.
+
+Di Core terpisah, Claudia menjadwalkan lima worker Codex untuk `ork-p0-p2`.
+Empat worker teramati berjalan bersamaan. QA mulai setelah FE menyiapkan
+salinan. Claudia mengakui sembilan notifikasi. Empat tugas selesai dan satu
+tugas baca terhambat sesuai skenario.
+
+| Pemeriksaan | Bukti |
+|---|---|
+| Laporan baca | MCP menolak `cek-blok` berstatus `BLOCKED` dengan `changed_files=["ledger.csv"]`. Setelah worker mengosongkan daftar, satu laporan tercatat dengan ID yang sama. Berkas wajib sengaja tidak tersedia. |
+| Bukti audit | Laporan `audit-angka` berstatus `ISSUES` dengan satu cek gagal ditolak sampai worker menambahkan bukti di `total.json` baris 1. |
+| Folder dan Git | QA meluluskan enam langkah browser pada `v-e8ad1c1900e2b0eb`. Setelah klik **Simpan**, hasilnya **Tersimpan**. Hash build cocok. Operator memeriksa dan mengonfirmasi dua hasil tes gabungan `run-a25ff8f12cbf4c21` khusus salinan latihan. |
+| Pemulihan P0 dan P2 | Operator menghentikan proses anak CLI pada hasil kedua penulis. Keempat belas kasus baru dan enam kasus dari `4d0c081` lulus. Hash dan izin file kembali seperti semula. Tidak ada titik pemulihan tersisa. Dua folder lama tanpa identitas tetap disimpan dan muncul di `unverified_directories`. |
+| Board | Seluruh 266 pembacaan konsisten. Dalam 40 pemeriksaan tambahan, pembacaan tetap memakai revisi awal ketika koneksi kedua mengamati perubahan. |
+
+Pengujian worker dan browser berlangsung langsung di macOS. Sebanyak 96 tes
+Node memakai modul panel terpasang dengan simulasi antarmuka. Peringatan
+direktori diuji ulang dengan nama dari pratinjau CLI. Operator tidak
+menjalankan pemulihan pada proyek harian.
+
 ### Hasil lokal sebelum uji ulang P0 dan P2
 
 **Hasil lokal.** Seluruh 630 tes Python lulus dalam empat kelompok menggunakan Python dari lingkungan Playwright. Sebanyak 96 tes panel lulus dengan `node --test tests/panel.mjs`. Pemeriksaan `herdr-app check herdr/mods/ork-codex` juga lulus. Tes terarah dijalankan lagi sesudah memperluas pengujian pemulihan. Sebanyak 14 tes P0 dan 8 tes P1 lulus. Satu tes P0 mengulang 12 kombinasi dengan Git dan folder biasa, penerapan dan pemulihan balik, serta tiga titik penghentian proses. Titiknya setelah file lama dipindahkan, setelah file baru terpasang dan setelah keputusan tersimpan.
