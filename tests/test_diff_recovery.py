@@ -5,6 +5,9 @@ import subprocess
 import sys
 import unittest
 
+from pathlib import Path
+
+from ork import jobs
 from tests import test_changes
 
 _CRASH = """
@@ -29,6 +32,14 @@ def install(src, dst, **args):
     if Path(src).suffix == point:
         os._exit(73)
 
+if point == "chmod":
+    os.umask(0o077)
+    chmod = Path.chmod
+    def interrupt(path, *args, **kwargs):
+        if path.name == "1.new":
+            os._exit(73)
+        chmod(path, *args, **kwargs)
+    Path.chmod = interrupt
 if point == "committed":
     shutil.rmtree = lambda *args, **kwargs: os._exit(73)
 os.replace, os.link = move, install
@@ -53,6 +64,34 @@ class Interrupted(unittest.TestCase):
             text=True,
         )
         self.assertEqual(child.returncode, 73, child.stderr)
+
+    def interrupt_preparation(self):
+        paths = ("states.json", "z/new")
+        self.d.start("notes", *paths)
+        (self.d.checkout / paths[0]).unlink()
+        (self.d.checkout / "z").mkdir()
+        added = self.d.checkout / paths[1]
+        added.write_text("hasil")
+        added.chmod(0o755)
+        self.d.report(*paths)
+        jobs.review(self.d.s, self.d.tid, self.d.tid, "Lulus")
+        self.crash("chmod", "--apply", self.diff()["fingerprint"])
+        return self.diff("--rollback")
+
+    def test_crash_before_chmod_keeps_source_untouched(self):
+        preview = self.interrupt_preparation()
+        self.assertTrue(preview["can_restore"], preview["violations"])
+        backup = Path(preview["backup"])
+        self.assertEqual((backup / "1.new").stat().st_mode & 0o777, 0o600)
+        self.assertFalse((backup / "0.old").exists())
+        self.assertFalse((self.d.root / "z").exists())
+        self.assertEqual((self.d.root / "states.json").read_text(), "awal\n")
+        self.assertEqual(preview["files"], [])
+        result = self.diff("--restore", preview["fingerprint"])
+        self.assertEqual(result["decision"], "recovered")
+        self.assertEqual(result, self.diff("--restore", preview["fingerprint"]))
+        self.assertFalse(backup.exists())
+        self.assertTrue(self.diff()["can_apply"])
 
     def test_apply_crash_then_recovery_crash(self):
         token = self.d.reviewed("notes")
