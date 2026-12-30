@@ -20,6 +20,11 @@ ork cleanup --preview
 | `reclaimable_bytes` | Total perkiraan untuk seluruh salinan yang bisa dihapus. Ruang disk yang benar-benar bebas dapat berbeda karena cara sistem berkas menyimpan data. |
 | `digest` | Nilai konfirmasi untuk seluruh pratinjau. Gunakan nilai lengkap ini, bukan `fingerprint` masing-masing salinan. |
 
+Entri di `$ORK_HOME/checkouts` yang belum memiliki izin tercatat juga ditampilkan. Nilai `id` mengikuti nama entri. Ukuran dan revisi bernilai `null`. Kedua jenis entri berikut dilindungi dari penghapusan dan tidak dihitung dalam `reclaimable_bytes`.
+
+- `preparing` berarti lokasi sudah dipesan. Tunggu persiapan yang masih berjalan. Jika terputus, ulangi [permintaan asal](local-write.md) dengan cakupan yang sama.
+- `unregistered` berarti pemilik belum diketahui. Cocokkan lokasi dengan sesi dan proyek secara manual. Ork tidak menelusuri isi entri ini.
+
 ## 2. Pilih salinan yang sudah tidak terpakai
 
 Ork hanya mempertimbangkan salinan tugas tulis dengan izin yang tercatat di `$ORK_HOME/checkouts/ID_TUGAS`. Lokasi bawaan berada di `~/.local/share/ork/checkouts/`. Ork menilai kesiapan dari status dan isi salinan tanpa batas umur. Folder tanpa catatan izin tidak masuk daftar.

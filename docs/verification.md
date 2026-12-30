@@ -1,5 +1,57 @@
 # Verifikasi Ork di Herdr · 29–30 Desember 2026
 
+## Regresi arsitektur lokal
+
+Dari root sumber Ork, gunakan Python 3.12 atau lebih baru dan Git lokal. Jalankan kedua tahap dengan satu perintah.
+
+```sh
+python3 -B tests/check_architecture.py
+```
+
+Tambahkan `p0` atau `p1` untuk memilih satu tahap. Tanpa argumen, pengujian berhenti jika P0 gagal. Setiap tahap yang berhasil berakhir dengan `OK`. [Skrip](../tests/check_architecture.py) membuat direktori pengguna, proyek dan SQLite sementara. Tes menghentikan proses anak milik pengujian dan menyimulasikan terminal. Tidak perlu menjalankan Claudia atau menutup sesi.
+
+| Skenario | Sebelum perbaikan | Hasil yang diperiksa |
+|---|---|---|
+| P0 · Proses mati setelah file dipindahkan | Sumber kehilangan satu jalur dan tidak ada titik pemulihan | Pratinjau tersedia. Konfirmasi memulihkan isi awal. Suntingan lokal menahan pemulihan. Setelah keputusan tersimpan, hanya sisa cadangan yang dibersihkan. |
+| P0 · Tahap kedua gagal dua kali | Dua salinan tak terdaftar dan penulis SQLite lain tertahan | Satu salinan terlindungi di pratinjau untuk folder maupun Git. Koneksi kedua dapat menulis saat penyalinan. Sesudah perbaikan, seluruh tahap terbit bersama. |
+| P1 · Audit hanya memiliki cek gagal | Laporan terlanjur masuk review tanpa bukti | Worker masih bisa melengkapi bukti dan mengirim ulang ID yang sama. |
+| P1 · Batas turun dari dua ke satu | Rencana memilih penulis yang tak bisa mengambil slot | Penulis menunggu QA, lalu mulai sekali setelah kapasitas dipulihkan. |
+| P1 · Reservasi dari koneksi kedua | Status mencampur dua revisi | Pembacaan pertama konsisten. Pembacaan berikutnya memperlihatkan reservasi. Status dari terminal yang berganti diabaikan. |
+
+**Hasil lokal.** Seluruh 630 tes Python lulus dalam empat kelompok menggunakan Python dari lingkungan Playwright. Sebanyak 96 tes panel lulus dengan `node --test tests/panel.mjs`. Pemeriksaan `herdr-app check herdr/mods/ork-codex` juga lulus. Tes terarah dijalankan lagi sesudah memperluas pengujian pemulihan. Sebanyak 14 tes P0 dan 8 tes P1 lulus. Satu tes P0 mengulang 12 kombinasi dengan Git dan folder biasa, penerapan dan pemulihan balik, serta tiga titik penghentian proses. Titiknya setelah file lama dipindahkan, setelah file baru terpasang dan setelah keputusan tersimpan.
+
+**Kompatibilitas.** Dalam uji terpisah dengan SQLite sementara, proses yang sudah memuat modul versi sebelumnya tetap bisa mengirim laporan dan membuat tugas tulis setelah proses baru memakai data yang sama. Identitas sesi simulasi tetap sama. Uji simulasi ini tidak mencakup mati daya fisik. Perintah `ork diff` menangani perubahan proyek. Jika [pemasangan Ork oleh Claudia](recovery.md#perawatan-ork-oleh-claudia) terputus, periksa paket sumber dan berkas terpasang secara terpisah.
+
+### Pemasangan panel dan pembaruan Claudia setelah perbaikan
+
+**Uji langsung pada 30 Desember 2026.** Proses MCP Claudia berjalan sejak sebelum perbaikan, tetapi `runtime_current` masih bernilai `true`. Setelah penanda MCP diperbarui, Ork mengenali sesi lama dan menawarkan target pembaruan yang terikat pada giliran itu. Seluruh 18 berkas panel dan layout terpasang cocok dengan sumber. Herdr menampilkan layout `ork-codex` tanpa galat.
+
+Setelah pencadangan serta pemeriksaan kotak pesan dan identitas, [pembaruan Claudia](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) melanjutkan ID percakapan Codex yang sama di terminal baru. Seluruh isi lama riwayat tetap utuh. Claudia membaca status melalui MCP. Nilai `verified`, `registered` dan `runtime_current` semuanya `true`. Enam tugas, 12 laporan, tiga izin tulis, lima keputusan dan catatan sesi worker tetap sama. Tidak ada worker aktif ketika pembaruan berlangsung.
+
+**Uji terisolasi.** Sebanyak 109 tes terkait sesi, MCP dan pemasangan, 96 tes panel serta 22 tes arsitektur lulus. Kelima skenario di atas juga diperiksa dengan launcher terpasang dan modul Ork pada data sementara. Penghentian proses hanya dilakukan pada proses anak uji. Pengujian antrean memakai simulasi peluncuran worker.
+
+### Uji langsung Claudia dengan empat worker
+
+Pada 30 Desember 2026, operator menyiapkan empat tugas di proyek sementara. Claudia menjadwalkan dan meninjau tiap tugas melalui MCP Ork di Herdr Core terpisah. Keempat tugas mencapai `done` dan Claudia mengakui keenam notifikasi. [Bukti kedua putaran](ork-paralel-checks.json) mencakup ID tugas, waktu pengamatan dalam UTC, hasil QA dan hash pemulihan.
+
+Pada putaran pertama, alat uji menulis penanda SQLite dengan awalan `lab:` dan nilai yang tidak valid. Akibatnya, `verification_status` gagal sementara dan dua laporan mencatat kendala. Operator menghapus penanda dari database uji, lalu mengulang seluruh alur dengan database baru. Untuk menguji akses tulis, koneksi SQLite kedua membuat dan menghapus tabel uji dalam satu transaksi. Hasil berikut berasal dari **putaran kedua**.
+
+**Kerja paralel.** Dalam 21 pengamatan antara 14.55.44 dan 14.55.58 WIB, FE, DATA dan REVIEW berstatus `running` di Ork dan `working` di Herdr. Ketiganya terverifikasi dan memakai runtime terbaru. QA menunggu salinan FE siap. Setelah itu, FE dan QA bekerja bersamaan dalam 27 pengamatan. Setiap worker diluncurkan sekali.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| FE dan QA | FE hanya mengganti teks `Gagal` menjadi `Tersimpan` di `index.html`. QA menjalankan `form.save` dengan browser di loopback. Hash build sama dengan hash salinan. Enam langkah lulus, termasuk mengeklik **Simpan** dan memeriksa [hasil di layar](ork-paralel-qa.png). ID uji `v-168aee703af2ab6d`. |
+| DATA | Python dan awk menghasilkan 3 baris, 10 unit dan nilai 22.500. |
+| P1 · Laporan REVIEW | Ork menolak `audit-angka` yang hanya memuat cek `FAIL` tanpa bukti. Worker menambahkan `total.json` baris 1 dan mengirim ulang ID yang sama. Hanya satu laporan tersimpan. Claudia menerima `ISSUES` karena 12 + 18 + 4 = 34, sedangkan data uji sengaja mencatat 33. |
+| P1 · Kapasitas | Saat batas turun dari dua slot ke satu, Board dan reservasi sama-sama menahan FE yang membutuhkan QA. Tidak ada worker aktif. Setelah batas naik menjadi empat dan Claudia menjadwalkan tugas, QA mulai sesudah `verification_ready`. |
+| P1 · Board | Seluruh 205 pengamatan panel konsisten. Dalam 31 pembacaan yang disela penulisan SQLite, status tetap mengikuti revisi awal. Saat reservasi menaikkan revisi dari 17 ke 19, pembacaan yang sedang berjalan tetap melaporkan 17 dengan nol worker. Panel kemudian menampilkan satu worker pada revisi 20. |
+| P0 · Persiapan salinan | Operator menghentikan proses anak sesudah penyalinan folder. Koneksi kedua berhasil menulis tanpa menunggu. Belum ada tugas atau izin terbit. Cleanup melindungi satu salinan `preparing` yang kemudian dipakai FE. Dalam uji Git terpisah, dua kegagalan tahap kedua menyisakan satu worktree. Pengulangan berhasil memberi dua izin tanpa menggandakan worktree atau mengubah sumber. |
+| P0 · Pemulihan diff | Setelah review, operator menghentikan proses anak tepat setelah file lama dipindahkan saat `--apply` dan `--restore`. Pratinjau mendeteksi kedua gangguan. Suntingan lokal menghalangi pemulihan dan tetap utuh. Setelah suntingan diamankan, konfirmasi berulang menghasilkan keputusan yang sama. Hash akhir cocok dengan sumber awal dan tidak ada checkpoint tersisa. |
+
+**Batas pengujian.** Pelepasan worker FE saat Board membaca terminal benar-benar dilakukan di Core uji. Board menyisakan tiga worker tanpa membawa status FE lama. Pergantian identitas dari `t7` ke `t8` disimulasikan pada salinan SQLite dengan respons Herdr nyata. Board mengembalikan `unknown` dan `verified=false`. Gangguan proses tidak mencakup mati daya fisik.
+
+Setelah dua putaran, operator melepas delapan worker dan dua sesi Claudia uji yang sudah siaga, lalu menghentikan Core uji. Core harian, sesi Claudia, enam tugas dan revisi 312 tetap sama. Panel harian tidak melaporkan galat.
+
 ## Provider dan model agen
 
 ### Perbaikan setelah QA browser menemukan masalah

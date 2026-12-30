@@ -6,6 +6,26 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Pembaruan MCP untuk perbaikan arsitektur
+
+Proses lama dan baru memakai penanda yang sama sehingga Claudia yang masih memuat kode lama bisa tampak mutakhir. Penanda MCP sekarang memakai `-qa2-mp4` untuk worker dan `-qa2-mp4-pr2-release-maint` untuk Claudia. Sesi `mp3` tetap dapat memakai diskusi Inbox. Pembaruan tidak menutup sesi otomatis. [Lanjutkan percakapan saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan), lalu periksa `verified`, `registered` dan `runtime_current` melalui `ork status`. Uji kompatibilitas dengan `python3 -B -m unittest tests.test_skill_routing tests.test_startup tests.test_worker_refresh`.
+
+### Pemulihan perubahan file dan konsistensi tugas
+
+**P0.** Saat proses berhenti di tengah pemindahan file, sumber bisa kehilangan satu jalur dan SQLite membatalkan catatan pemulihan. [Diff](diff.md#jika-penerapan-terhenti) kini menyimpan rencana dan isi awal lebih dahulu. Pengguna memeriksa pratinjau sebelum mengonfirmasi pemulihan. [Persiapan salinan](local-write.md) memesan lokasi sebelum menyalin di luar transaksi tulis. Mengulang pembuatan [workflow](workflow.md) setelah satu tahap gagal memakai kembali salinan yang masih cocok. [Cleanup](cleanup.md) memperlihatkan lokasi yang belum terhubung ke tugas dan melindunginya dari penghapusan.
+
+**P1.** [Laporan baca](verifikasi-tugas.md#bukti-laporan-baca) yang kurang bukti dapat diperbaiki sebelum masuk review. [Smart Queue](smart-queue.md#kapasitas-reviewer) dan reservasi sama-sama menunggu dua slot untuk penulis dengan QA terpisah. Board, tampilan Claudia dan Explorer masing-masing membaca satu revisi SQLite. Status terminal lama diabaikan jika identitas sesi berubah saat diperiksa.
+
+**Kompatibilitas.** Skema SQLite tetap versi 4. Perintah CLI baru membaca kode dari lokasi sumber yang ditunjuk launcher. Proses MCP lama tetap memakai modul yang sudah dimuat. Mod panel yang sudah dipasang mengikuti siklus pembaruan terpisah. [Tes regresi arsitektur](verification.md#regresi-arsitektur-lokal) memakai data sementara.
+
+**Uji langsung.** [Claudia dan empat worker](verification.md#uji-langsung-claudia-dengan-empat-worker) menyelesaikan dua putaran pada Core terpisah. Putaran kedua mengonfirmasi kelima perbaikan P0 dan P1. Catatan uji membedakan kerja agen, gangguan proses yang dipicu operator dan simulasi pergantian terminal.
+
+### Autocomplete PStack di Codex native
+
+Sebelumnya Codex hanya menawarkan beberapa pintasan PStack. Di instalasi lokal ini, 60 skill dari `pstack/skills/` terdaftar untuk pengguna dengan [awalan `pstack-`](pstack.md#autocomplete-pstack-di-codex-cli) agar bisa dipilih langsung tanpa berbenturan dengan nama skill lain. Pintasan lama dan penugasan melalui MCP `ork` tetap berlaku. Paket Benny dikecualikan. Pendaftaran global ini berada di luar paket Ork.
+
+**Uji langsung.** Di Codex CLI 0.180.0, `skills/list` menemukan 60 entri aktif pada tiga proyek. Di folder Ork, pengetikan dan pemilihan dengan **Tab** memasukkan seluruh 60 nama dengan benar. Uji ini memeriksa autocomplete tanpa mengirim tugas atau menjalankan isi setiap skill.
+
 ### Worker Herdr memakai bawaan provider Claudia
 
 Sebelumnya semua peran tanpa pilihan khusus menyalin model dan tingkat penalaran Claudia. Sekarang pelaksana, reviewer dan QA hanya mengikuti providernya. Dengan begitu, menaikkan tingkat penalaran Claudia saja tidak mengubah penalaran semua worker. [Pengaturan model](model.md) menyediakan **Bawaan provider**, **Ikuti Claudia** dan pilihan khusus. Pilihan tugas tetap diutamakan. Sesi yang sudah dicadangkan dan riwayat peluncuran tetap memakai kombinasi sebelumnya.

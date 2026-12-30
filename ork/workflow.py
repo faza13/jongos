@@ -5,11 +5,10 @@ import json
 import re
 import subprocess
 import sys
-from contextlib import nullcontext
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
-from . import conflicts, jobs, limits, models, profiles, scheduler, testplan, worktrees
+from . import checkouts, conflicts, jobs, limits, models, profiles, scheduler, testplan, worktrees
 from .identity import job_for
 from .store import clean, encode, need, scoped_paths, slug, uid
 
@@ -283,7 +282,7 @@ def _ordered(draft):
             yield stages[key]
 
 
-def _materialize(s, flow, stages, replacements=None):
+def _materialize(s, flow, stages, batch, replacements=None):
     request, tasks = flow["draft"]["request_id"], flow["tasks"]
     planner_id = models.draft_owner(s, request)
     _preflight(s, stages, revision=bool(replacements))
@@ -306,6 +305,7 @@ def _materialize(s, flow, stages, replacements=None):
             qa_for=tasks[st["qa_for"]] if st.get("qa_for") else None,
             previous_task=tasks[key] if replacements else None,
             planner_id=planner_id,
+            _batch=batch,
         )
         if replacements:
             enrolled = s.sql(
@@ -345,7 +345,8 @@ def preview(s, draft):
 
 def _create(s, draft):
     request = draft["request_id"]
-    with s.tx():
+
+    def record(batch):
         flow = _load(s, request, optional=True)
         if flow:
             need(
@@ -366,8 +367,10 @@ def _create(s, draft):
                 "Draf Claudia berubah. Buka kembali draf terbaru.",
             )
             flow = {"draft": draft, "tasks": {}, "returns": []}
-            _materialize(s, flow, list(_ordered(draft)))
+            _materialize(s, flow, list(_ordered(draft)), batch)
             s.sql("DELETE FROM metadata WHERE key=?", ("plan:" + request,))
+
+    checkouts.publish(s, request, record)
     return _status(s, request)
 
 
@@ -544,9 +547,10 @@ def _start(s, request, expected=None):
     return _status(s, request)
 
 
-def _revise(s, a):
+def _revise(s, a, _batch=None):
     reason = clean(a.reason, 2000)
-    with nullcontext() if s.db.in_transaction else s.tx():
+
+    def record(batch):
         flow = _load(s, a.request)
         key = slug(a.stage)
         need(key in flow["tasks"], "Periksa ID tahap di ork workflow status")
@@ -611,7 +615,9 @@ def _revise(s, a):
                 "replaced": replaced,
             }
         )
-        _materialize(s, flow, stages, briefs)
+        _materialize(s, flow, stages, batch, briefs)
+
+    checkouts.publish(s, a.request, record, _batch)
     return _status(s, a.request)
 
 

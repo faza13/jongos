@@ -84,18 +84,40 @@ file lama sementara di `.ork-diff-*` di akar sumber. Sistem file perlu mendukung
 tautan keras untuk memasang file tanpa menimpa file baru. Ork membuat folder induk
 yang diperlukan dan mempertahankan folder lama setelah penghapusan file.
 
-Jika penulisan atau pencatatan keputusan gagal, Ork mencoba memulihkan file dalam
-urutan terbalik. Gangguan proses mendadak atau perubahan serentak bisa menyisakan
-sebagian hasil. Jika ada pesan pemulihan atau cadangan tersisa, lakukan langkah berikut.
+Sebelum memindahkan file pertama pada `--apply` atau `--restore`, Ork mencatat
+rencana dan titik pemulihan di basis data privat. Satu proyek hanya bisa menjalankan
+satu keputusan diff pada satu waktu. Bila penulisan gagal, Ork mencoba membatalkan
+perubahan dalam urutan terbalik. Bila proses berhenti mendadak atau pembatalan
+gagal, Ork menahan keputusan berikutnya di proyek itu sampai kamu memeriksa rencana.
+Membuka Ork kembali tidak mengubah file sumber.
+
+Di **Board → Detail tugas → Lihat diff**, pilih **Tinjau pemulihan**.
+Untuk operasi yang terputus, periksa daftar file dan lokasi cadangan. Tombol
+**Batalkan perubahan parsial** mengembalikan keadaan sebelum operasi yang
+terputus. Jika keputusan sudah tersimpan, **Bersihkan sisa cadangan** menjaga
+hasil di sumber. Bila panel masih memakai versi lama, gunakan CLI berikut.
 
 1. Hentikan penyuntingan dan simpan salinan aman dari sumber serta folder cadangan.
-2. Periksa `decision` dengan `ork diff ID_TUGAS`. Jika nilainya `applied`, keputusan
-   sudah tercatat meskipun pembersihan cadangan gagal.
-3. Cocokkan urutan jalur di `paths.json` dengan nomor file mulai dari nol.
-   Misalnya, `0.old` berisi file lama untuk jalur pertama jika file itu sudah dipindahkan.
-   `0.new` bisa berbagi isi dengan file yang terpasang. Bandingkan dengan salinan kerja.
-4. Pertahankan suntingan lokal saat memulihkan file. Periksa kembali kondisi sumber
-   dan keputusan sebelum mencoba tindakan lain.
+2. Jalankan `ork diff ID_TUGAS --rollback`. Untuk diff gabungan gunakan salah satu
+   ID tugas dalam kelompok tanpa `--group`. Periksa `interrupted`, `committed`,
+   `task_ids`, `files`, `backup` dan `violations`.
+   - Jika `committed=false`, tindakan ini akan membatalkan operasi parsial.
+     Untuk `interrupted=apply` sumber kembali seperti sebelum penerapan. Untuk
+     `interrupted=restore` hasil penerapan dan titik pemulihan sebelumnya tetap tersedia.
+   - Jika `committed=true`, keputusan sudah tersimpan. Ork hanya akan membersihkan
+     sisa cadangan setelah memeriksa hasil. Perubahan yang diterapkan tetap berlaku.
+3. Jika `can_restore=true` dan hasil sesuai, jalankan
+   `ork diff ID_TUGAS --restore FINGERPRINT` menggunakan nilai dari langkah 2.
+   Jawaban `decision=recovered` menandai selesainya pemulihan gangguan. Lihat
+   keputusan tugas dengan `ork diff ID_TUGAS` sebelum mencoba operasi berikutnya.
+   Mengulang konfirmasi yang sama segera setelah berhasil tidak menulis ulang file.
+   Jika proses terhenti lagi, buat pratinjau baru.
+4. Jika ada suntingan lain, cadangan berubah atau jalur meragukan, Ork menolak
+   pemulihan. Pertahankan salinan lokal beserta cadangannya. Cocokkan `paths.json`
+   dengan nomor file mulai dari nol. Misalnya, `0.old` menyimpan file lama jalur
+   pertama dan `0.new` dapat berbagi isi dengan file yang terpasang. Pisahkan
+   suntingan lokal sebelum meninjau ulang. Cadangan dari versi lama tanpa rencana
+   tersimpan memerlukan pemeriksaan manual.
 
 ## Restaurasi setelah penerapan
 

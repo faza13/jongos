@@ -78,7 +78,9 @@ ork workflow status R1
 
 Kedua perintah menampilkan ID tugas di `task_id`, ID tugas prasyarat di `depends`, serta `state=queued` dan `auto_dispatch=false` untuk tugas baru. `preview` dan `create` juga membaca JSON dari stdin jika nama file dihilangkan atau diisi `-`.
 
-Ulangi `create` dengan draf yang sama bila respons hilang. Ork memakai kembali tugas yang tersimpan, termasuk hasil revisi. Untuk mengubah draf setelah pembuatan, gunakan `request_id` baru. Jika persiapan gagal, SQLite membatalkan pembuatan tugas satu workflow. Periksa salinan yang mungkin sudah terbentuk di disk sebelum mencoba lagi.
+Ulangi `create` dengan draf yang sama bila respons hilang. Ork memakai kembali tugas yang tersimpan, termasuk hasil revisi. Untuk mengubah draf setelah pembuatan, gunakan `request_id` baru. Jika persiapan salah satu tahap gagal, seluruh tugas baru, izin dan event workflow tetap belum terbit. Saat revisi atau perbaikan tes gabungan gagal, tugas lama tetap berlaku.
+
+Ork mencatat lokasi persiapan lalu menyiapkan semua salinan tanpa menahan kunci tulis SQLite. Sebelum menyimpan seluruh graf dalam satu transaksi, Ork memeriksa kembali proyek, basis, konflik dan syarat tahap. Jika proses terputus, jalankan [`ork cleanup --preview`](cleanup.md) untuk melihat salinan berstatus `preparing`. Perbaiki penyebab kegagalan lalu ulangi perintah semula. Salinan yang masih cocok dan bersih bisa dipakai lagi. Bila salinan berubah atau tidak lengkap, Ork berhenti dan mempertahankan isinya.
 
 ## 3. Mulai dan periksa hasil
 

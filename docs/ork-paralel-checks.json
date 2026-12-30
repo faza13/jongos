@@ -1,0 +1,457 @@
+{
+  "date": "2026-12-30",
+  "scope": "Herdr Core terpisah, Ork lokal, proyek sementara dan browser pada loopback. Pengujian gangguan proses memakai anak proses uji setelah atau sebelum giliran agen.",
+  "first_run": {
+    "request_id": "ork-paralel",
+    "coordinator": {
+      "session": "c0ae1720a991faffa",
+      "terminal": "t1"
+    },
+    "workers": {
+      "FE": {
+        "task": "t1d6e708e116a2b84",
+        "state": "done",
+        "worker": "a9d6870214d65ab3c",
+        "terminal": "t2",
+        "outcome": "PASS",
+        "gaps": 0
+      },
+      "REVIEW": {
+        "task": "tef8c96e6f7f9e995",
+        "state": "done",
+        "worker": "ab5ef33d0ec86a22b",
+        "terminal": "t3",
+        "outcome": "ISSUES",
+        "gaps": 1
+      },
+      "DATA": {
+        "task": "t94876dfd4a0290da",
+        "state": "done",
+        "worker": "a809d7aea0b9fe5ea",
+        "terminal": "t4",
+        "outcome": "PASS",
+        "gaps": 1
+      },
+      "QA": {
+        "task": "tc02a01d476597802",
+        "state": "done",
+        "worker": "aef9b4feffac82e73",
+        "terminal": "t5",
+        "outcome": "PASS",
+        "gaps": 0
+      }
+    },
+    "acknowledged_events": 6,
+    "peak_working": 3,
+    "qa_run": "v-a9e5f0ef934618ad",
+    "qa_status": "PASS",
+    "board_samples": 324,
+    "cross_commit_samples": 32,
+    "note": "Penanda SQLite alat uji memakai awalan lab: dengan nilai tidak valid. Dua laporan mencatat kendala verification_status. Penanda dihapus dan pengujian diulang dengan database baru."
+  },
+  "clean_run": {
+    "request_id": "ork-paralel-2",
+    "coordinator": {
+      "session": "cdcf3e165d4f17d18",
+      "terminal": "t6"
+    },
+    "workers": {
+      "FE": {
+        "task": "td1badafe8bd23549",
+        "state": "done",
+        "worker": "a26658eedba89b345",
+        "terminal": "t7",
+        "outcome": "PASS",
+        "gaps": 0
+      },
+      "REVIEW": {
+        "task": "te17a19fe9dbea6b2",
+        "state": "done",
+        "worker": "ac71a179768d2a782",
+        "terminal": "t8",
+        "outcome": "ISSUES",
+        "gaps": 0
+      },
+      "DATA": {
+        "task": "taffe3069d7fb2c90",
+        "state": "done",
+        "worker": "a9d54c303afa38c72",
+        "terminal": "t9",
+        "outcome": "PASS",
+        "gaps": 0
+      },
+      "QA": {
+        "task": "ta1be52bf59164b4c",
+        "state": "done",
+        "worker": "ac41bfc29f58823da",
+        "terminal": "t10",
+        "outcome": "PASS",
+        "gaps": 0
+      }
+    },
+    "acknowledged_events": 6,
+    "peak_working": 3,
+    "qa_run": "v-168aee703af2ab6d",
+    "qa_status": "PASS",
+    "board_samples": 205,
+    "cross_commit_samples": 31
+  },
+  "clean_run_evidence": {
+    "parallel": [
+      {
+        "jobs": [
+          "FE",
+          "DATA",
+          "REVIEW"
+        ],
+        "task_state": "running",
+        "core_state": "working",
+        "verified": true,
+        "runtime_current": true,
+        "samples": 21,
+        "first": "2026-12-30T07:55:44.737870+00:00",
+        "last": "2026-12-30T07:55:58.878713+00:00",
+        "first_revision": 30,
+        "last_revision": 34
+      },
+      {
+        "jobs": [
+          "FE",
+          "QA"
+        ],
+        "task_state": "running",
+        "core_state": "working",
+        "verified": true,
+        "runtime_current": true,
+        "samples": 27,
+        "first": "2026-12-30T07:56:20.987466+00:00",
+        "last": "2026-12-30T07:56:39.720125+00:00",
+        "first_revision": 45,
+        "last_revision": 52
+      }
+    ],
+    "events": [
+      {
+        "id": 12,
+        "kind": "scheduled",
+        "job": "FE"
+      },
+      {
+        "id": 13,
+        "kind": "unscheduled",
+        "job": "FE"
+      },
+      {
+        "id": 15,
+        "kind": "start",
+        "job": null
+      },
+      {
+        "id": 17,
+        "kind": "scheduled",
+        "job": "QA"
+      },
+      {
+        "id": 18,
+        "kind": "scheduled",
+        "job": "FE"
+      },
+      {
+        "id": 19,
+        "kind": "starting",
+        "job": "FE"
+      },
+      {
+        "id": 21,
+        "kind": "scheduled",
+        "job": "REVIEW"
+      },
+      {
+        "id": 22,
+        "kind": "starting",
+        "job": "REVIEW"
+      },
+      {
+        "id": 24,
+        "kind": "scheduled",
+        "job": "DATA"
+      },
+      {
+        "id": 25,
+        "kind": "starting",
+        "job": "DATA"
+      },
+      {
+        "id": 36,
+        "kind": "review",
+        "job": "REVIEW"
+      },
+      {
+        "id": 40,
+        "kind": "verification_ready",
+        "job": "FE"
+      },
+      {
+        "id": 41,
+        "kind": "starting",
+        "job": "QA"
+      },
+      {
+        "id": 43,
+        "kind": "review",
+        "job": "DATA"
+      },
+      {
+        "id": 44,
+        "kind": "done",
+        "job": "REVIEW"
+      },
+      {
+        "id": 46,
+        "kind": "done",
+        "job": "DATA"
+      },
+      {
+        "id": 53,
+        "kind": "review",
+        "job": "FE"
+      },
+      {
+        "id": 54,
+        "kind": "review",
+        "job": "QA"
+      },
+      {
+        "id": 55,
+        "kind": "done",
+        "job": "QA"
+      },
+      {
+        "id": 56,
+        "kind": "done",
+        "job": "FE"
+      },
+      {
+        "id": 57,
+        "kind": "diff_recovered",
+        "job": "FE"
+      },
+      {
+        "id": 58,
+        "kind": "diff_applied",
+        "job": "FE"
+      },
+      {
+        "id": 59,
+        "kind": "diff_recovered",
+        "job": "FE"
+      },
+      {
+        "id": 60,
+        "kind": "diff_restored",
+        "job": "FE"
+      }
+    ],
+    "capacity": {
+      "max_workers": 1,
+      "active_workers": 0,
+      "queue": {
+        "ready": 1,
+        "reviewers_ready": 0,
+        "waiting_for_reports": 0,
+        "reserved_for_review": 0,
+        "waiting_for_pair": true,
+        "waiting_for_qa": true,
+        "next_tasks": []
+      },
+      "reservation_error": "Tunggu dua slot untuk pelaksana dan QA. Periksa Monitor.",
+      "max_workers_after": 4
+    },
+    "checkout": {
+      "kind": "folder",
+      "preparation_child_exit": 73,
+      "parallel_sqlite_write": true,
+      "state": "preparing",
+      "removable": false,
+      "unpublished_tasks": 0,
+      "unpublished_grants": 0,
+      "reused_by_task": "td1badafe8bd23549",
+      "checkout_count_after_retry": 1
+    },
+    "audit": {
+      "report_id": "audit-angka",
+      "outcome": "ISSUES",
+      "checks": [
+        {
+          "name": "python3 -B audit.py",
+          "result": "FAIL"
+        }
+      ],
+      "first_evidence": [],
+      "rejection": "Bukti kosong. Isi evidence dengan file, baris dan temuan atau sertakan cek lulus (PASS).",
+      "progress_event": 35,
+      "same_id_on_retry": true,
+      "retry_evidence": [
+        {
+          "finding": "12 + 18 + 4 = 34. Nilai total 33 kurang 1 sehingga audit gagal.",
+          "line": 1,
+          "path": "total.json"
+        }
+      ],
+      "stored_reports": 1
+    },
+    "data": {
+      "rows": 3,
+      "units": 10,
+      "amount": 22500
+    },
+    "browser": {
+      "scenario": "form.save",
+      "build_id": "adefefaa9ab184581115b7cc503b57dfd9f7cb3a0335a57d0d1b5612eaaac31e",
+      "same_as_content_hash": true,
+      "steps": [
+        {
+          "action": "open",
+          "actual": "HTTP 200",
+          "state": "PASS"
+        },
+        {
+          "action": "expect_text",
+          "selector": "#hasil",
+          "actual": "Belum disimpan",
+          "state": "PASS"
+        },
+        {
+          "action": "click",
+          "selector": "#simpan",
+          "actual": "Klik berhasil",
+          "state": "PASS"
+        },
+        {
+          "action": "expect_text",
+          "selector": "#hasil",
+          "actual": "Tersimpan",
+          "state": "PASS"
+        },
+        {
+          "action": "layout",
+          "actual": "Lebar halaman 1280 px, area tersedia 1280 px",
+          "state": "PASS"
+        },
+        {
+          "action": "screenshot",
+          "actual": "ork-paralel-qa.png",
+          "state": "PASS"
+        }
+      ],
+      "screenshot_sha256": "78574165f653fb0fc3d2de2d2aa798237ce4f34ed5ac60c601ca62c3a6a94837",
+      "verification_blockers": []
+    },
+    "board": {
+      "inconsistent_samples": 0,
+      "inconsistent_cross_commit_reads": 0,
+      "read_during_reservation": {
+        "before": 17,
+        "before_tasks": {
+          "FE": "queued",
+          "REVIEW": "queued",
+          "DATA": "queued",
+          "QA": "queued"
+        },
+        "before_active": 0,
+        "during": 19,
+        "reported": 17,
+        "tasks": {
+          "QA": "queued",
+          "FE": "queued",
+          "DATA": "queued",
+          "REVIEW": "queued"
+        },
+        "active": 0,
+        "worker_count": 0,
+        "ok": true,
+        "event": "starting"
+      },
+      "subsequent_panel": {
+        "revision": 20,
+        "active": 1,
+        "fe_state": "starting"
+      },
+      "simulated_rebind_on_database_copy": {
+        "before": {
+          "terminal": "t7",
+          "status": "done",
+          "verified": true
+        },
+        "after": {
+          "terminal": "t8",
+          "status": "unknown",
+          "verified": false
+        }
+      },
+      "live_release_during_probe": {
+        "terminal": "t7",
+        "after_active_workers": 3,
+        "after_revision": 61,
+        "released_session_absent": true
+      }
+    },
+    "diff": {
+      "source_sha256": "9d35ec82e11fb0fd15be13d653564f9c53b95162264a83f7a85f7c838d27e7fd",
+      "checkout_sha256": "a5f2b4396af3ecd5fe90fe73101a8bfde14ccdc840f44210332dce50a3169b40",
+      "other_edit_preserved": true,
+      "apply": {
+        "child_exit": 74,
+        "checkpoint": true,
+        "preview_operation": "apply",
+        "commit_recorded": false,
+        "decision": "recovered",
+        "same_on_retry": true,
+        "recovered_sha256": "9d35ec82e11fb0fd15be13d653564f9c53b95162264a83f7a85f7c838d27e7fd"
+      },
+      "restore": {
+        "child_exit": 74,
+        "checkpoint": true,
+        "preview_operation": "restore",
+        "commit_recorded": false,
+        "decision": "recovered",
+        "same_on_retry": true,
+        "recovered_sha256": "a5f2b4396af3ecd5fe90fe73101a8bfde14ccdc840f44210332dce50a3169b40"
+      },
+      "final_decision": "restored",
+      "original_restored": true,
+      "checkpoints_remaining": 0
+    },
+    "integrity_check": "ok",
+    "foreign_key_errors": 0
+  },
+  "separate_git_retry": {
+    "failed_attempts": [
+      {
+        "id": "t9f57919ec5bd93e8",
+        "protected": true,
+        "state": "preparing",
+        "detached": 1,
+        "tasks": 0
+      },
+      {
+        "id": "t9f57919ec5bd93e8",
+        "protected": true,
+        "state": "preparing",
+        "detached": 1,
+        "tasks": 0
+      }
+    ],
+    "retry_grants": 2,
+    "git_source_unchanged": true,
+    "worktrees_after_retry": 1
+  },
+  "daily_ork": {
+    "same_core": true,
+    "same_coordinator_and_terminal": true,
+    "unchanged_tasks": 6,
+    "revision_before": 312,
+    "revision_after": 312,
+    "unchanged_workers": true
+  }
+}

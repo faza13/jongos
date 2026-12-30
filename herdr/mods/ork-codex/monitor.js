@@ -128,7 +128,9 @@ function limitControls(t, view, limits) {
   if (plan) {
     box.child(body("Siap " + plan.ready + " · Slot untuk reviewer " + plan.reserved_for_review, t.muted));
     if (plan.next_tasks.length) box.child(body("Berikutnya · " + plan.next_tasks.join(", "),t.foreground));
-    if (plan.waiting_for_pair || (plan.reviewers_ready && limits.max_workers === 1))
+    if (plan.waiting_for_qa)
+      box.child(body("Siapkan dua slot untuk pelaksana dan QA.", t.blocked));
+    else if (plan.waiting_for_pair || (plan.reviewers_ready && limits.max_workers === 1))
       box.child(body("Siapkan dua slot untuk pelaksana dan reviewer.", t.blocked));
   }
   for (const worker of view.data.workers || []) {

@@ -58,7 +58,7 @@ def schedule(s, task_id, revision, priority=None, pause=False):
 # contents, task revision and capacity at reservation time, including concurrent callers.
 _CANDIDATES = """
     SELECT t.id,t.revision,(rr.review_task_id IS NOT NULL OR qa.qa_id IS NOT NULL) AS reviewer, t.mode='read' AND t.job='REVIEW' AS audit,
-           (cr.task_id IS NOT NULL OR writer.owner IS NOT NULL) AS needs_review
+           cr.task_id IS NOT NULL AS needs_review, writer.owner IS NOT NULL AS paired_qa
     FROM schedules q JOIN tasks t ON t.id=q.task_id
     LEFT JOIN verification_qa qa ON qa.qa_id=t.id
     LEFT JOIN verification_qa writer ON writer.owner=t.id
@@ -89,8 +89,9 @@ def _pending_reviews(s):
                      WHERE v.owner=t.id AND qa.state='queued'))""")["count"]
 
 
-def _needs_pair(free, maximum, enrolled):
-    return enrolled and free == 1 and maximum > 1
+def _needs_pair(free, maximum, enrolled, paired_qa):
+    # Independent review can run sequentially at max=1. Paired QA needs a live writer.
+    return free < 2 and (paired_qa or (enrolled and maximum > 1))
 
 
 def allocation(s):
@@ -103,16 +104,20 @@ def allocation(s):
     planned = []
     hold = bool(pending)
     waiting_for_pair = False
+    waiting_for_qa = False
     for task in ready:
         if not free:
             break
         if not task["reviewer"]:
             if hold and free == 1:
                 break
-            if _needs_pair(free, capacity["max_workers"], task["needs_review"]):
+            if _needs_pair(
+                free, capacity["max_workers"], task["needs_review"], task["paired_qa"]
+            ):
                 waiting_for_pair = True
+                waiting_for_qa = waiting_for_qa or bool(task["paired_qa"])
                 continue
-            hold = hold or bool(task["needs_review"])
+            hold = hold or bool(task["needs_review"] or task["paired_qa"])
         planned.append(task["id"])
         free -= 1
     return {
@@ -121,6 +126,7 @@ def allocation(s):
         "waiting_for_reports": pending,
         "reserved_for_review": reserve,
         "waiting_for_pair": waiting_for_pair,
+        "waiting_for_qa": waiting_for_qa,
         "next_tasks": planned,
     }
 
@@ -137,8 +143,9 @@ def check_slot(s, task, capacity):
         "SELECT 1 FROM code_review_requests WHERE task_id=?", task["id"], optional=True
     )
     paired = s.one("SELECT 1 FROM verification_qa WHERE owner=?", task["id"], optional=True)
-    if (paired and free < 2) or _needs_pair(free, capacity["max_workers"], enrolled):
-        raise CapacityFull("Tunggu dua slot untuk pelaksana dan reviewer. Periksa Monitor.")
+    if _needs_pair(free, capacity["max_workers"], bool(enrolled), bool(paired)):
+        partner = "QA" if paired else "reviewer"
+        raise CapacityFull(f"Tunggu dua slot untuk pelaksana dan {partner}. Periksa Monitor.")
 
 
 def _pending_review_slots(s):

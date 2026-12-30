@@ -6,7 +6,11 @@ Semua alias menerima tugas analisis dan perubahan. Daftarkan dengan `ork project
 
 Sebelum membuat tugas tulis, periksa [rencana tes](verifikasi-tugas.md) dengan `ork verify preview ALIAS --job DEV --path FILE`. Persetujuan alat atau aturan tidak memperluas `paths`. Tes otomatis memakai salinan sementara. Hasil dan gambar disimpan di luar proyek. Salinan baca untuk QA terpisah berada di `$ORK_HOME/qa-inputs` dan dipertahankan untuk pencocokan bukti. Gunakan hanya proyek dan perintah tepercaya karena proses berjalan dengan hak akun lokal.
 
-Untuk tugas perubahan, Claudia menyertakan `paths` pada `create_task`. Ork menentukan sendiri SHA atau sidik jari saat ini. Tiap path merujuk satu file relatif. Direktori, glob, symlink, komponen `..` dan metadata Git ditolak. Tugas baru, izin dan event `auto_grant` dicatat dalam transaksi SQLite yang sama. Jika persiapan gagal, perubahan di SQLite dibatalkan. Setelah gangguan mendadak, periksa folder kerja di disk sebelum membersihkan apa pun.
+Untuk tugas perubahan, Claudia menyertakan `paths` pada `create_task`. Ork menentukan sendiri SHA atau sidik jari saat ini. Tiap path merujuk satu file relatif. Direktori, glob, symlink, komponen `..` dan metadata Git ditolak. Tugas baru, izin dan event `auto_grant` dicatat dalam transaksi SQLite yang sama. Ork mencatat tujuan persiapan secara terpisah sebelum menyalin folder atau membuat worktree Git. Proses lain masih bisa menulis ke SQLite selama penyalinan. Ini juga berlaku ketika cakupan pertama kali diberikan lewat `dispatch` atau persetujuan manual.
+
+Jika persiapan gagal, tugas baru dan izin baru belum aktif. Lihat [`ork cleanup --preview`](cleanup.md) lalu ulangi permintaan semula. Ork memeriksa identitas proyek, lokasi, basis dan cakupan sebelum memakai kembali salinan bersih. Jika isi berbeda, amankan hasil dan periksa pemiliknya. Jangan menimpa salinan atau mengubah catatan basis data.
+
+Sesi yang sudah berjalan tetap memakai modul yang sudah dimuat. Proses lama masih dapat menahan kunci tulis saat menyiapkan salinan dan tidak membuat catatan persiapan. Gunakan proses CLI baru untuk memperoleh perilaku baru tanpa menutup Claudia atau worker aktif.
 
 Pengulangan dengan request, proyek, bagian, pekerjaan dan cakupan yang sama memakai tugas serta salinan lama. Perubahan daftar file memerlukan tugas baru. Ork memeriksa basis dan kondisi salinan sebelum worker diluncurkan, lalu membandingkan hasil dengan daftar yang disetujui saat review.
 

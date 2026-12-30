@@ -3,10 +3,88 @@ from unittest.mock import patch
 
 from ork import dashboard, hc
 from ork.jobs import Agent, answer
+from ork.store import Store
 from tests.test_store import Base
 
 
 class Dashboard(Base):
+    def test_board_one_revision_during_reserve(self):
+        from argparse import Namespace
+
+        from ork import cli
+
+        peer = Store(self.home)
+        self.addCleanup(peer.close)
+        task = self.task()
+        before = self.s.revision()
+        sessions = dashboard._sessions
+
+        def reserve_after_read(*args):
+            result = sessions(*args)
+            peer.reserve(task["id"], 1)
+            return result
+
+        args = Namespace(cmd="dashboard", timeline="R1", timeline_limit=40)
+        with patch.object(dashboard, "_sessions", side_effect=reserve_after_read):
+            board = cli.handle(self.s, args)
+        self.assertEqual(board["revision"], before)
+        self.assertEqual(board["tasks"][0]["state"], "queued")
+        self.assertFalse(board["workers"])
+        self.assertEqual(board["limits"]["active_workers"], 0)
+        self.assertEqual(board["history"][0]["id"], before)
+        self.assertEqual(board["timeline"][-1]["id"], before)
+        self.assertFalse(self.s.db.in_transaction)
+        current = dashboard.status(self.s)
+        self.assertGreater(current["revision"], before)
+        self.assertEqual(current["workers"][0]["task_id"], task["id"])
+
+    def test_explorer_and_lead_keep_revision(self):
+        peer = Store(self.home)
+        self.addCleanup(peer.close)
+        with patch.object(hc, "launch", side_effect=lambda s, a: a):
+            hc.start(self.s, self.home, "initial")
+        revision = self.s.revision
+
+        def change_after_revision():
+            before = revision()
+            with peer.tx():
+                peer.sql("UPDATE sessions SET brief='updated' WHERE task_id IS NULL")
+                peer.event(None, "idea", "update", "lead")
+            return before
+
+        with patch.object(self.s, "revision", side_effect=change_after_revision):
+            self.assertEqual(dashboard.lead_view(self.s)["initial_brief"], "initial")
+        self.assertEqual(self.s.lead()["brief"], "updated")
+
+        task = self.task()
+
+        def start_after_revision():
+            before = revision()
+            peer.reserve(task["id"], 1)
+            return before
+
+        with patch.object(self.s, "revision", side_effect=start_after_revision):
+            self.assertFalse(dashboard.explorer(self.s)["workers"])
+        self.assertEqual(dashboard.explorer(self.s)["workers"][0]["task_id"], task["id"])
+
+    def test_changed_terminal_during_probe(self):
+        peer = Store(self.home)
+        self.addCleanup(peer.close)
+        worker = self.s.reserve(self.task()["id"], 1)
+        self.s.sql("UPDATE sessions SET terminal='t1' WHERE id=?", (worker["id"],))
+
+        def get(command, terminal):
+            self.assertEqual((command, terminal), ("get", "t1"))
+            self.assertFalse(self.s.db.in_transaction)
+            peer.sql("UPDATE sessions SET terminal='t2' WHERE id=?", (worker["id"],))
+            return {"status": {"state": "idle"}}
+
+        with patch.object(hc, "call", side_effect=get):
+            row = dashboard.status(self.s, True)["workers"][0]
+        self.assertEqual(row["terminal"], "t2")
+        self.assertFalse(row["verified"])
+        self.assertEqual(row["status"], "unknown")
+
     def test_empty(self):
         snap = dashboard.status(self.s)
         self.assertFalse(snap["workers"] or snap["decisions"] or snap["tasks"])

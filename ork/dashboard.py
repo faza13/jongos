@@ -1,6 +1,7 @@
 import json
 import re
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import conflicts, hc, limits, models, scheduler, worker_refresh
@@ -16,14 +17,41 @@ def idea(s, text):
     return {"id": ident}
 
 
-def _session(s, a, live):
+def _identity(a):
+    return a["id"], a["terminal"], a["created_ms"], a["pid"], a["root"]
+
+
+@contextmanager
+def _read(s, live=True):
+    # Don't pin a WAL snapshot while waiting for Herdr. Only reuse a probe for
+    # the exact binding that is still present in the subsequent SQLite snapshot.
+    probes = {}
+    if s.db.in_transaction:
+        yield probes
+        return
+    if live:
+        rows = s.rows("""SELECT id,terminal,created_ms,pid,root FROM sessions a
+            WHERE active AND terminal IS NOT NULL AND terminal!=''
+              AND (task_id IS NULL OR EXISTS (
+                  SELECT 1 FROM tasks t WHERE t.id=a.task_id AND t.attempt_id=a.id))
+            ORDER BY a.rowid""")
+        for a in rows:
+            try:
+                data = hc.call("get", a["terminal"]) or {}
+            except (OSError, ValueError, subprocess.SubprocessError):
+                continue
+            probes[_identity(a)] = {k: v for k, v in data.items() if k != "screen"}
+    with s.db:
+        s.sql("BEGIN")
+        yield probes
+
+
+def _session(s, a, probes):
     config = models.saved(s, a["id"])
-    d = {}
-    if live and a["terminal"]:
-        try:
-            d = hc.call("get", a["terminal"]) or {}
-        except (OSError, ValueError, subprocess.SubprocessError):
-            d = {"status": {"state": "unknown"}}
+    d = probes.get(_identity(a), {})
+    verified = hc.verified(s, dict(a, provider=config["provider"]), d)
+    if not verified:
+        d = {}
     status = (d.get("status") or {}).get("state", "unknown")
     if any(r.get("state") == "blocked" for r in (d.get("records") or {}).values()):
         status = "blocked"
@@ -32,7 +60,7 @@ def _session(s, a, live):
         "provider": config["provider"],
         "requested": config["model"],
         "effort": config["effort"],
-        "verified": hc.verified(s, dict(a, provider=config["provider"]), d),
+        "verified": verified,
         "session_id": a["id"],
         "status": status,
         "task_id": a["task_id"],
@@ -49,6 +77,11 @@ def _short_title(text):
 
 def explorer(s):
     """Only the active sidebar rows. Never materialize inbox items, reports or grants."""
+    with _read(s) as probes:
+        return _explorer(s, probes)
+
+
+def _explorer(s, probes):
     data = {
         "revision": s.revision(),
         "notify_dir": str(s.notify),
@@ -83,10 +116,8 @@ def explorer(s):
         if a["id"] in seen:
             continue
         seen.add(a["id"])
-        row, _ = _session(s, a, True)
+        row, _ = _session(s, a, probes)
         row["created_ms"] = a["created_ms"]
-        if not row["verified"]:
-            row["status"] = "unknown"
         if not a["task_id"]:
             data["coordinator"] = row
             continue
@@ -109,7 +140,7 @@ def explorer(s):
     return data
 
 
-def _sessions(s, live):
+def _sessions(s, probes):
     workers = []
     lead = None
     sessions = s.rows("""SELECT a.*,t.project,t.job,
@@ -120,7 +151,7 @@ def _sessions(s, live):
         FROM sessions a LEFT JOIN tasks t ON t.id=a.task_id
         WHERE a.active ORDER BY a.rowid""")
     for a in sessions:
-        row, d = _session(s, a, live)
+        row, d = _session(s, a, probes)
         valid = row["verified"]
         row["launch_access"] = hc.launch_access(d) if valid else "unknown"
         row["runtime_current"] = (
@@ -239,11 +270,11 @@ def _tasks(s, include_reports, detail=None):
     return tasks
 
 
-def _snapshot(s, live, *, include_reports, detail=None):
+def _snapshot(s, probes, *, include_reports, detail=None):
     from .feeds import personal_status
     from .operations import metrics
 
-    lead, workers = _sessions(s, live)
+    lead, workers = _sessions(s, probes)
     return {
         "version": 1,
         "metrics": metrics(s),
@@ -268,7 +299,27 @@ def _snapshot(s, live, *, include_reports, detail=None):
 
 
 def status(s, live=False, *, detail=None):
-    data = _snapshot(s, live, include_reports=True, detail=detail)
+    with _read(s, live) as probes:
+        return _status(s, probes, detail)
+
+
+def panel(s, *, detail=None, request=None, latest=40):
+    from . import notifications, recurring, timeline
+
+    with _read(s) as probes:
+        target = notifications.target(s)
+        data = _status(s, probes, target["task_id"] if target else detail)
+        data["notification_target"] = target
+        data["notifications"] = notifications.status(s)
+        data["recurring"] = recurring.schedules(s)
+        data["notify_dir"] = str(s.notify)
+        if request:
+            data["timeline"] = timeline.read(s, request, latest=latest)
+        return data
+
+
+def _status(s, probes, detail):
+    data = _snapshot(s, probes, include_reports=True, detail=detail)
     data["plans"] = [
         r["id"]
         for r in s.rows(
@@ -296,6 +347,7 @@ def status(s, live=False, *, detail=None):
 
 
 def lead_view(s):
-    data = _snapshot(s, True, include_reports=False)
-    data["initial_brief"] = s.lead()["brief"]
-    return data
+    with _read(s) as probes:
+        data = _snapshot(s, probes, include_reports=False)
+        data["initial_brief"] = s.lead()["brief"]
+        return data

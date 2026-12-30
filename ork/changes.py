@@ -32,7 +32,7 @@ def add_commands(commands):
     action.add_argument(
         "--rollback",
         action="store_true",
-        help="Tinjau pemulihan semua file yang diterapkan bersama",
+        help="Tinjau operasi terputus atau pemulihan semua file yang diterapkan bersama",
     )
     action.add_argument("--restore", metavar="FINGERPRINT", help="Konfirmasi pemulihan")
     action.add_argument("--reject", metavar="FINGERPRINT", help="Tolak tanpa mengubah sumber")
@@ -71,7 +71,7 @@ def _read(path, *, parent=None, links=1):
         return _File(stat.S_IMODE(info.st_mode), stream.read())
 
 
-def _file(root, name):
+def _file(root, name, *, links=1):
     path = root / name
     try:
         worktrees._mode(path)
@@ -82,7 +82,7 @@ def _file(root, name):
     for parent in Path(name).parents:
         if parent != Path("."):
             need(not os.path.lexists(root / parent / ".git"), "Jangan ubah repo Git bersarang.")
-    return _read(path)
+    return _read(path, links=links)
 
 
 def _git_source(root, checkout, base, violations):
@@ -347,7 +347,7 @@ def _remove_installed(parent, leaf, staged, expected):
 
 
 @contextmanager
-def _publish(root, edits, view):
+def _publish(root, edits, view, backup):
     # Group verification can take time. Check the source again just before the first write.
     folders._directory(root)
     if view.get("rollback"):
@@ -363,14 +363,18 @@ def _publish(root, edits, view):
     else:
         _plain_root(root)
         folders._source(root, view["base_sha"], [edit.path for edit in edits])
-    with publish_files(root, edits) as publication:
+    with publish_files(root, edits, backup=backup) as publication:
         yield publication
 
 
 @contextmanager
-def publish_files(root, edits):
+def publish_files(root, edits, *, backup=None):
     """Publish validated relative edits, undoing them on failure inside the context."""
-    backup = Path(tempfile.mkdtemp(prefix=".ork-diff-", dir=root))
+    journal = backup is not None
+    if not journal:
+        backup = Path(tempfile.mkdtemp(prefix=".ork-diff-", dir=root))
+    else:
+        backup.mkdir(mode=0o700)
     with ExitStack() as handles:
         undo = ExitStack()
         try:
@@ -400,6 +404,8 @@ def publish_files(root, edits):
                         parent = _directory(handles, part, parent)
                         info = os.fstat(parent)
                         created.append(("/".join(parents[:depth]), info.st_dev, info.st_ino))
+                        if journal:
+                            (backup / "created.json").write_text(encode(created))
                     folders_open[key] = parent
                 need(
                     _read(leaf, parent=parent) == edit.before,
@@ -471,8 +477,8 @@ def _checkpoint(s, token, edits):
         )
 
 
-def _rollback(s, tid, expected):
-    with ExitStack() as writes, s.tx() if expected is not None else nullcontext():
+def _rollback(s, tid, expected, backup=None):
+    with ExitStack() as writes, s.tx() if backup else nullcontext():
         row = s.one("SELECT value FROM metadata WHERE key=?", "diff:" + tid, optional=True)
         receipt = json.loads(row["value"]) if row else {}
         token = receipt.get("checkpoint")
@@ -525,7 +531,9 @@ def _rollback(s, tid, expected):
             return view
         need(not problems, " ".join(problems))
         need(expected == fingerprint, "Pratinjau pemulihan usang. Periksa kembali.")
-        _, validate = writes.enter_context(_publish(root, edits, view))
+        if backup is None:
+            return view, root, edits
+        _, validate = writes.enter_context(_publish(root, edits, view, backup))
         for member in members:
             key = "diff:" + member
             data = json.loads(s.one("SELECT value FROM metadata WHERE key=?", key)["value"])
@@ -551,16 +559,23 @@ def _check_head(root, base):
 
 
 def handle(s, a):
+    from . import diff_recovery
+
+    if a.apply is None and a.reject is None and not a.rollback and a.restore is None:
+        tid = slug(a.id)
+        return diff_recovery.pending_view(s, tid) or _selection(s, tid, a.group)[0]
+    return diff_recovery.run(s, a)
+
+
+def _decide(s, a, backup=None):
     tid = slug(a.id)
     if a.rollback or a.restore is not None:
         need(not a.group, "Pemulihan sudah mencakup semua tugas yang diterapkan bersama.")
-        return _rollback(s, tid, a.restore)
-    if a.apply is None and a.reject is None:
-        return _selection(s, tid, a.group)[0]
+        return _rollback(s, tid, a.restore, backup)
     apply = a.apply is not None
     expected = a.apply if apply else a.reject
     try:
-        with ExitStack() as changes, s.tx():
+        with ExitStack() as changes, s.tx() if backup or not apply else nullcontext():
             view, root, edits, pins, parts = _selection(s, tid, a.group)
             need(view["decision"] is None, "Keputusan tugas ini sudah tercatat.")
             need(
@@ -574,8 +589,9 @@ def handle(s, a):
                 need(
                     view["can_apply"], "Gunakan --group untuk meninjau semua hasil pada proyek ini."
                 )
-                _checkpoint(s, expected, edits)
-                created, validate = changes.enter_context(_publish(root, edits, view))
+                if backup is None:
+                    return view, root, edits
+                created, validate = changes.enter_context(_publish(root, edits, view, backup))
                 if pins:
                     s.sql("INSERT INTO metadata(key,value) VALUES(?,?)", pins)
             else:

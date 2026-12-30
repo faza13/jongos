@@ -58,6 +58,11 @@ export function diffView(t, view, task) {
   if (data.task_ids?.length > 1) box.child(body("Kelompok tugas · " + data.task_ids.join(", "),t.accent));
   for (const issue of data.violations || []) box.child(body(issue, t.blocked));
   data.files.forEach((file, i) => box.child(fileView(t, file, i, preview)));
+  if (data.interrupted && !data.rollback) {
+    if (data.task_ids?.includes(task.id))
+      box.child(button(t, "rollback-diff", "Tinjau pemulihan", ready && load(false,true)));
+    return box;
+  }
   if (data.decision) {
     const labels = {applied:"Sudah diterapkan.", rejected:"Sudah ditolak.", restored:"Sudah dipulihkan."};
     box.child(body(labels[data.decision], t.muted));
@@ -66,13 +71,20 @@ export function diffView(t, view, task) {
     return box;
   }
   if (data.rollback) {
-    box.child(body("Pemulihan mencakup semua file yang diterapkan bersama.", t.blocked));
-    if (data.can_restore) box.child(button(t,"restore-diff","Pulihkan ke sumber",ready && (cx => {
+    let label = "Pulihkan ke sumber";
+    if (data.interrupted) {
+      box.child(body(data.committed ? "Keputusan sudah tercatat. Isi sumber dipertahankan." :
+        "Kembalikan file ke keadaan sebelum operasi terputus.", t.blocked));
+      if (data.backup) box.child(body("Cadangan · " + data.backup, t.muted));
+      label = data.committed ? "Bersihkan sisa cadangan" : "Batalkan perubahan parsial";
+    } else box.child(body("Pemulihan mencakup semua file yang diterapkan bersama.", t.blocked));
+    if (data.can_restore) box.child(button(t,"restore-diff",label,ready && (cx => {
       if (view.detail?.id !== task.id || view.diff !== preview) return;
       view.diff = null;
       view.sync(cx,{args:["diff",task.id,"--restore",data.fingerprint],result:reply => {
-        if (reply.decision !== "restored") throw new Error("restore");
-        view.message = "File sumber dipulihkan.";
+        if (reply.decision !== (data.interrupted ? "recovered" : "restored"))
+          throw new Error("restore");
+        view.message = reply.committed ? "Sisa cadangan dibersihkan." : "File sumber dipulihkan.";
       }});
     }),true));
     return box;

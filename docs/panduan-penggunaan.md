@@ -30,6 +30,8 @@ Periksa juga bagian `pstack` di hasil `ork doctor`. Jika `available=true`, Ork d
 
 Untuk latihan dengan Claudia, lanjutkan ke langkah berikutnya. Jika ingin [memakai PStack secara mandiri](pstack.md#memilih-mode-pstack), jalankan `pstack` untuk subagen bawaan Codex atau `pstack-herdr` untuk worker di terminal Herdr. Keduanya berjalan di luar Board dan Inbox Ork.
 
+Di Codex CLI dengan [autocomplete PStack](pstack.md#autocomplete-pstack-di-codex-cli) terpasang, ketik `$pstack-arch` lalu tekan **Tab** untuk memasukkan `$pstack-architect`. Pendaftaran ini terpisah dari pemasangan Ork.
+
 Launcher `~/.local/bin/ork` merujuk ke folder sumber. Jika folder dipindahkan, jalankan ulang installer dari lokasi baru. Jika muncul pesan **File berbeda, dipertahankan**, periksa file yang disebut sebelum memperbarui instalasi.
 
 ### Mengizinkan Claudia memperbaiki Ork
@@ -149,6 +151,8 @@ Pertanyaan dan jawaban bebas masing-masing dibatasi 2.000 karakter. Hindari kred
 
 ### Memeriksa status percakapan
 
+Board membaca tugas, sesi, kapasitas dan riwayat dari revisi data yang sama. Perubahan saat pembacaan terlihat pada pemuatan berikutnya. Ork memeriksa terminal Herdr secara terpisah. Jika identitasnya berubah atau tidak dapat diverifikasi, statusnya `unknown`. Tunggu pembacaan berikutnya sebelum memilih tindakan sesi.
+
 | Status | Langkah berikutnya |
 |---|---|
 | **Menunggu jawabanmu** | Baca pertanyaan awal. Kamu bisa bertanya atau langsung mengambil keputusan. |
@@ -208,6 +212,8 @@ Dua baris terakhir seharusnya menunjukkan perubahan ini.
 ```
 
 Kode keluar `1` dari `diff` menunjukkan kedua file berbeda. Sumber tetap berisi `pending` dan salinan berisi `approved`. **Ork tidak menerapkan hasil ke sumber secara otomatis.** Setelah tugas berstatus `done`, buka **Board → Detail tugas → Lihat diff**. Bila ingin mengubah sumber menjadi `approved`, pilih **Terima → Terapkan ke sumber**. Jika ingin mempertahankan `pending`, pilih **Tolak → Konfirmasi tolak**. [Panduan diff](diff.md).
+
+Jika perintah terputus, jangan langsung mengulang penerapan. Jalankan `ork diff ID_TUGAS --rollback` lalu ikuti [pemulihan operasi terputus](diff.md#jika-penerapan-terhenti). Untuk pembuatan tugas yang terputus, jalankan `ork cleanup --preview`. Entri `preparing` menandai salinan yang perlu diperiksa sebelum mengulang permintaan semula.
 
 ## 5. Selesaikan sesi latihan
 
@@ -302,6 +308,8 @@ Jika laporan sudah masuk **Ditinjau** dan worker masih aktif, beri arahan revisi
 Claudia memeriksa laporan terakhir dan meminta revisi lewat `steer`. Tugas yang memenuhi syarat kembali berjalan pada sesi yang sama. Saat laporan pengganti masuk, periksa ulang hasilnya. Kamu bisa meminta Claudia membaca laporan sebelumnya melalui ID di **Detail tugas → Linimasa**. [Syarat revisi dan contoh MCP](recovery.md#meminta-revisi-saat-tugas-ditinjau).
 
 ### Menjadwalkan pekerjaan berurutan
+
+Jika penulis memiliki QA terpisah, sediakan dua slot kosong lewat **Monitor → Atur batas**. Saat hanya satu yang tersedia, penulis tetap mengantre dan tidak tampil di **Berikutnya**. [Periksa rincian kapasitas](smart-queue.md#kapasitas-reviewer).
 
 > Claudia, jalankan perubahan kontrak status di proyek `api` terlebih dahulu. Setelah hasilnya diperiksa, sesuaikan proyek `ui` dengan kontrak itu. Gunakan prioritas 80 untuk keduanya.
 

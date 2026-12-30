@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import Thread
 from types import SimpleNamespace
 
-from . import changes, conflicts, folders, jobs, scheduler, workflow, worktrees
+from . import changes, checkouts, conflicts, folders, jobs, scheduler, workflow, worktrees
 from .store import Store, clean, encode, need, now, slug, uid
 
 
@@ -274,7 +274,8 @@ def _finish(s, folder, result, plan):
 
 def heal(s, request_id, run_id, stage, diagnosis):
     diagnosis = clean(diagnosis, 1000)
-    with s.tx():
+
+    def record(batch):
         run = latest(s, slug(request_id))
         need(
             run and run["id"] == slug(run_id) and run["state"] == "FAIL",
@@ -286,7 +287,7 @@ def heal(s, request_id, run_id, stage, diagnosis):
                 repair["stage"] == stage and repair["diagnosis"] == diagnosis,
                 "Perbaikan sudah dijadwalkan.",
             )
-            return repair
+            return repair, False
         group = jobs.write_group(s, request_id)
         need(
             all(t["state"] == "review" for t in group)
@@ -319,6 +320,7 @@ def heal(s, request_id, run_id, stage, diagnosis):
                 revision=target["revision"],
                 reason=f"Tes gabungan {run_id} gagal. {diagnosis}",
             ),
+            _batch=batch,
         )
         tasks = {row["id"]: row for row in revision["stages"]}
         verify_sources(s, run["tasks"])
@@ -344,7 +346,11 @@ def heal(s, request_id, run_id, stage, diagnosis):
         s.event(
             repair["task_id"], "integration_repair", f"{run_id} · {stage} · {diagnosis}", "lead"
         )
-    scheduler.drain(s)
+        return repair, True
+
+    repair, scheduled = checkouts.publish(s, request_id, record)
+    if scheduled:
+        scheduler.drain(s)
     return repair
 
 

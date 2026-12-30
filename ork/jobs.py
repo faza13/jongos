@@ -27,6 +27,19 @@ def _validate_evidence(root, evidence, *, review=None):
             need(any(n == item["line"] for n, _ in enumerate(f, 1)), "Baris bukti tidak ditemukan")
 
 
+def _require_read_report(body):
+    """Check the same immutable fields before recording and when reading older reports."""
+    need(not body["changed_files"], "Tugas baca hanya memeriksa. Gunakan changed_files=[].")
+    need(
+        body["evidence"] or any(c["result"] == "PASS" for c in body["checks"]),
+        "Bukti kosong. Isi evidence dengan file, baris dan temuan atau sertakan cek lulus (PASS).",
+    )
+    need(
+        body["outcome"] != "PASS" or all(c["result"] != "FAIL" for c in body["checks"]),
+        "Tes gagal dalam laporan PASS",
+    )
+
+
 class Agent:
     def __init__(self, s, sid):
         self.s = s
@@ -200,14 +213,17 @@ class Agent:
                         ("submitted:" + report_id, snapshot(Path(a["root"]))),
                     )
             if outcome != "BLOCKED":
-                need(
-                    evidence
-                    or any(
-                        c["result"] == "PASS" or (outcome == "ISSUES" and c["result"] == "FAIL")
-                        for c in checks
-                    ),
-                    "Sertakan bukti file atau hasil pemeriksaan yang lulus.",
-                )
+                if t["mode"] == "read":
+                    _require_read_report(report)
+                else:
+                    need(
+                        evidence
+                        or any(
+                            c["result"] == "PASS" or (outcome == "ISSUES" and c["result"] == "FAIL")
+                            for c in checks
+                        ),
+                        "Sertakan bukti file atau hasil pemeriksaan yang lulus.",
+                    )
                 review = reviews.target(self.s, t) if outcome == "ISSUES" and evidence else None
                 _validate_evidence(Path(a["root"]), evidence, review=review)
             self.s.sql("INSERT INTO reports VALUES(?,?,?)", (report_id, self.sid, body))
@@ -408,18 +424,11 @@ def _check_read(s, t, report_id):
     need(root.resolve() == root, "Folder kerja berubah")
     if not plain:
         need(git(root, "rev-parse", "HEAD") == a["base_sha"], "SHA berubah")
-    need(body["evidence"] or any(c["result"] == "PASS" for c in body["checks"]), "Bukti kosong")
-    need(
-        body["outcome"] != "PASS" or all(c["result"] != "FAIL" for c in body["checks"]),
-        "Tes gagal dalam laporan PASS",
-    )
+    _require_read_report(body)
     _validate_evidence(root, body["evidence"])
     snapshot = s.one("SELECT digest FROM snapshots WHERE session_id=?", a["id"])
     current = s.project_base(t["project"]) if plain else read_snapshot(root)
-    need(
-        not body["changed_files"] and current == snapshot["digest"],
-        "Checkout baca berubah selama pemeriksaan",
-    )
+    need(current == snapshot["digest"], "Checkout baca berubah selama pemeriksaan")
 
 
 def review(s, task_id, report_id, verdict):

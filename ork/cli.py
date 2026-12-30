@@ -205,18 +205,15 @@ def handle(s, a):
         )
     if cmd == "explorer":
         return dashboard.explorer(s)
-    if cmd in ("dashboard", "status"):
-        target = notifications.target(s) if cmd == "dashboard" else None
-        detail = target["task_id"] if target else getattr(a, "detail", None)
-        data = dashboard.status(s, True, detail=detail)
-        if cmd == "dashboard":
-            data["notification_target"] = target
-            data["notifications"] = notifications.status(s)
-            data["recurring"] = recurring.schedules(s)
-            data["notify_dir"] = str(s.notify)
-            if getattr(a, "timeline", None):
-                data["timeline"] = timeline.read(s, a.timeline, latest=a.timeline_limit)
-        return data
+    if cmd == "dashboard":
+        return dashboard.panel(
+            s,
+            detail=getattr(a, "detail", None),
+            request=getattr(a, "timeline", None),
+            latest=getattr(a, "timeline_limit", 40),
+        )
+    if cmd == "status":
+        return dashboard.status(s, True, detail=getattr(a, "detail", None))
     if cmd == "idea":
         return dashboard.idea(s, a.text)
     if cmd == "inbox":

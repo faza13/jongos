@@ -2528,3 +2528,41 @@ test('Inbox follows the visible conversation after a search or project change an
     assert.deepEqual(calls,Array(3).fill(['dashboard','--json']))
   }
 })
+
+test('Monitor explains why a queued QA pair needs two slots',async ()=>{
+  const limits={active_workers:0,available_workers:1,max_workers:1,version:1}
+  const {render}=await createPanel('Monitor',{limits,workers:[],
+    queue_plan:{reserved_for_review:0,ready:1,waiting_for_pair:true,waiting_for_qa:true,next_tasks:[]}})
+  render()
+  assert.ok(texts.some(t=>t.includes('dua slot') && t.includes('QA') && !t.includes('reviewer')))
+})
+
+test('Board distinguishes interrupted publication from cleanup after a decision', async ()=>{
+  const task={id:'tx',checkout:'/tmp/work',project:'api',state:'done',title:'Uji'}
+  const {view,render}=await createPanel('Board',{tasks:[task],workers:[],decisions:[]})
+  view.detail={id:'tx'}
+  const calls=[]
+  view.sync=(_,action)=>calls.push(action)
+  const click=id=>{clicks.get(id)(null,{notify(){}});render()}
+  render()
+  click('preview-diff')
+  const data={task_id:'tx',task_ids:['tx'],files:[],fingerprint:'plan',interrupted:'apply'}
+  calls[0].result(data)
+  render()
+  assert.ok(!clicks.has('apply-diff') && !clicks.has('reject-diff'))
+  click('rollback-diff')
+  assert.deepEqual(calls[1].args,['diff','tx','--rollback'])
+  calls[1].result({...data,rollback:true,can_restore:true,committed:false,fingerprint:'undo'})
+  render()
+  assert.ok(texts.includes('Batalkan perubahan parsial'))
+  const stale=clicks.get('restore-diff')
+  calls[1].result({...data,rollback:true,can_restore:true,committed:true,fingerprint:'clean'})
+  render()
+  assert.ok(texts.includes('Bersihkan sisa cadangan'))
+  stale(null,{notify(){}})
+  assert.equal(calls.length,2)
+  click('restore-diff')
+  assert.deepEqual(calls[2].args,['diff','tx','--restore','clean'])
+  calls[2].result({decision:'recovered',committed:true})
+  assert.equal(view.message,'Sisa cadangan dibersihkan.')
+})

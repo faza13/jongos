@@ -5,7 +5,7 @@ import secrets
 import sqlite3
 import subprocess
 import tempfile
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -479,8 +479,9 @@ class Store:
         qa_for=None,
         previous_task=None,
         planner_id=None,
+        _batch=None,
     ):
-        from . import profiles, testplan
+        from . import checkouts, profiles, testplan
 
         key = (slug(request_id), slug(project), slug(slice_id))
         details = (clean(brief), mode, encode(depends_on or []), job_for(job, slice_id))
@@ -488,8 +489,8 @@ class Store:
         if paths is not None:
             need(mode == "write", "Tugas baca tidak menerima paths")
             paths = scoped_paths(paths)
-        # A workflow creates its entire graph in one enclosing transaction.
-        with nullcontext() if self.db.in_transaction else self.tx():
+
+        def record(batch):
             self.project(project)
             existing = self.one(
                 "SELECT * FROM tasks WHERE request_id=? AND project=? AND slice_id=?",
@@ -535,7 +536,9 @@ class Store:
             need(isinstance(depends_on or [], list), "Dependensi harus daftar ID")
             for dep in depends_on or []:
                 self.task(dep)
-            tid = uid("t")
+            identity = ("revision", previous_task) if previous_task else ("slice", slice_id)
+            name = checkouts.key(request_id, project, identity)
+            tid = checkouts.task_id(self, name) if paths else uid("t")
             self.sql(
                 "INSERT INTO tasks(id,request_id,project,slice_id,title,mode,depends,job,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
                 (tid, *key, *details, now()),
@@ -566,9 +569,13 @@ class Store:
             if paths is not None:
                 from .operations import prepare_grant
 
-                grant = prepare_grant(self, task, self.project_base(project), paths, automatic=True)
+                grant = prepare_grant(
+                    self, task, self.project_base(project), paths, batch, automatic=True, name=name
+                )
                 return {**task, **grant, "paths": paths}
             return task
+
+        return checkouts.publish(self, request_id if paths else None, record, _batch)
 
     def change(self, tid, state, summary, target=None, *, event_kind=None, detail=None):
         if state in ("starting", "cancelled"):
@@ -600,10 +607,12 @@ class Store:
 
     def _scope_queued(self, tid, revision, paths):
         """Pin a previously unscoped write. Never replace a grant or an attempt."""
+        from . import checkouts
         from .operations import prepare_grant
 
         paths = scoped_paths(paths)
-        with self.tx():
+
+        def record(batch):
             task = self.task(tid)
             self._check_ready(task, revision)
             need(task["mode"] == "write" and not task["attempt_id"], "Bukan tugas tulis baru")
@@ -615,7 +624,9 @@ class Store:
                 )
                 return
             base = self.project_base(task["project"])
-            prepare_grant(self, task, base, paths, automatic=True)
+            prepare_grant(self, task, base, paths, batch, automatic=True)
+
+        checkouts.publish(self, tid, record)
 
     def reserve(self, tid, revision, *, paths=None):
         if paths is not None:

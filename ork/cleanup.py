@@ -5,10 +5,10 @@ import json
 import os
 import re
 import shutil
-import stat
 from pathlib import Path
 
 from . import folders, worktrees
+from .checkouts import _tree, _verify_git
 from .store import encode, need
 
 
@@ -72,91 +72,6 @@ def _protections(s, sessions):
         if row["active"] and row["task_id"]:
             reasons[row["task_id"]] = "Sesi masih aktif. Periksa ork status."
     return reasons
-
-
-def _tree(path, *, git=False):
-    """Measure regular files without following links. Bind replacements to a new preview."""
-    root = path.lstat()
-    need(stat.S_ISDIR(root.st_mode), "Periksa folder kerja. Symlink tidak diizinkan.")
-    need(root.st_dev == path.parent.stat().st_dev, "Periksa titik kait di folder kerja.")
-    size = 0
-    digest = hashlib.sha256()
-    pending = [path]
-    while pending:
-        current = pending.pop()
-        info = current.lstat()
-        need(info.st_dev == root.st_dev, "Periksa titik kait di dalam salinan.")
-        directory = stat.S_ISDIR(info.st_mode)
-        need(
-            directory or (stat.S_ISREG(info.st_mode) and info.st_nlink == 1),
-            "Periksa symlink, tautan keras atau berkas khusus dalam salinan.",
-        )
-        if current.name.casefold() == ".git":
-            need(git and current == path / ".git" and not directory, "Periksa repo Git bersarang.")
-        digest.update(
-            os.fsencode(current.relative_to(path))
-            + b"\0"
-            + str((info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_ctime_ns)).encode()
-        )
-        if directory:
-            pending.extend(sorted(current.iterdir()))
-        else:
-            size += info.st_size
-    return size, digest.hexdigest()
-
-
-def _verify_git(source, path, base, paths):
-    # Validate both directions before letting Git interpret the checkout's .git file.
-    admin = source / ".git" / "worktrees" / path.name
-    try:
-        registered = worktrees._mode(admin) is not None and admin.is_dir()
-    except ValueError:
-        registered = False
-    need(registered, "Periksa lokasi .git dan pendaftaran worktree di repo utama.")
-    _tree(admin)
-    need(
-        (path / ".git").read_bytes() == b"gitdir: " + os.fsencode(admin) + b"\n"
-        and (admin / "gitdir").read_bytes() == os.fsencode(path / ".git") + b"\n"
-        and (admin / "commondir").read_bytes() == b"../..\n",
-        "Pendaftaran worktree berbeda. Periksa git worktree list di repo sumber.",
-    )
-    need(
-        not any(
-            p.name in {"locked", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "sequencer"}
-            or p.name.startswith("rebase-")
-            or p.name.endswith(".lock")
-            for p in admin.iterdir()
-        ),
-        "Worktree terkunci atau operasi Git belum selesai. Periksa git status.",
-    )
-    git = worktrees._git
-    try:
-        diff = worktrees.verify_changes(path, base, paths)
-        flags = git(path, "ls-files", "-v", "-z").split(b"\0")
-        source_head, _ = worktrees._head(source)
-    except ValueError as exc:
-        raise ValueError("Git gagal memeriksa worktree. Periksa basis dan git status.") from exc
-    need(
-        diff["ok"] and not diff["changed_files"] and all(f.startswith(b"H ") for f in flags if f),
-        "Periksa HEAD, indeks dan perubahan lokal dengan git status --ignored. Amankan hasil dahulu.",
-    )
-    try:
-        commits = set(
-            git(path, "reflog", "show", "--format=%H", "HEAD").decode("ascii").splitlines()
-        )
-        commits.add(base)
-        if (admin / "ORIG_HEAD").exists():
-            commits.add(
-                git(path, "rev-parse", "--verify", "ORIG_HEAD^{commit}").decode("ascii").strip()
-            )
-        for commit in commits:
-            if commit != source_head:
-                git(source, "merge-base", "--is-ancestor", commit, source_head)
-    except ValueError as exc:
-        raise ValueError(
-            "Periksa git reflog. Ada commit yang belum terbukti masuk ke sumber."
-        ) from exc
-    return source_head
 
 
 def _overlaps(path, other):
@@ -229,6 +144,38 @@ def _inspect(home, row, reason, active, projects, *, recheck):
     return item
 
 
+def _unregistered(s):
+    """Report directory entries by name only. Never follow or reclaim them."""
+    parent = s.home / "checkouts"
+    if parent.is_symlink() or not parent.is_dir():
+        return
+    known = {row["checkout"] for row in s.rows("SELECT checkout FROM grants")}
+    pending = {}
+    for row in s.rows("SELECT value FROM metadata WHERE key GLOB 'checkout:*'"):
+        spec = json.loads(row["value"])
+        pending[spec["checkout"]] = spec
+    for path in sorted(parent.iterdir()):
+        if str(path) in known:
+            continue
+        spec = pending.get(str(path), {})
+        yield dict(
+            id=path.name,
+            checkout=str(path),
+            request_id=spec.get("request_id"),
+            project=spec.get("project"),
+            kind=spec.get("kind"),
+            state="preparing" if spec else "unregistered",
+            reason=(
+                "Persiapan belum selesai. Coba ulang permintaan yang sama."
+                if spec else "Tanpa izin tercatat. Periksa pemilik secara manual."
+            ),
+            revision=None,
+            removable=False,
+            size_bytes=None,
+            fingerprint=None,
+        )
+
+
 def _inventory(s, only=None):
     sessions = s.rows("""SELECT a.id,a.task_id,a.root,a.display_name,a.active,t.state
         FROM sessions a LEFT JOIN tasks t ON t.id=a.task_id ORDER BY a.id""")
@@ -260,6 +207,8 @@ def _inventory(s, only=None):
         _inspect(s.home, r, protected.get(r["id"]), active, projects, recheck=only is not None)
         for r in grants
     ]
+    if only is None:
+        items.extend(_unregistered(s))
     return sessions, items
 
 

@@ -107,7 +107,7 @@ Jika ingin memakai lagi terminal worker yang sudah selesai, nonaktifkan **Lepas 
 
 ### Saat slot penuh
 
-Periksa **Siap**, **Slot untuk reviewer** dan **Berikutnya** di kartu **Worker aktif**. Slot kosong yang disisihkan untuk reviewer belum tersedia bagi tugas biasa. [Aturan kapasitas](smart-queue.md#kapasitas-reviewer) menjelaskan cara membaca `queue_plan`.
+Periksa **Siap**, **Slot untuk reviewer** dan **Berikutnya** di kartu **Worker aktif**. Slot kosong yang disisihkan untuk reviewer belum tersedia bagi tugas biasa. [Aturan kapasitas](smart-queue.md#kapasitas-reviewer) menjelaskan cara membaca `queue_plan`. Bila muncul **Siapkan dua slot untuk pelaksana dan QA**, penulis menunggu hingga dua slot tersedia sekaligus. Menurunkan batas tidak menutup sesi yang sedang berjalan.
 
 Untuk sesi yang sudah selesai atau sudah melewati review dependensi, klik **Lepas sesi** di samping nama worker dan proyek. Periksa pilihan lalu klik **Ya, lepas** atau **Batal**. Pilihan hanya muncul untuk terminal siaga yang identitasnya terverifikasi dan tanpa proses yang menunggu. Jika gilirannya berubah, Ork mempertahankan sesi. Pelepasan menutup terminal dan bisa langsung menjalankan tugas berikutnya. MCP `release` milik Claudia hanya mengusulkan pelepasan manual dengan `confirmation_required=true`. Alat tersebut tidak mengubah pengaturan otomatis. Untuk menyetujui usulan, pilih **Ya, lepas** atau jalankan `ork release ID_SESI`. Salinan dan laporan tetap tersedia.
 

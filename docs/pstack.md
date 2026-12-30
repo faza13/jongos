@@ -27,6 +27,20 @@ Pada contoh pertama, hasil subagen muncul di sesi Codex. Pada contoh kedua, work
 
 Di percakapan Codex biasa, `$pstack-native`, `$poteto-mode` dan `$swarm` memakai mode native. Di sesi `pstack-herdr`, `$pstack-herdr` mengatur worker dan dua skill umum itu mengikuti mode Herdr. Jika konektor tidak tersedia, buka sesi baru dengan `pstack-herdr`. Jangan mengirim tugas yang sama dua kali. Claudia dan worker Ork tetap mengikuti peran masing-masing lewat MCP `ork`.
 
+## Autocomplete PStack di Codex CLI
+
+Di instalasi lokal ini, ketik `$pstack-` di kolom pesan Codex, lanjutkan dengan beberapa huruf nama skill, lalu tekan **Tab** untuk memasukkan pilihan yang disorot. Misalnya, ketik `$pstack-arch` lalu tekan **Tab**. Setelah muncul `$pstack-architect`, tambahkan tugasmu dan kirim pesan.
+
+| Contoh pesan | Hasil yang diharapkan |
+|---|---|
+| `$pstack-architect Rancang batas modul notifikasi tanpa mengubah kode.` | Codex mengusulkan pembagian tanggung jawab dan antarmuka modul. |
+| `$pstack-blast-radius Periksa bagian lain yang terdampak perubahan ini.` | Codex menelusuri pemanggil dan memeriksa risiko regresi. |
+| `$pstack-tdd Buat tes regresi untuk bug ini sebelum memperbaikinya.` | Codex menunjukkan tes yang gagal sebelum perbaikan dan hasil uji ulang. |
+
+Setiap nama di [katalog PStack](https://github.com/cursor/plugins/tree/af458a9b16b38f5777f6961c27cd628910380dfa/pstack/skills) mendapat awalan `pstack-` di `~/.agents/skills/`. Misalnya, `$pstack-unslop` menyunting tulisan, sedangkan `$unslop` lokal menangani desain UI. Entri baru memakai panduan asli di `~/.local/share/pstack-native/upstream/skills/`. Pertahankan folder itu agar referensi dan playbook tetap terbaca. Jika saran belum muncul di sesi lama, buka sesi Codex baru dan coba `/skills`.
+
+Pendaftaran ini berlaku untuk akun pengguna di semua proyek. Paket otomasi Benny dikecualikan. Di profil worker dan pada `pstack_read` di Ork, tetap gunakan nama asli seperti `architect`.
+
 ## Coba pada proyek latihan
 
 Gunakan alias `latihan` dari [panduan penggunaan](panduan-penggunaan.md). Tulis di tab Claudia.

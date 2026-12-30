@@ -130,6 +130,18 @@ Sediakan sedikitnya dua slot. Buat kedua tahap sebelum penulis mulai. Contoh ini
 3. QA membaca `dependency_results`, mengakui arahan dan menjalankan `run_scenario`. Untuk mengulang dari CLI, pakai `ork verify run TASK_QA form.save`. Bukti mencantumkan penulis dan percobaan QA. Bila isi atau arahan penulis berubah, siapkan ulang salinan dan ulangi QA.
 4. Periksa bukti sebelum laporan `PASS` dan review. Perubahan isi salinan QA, build yang berbeda dan PNG hilang menahan kelulusan. Jika QA perlu menguji ulang dalam sesi yang sama, ikuti [alur perbaikan sebelum laporan akhir](#mengizinkan-perbaikan-satu-tugas). Untuk laporan akhir, gunakan `ISSUES` jika masih ada masalah atau `BLOCKED` jika ada hambatan.
 
+## Bukti laporan baca
+
+Untuk tugas baca, isi `changed_files=[]`. Laporan `PASS` dan `ISSUES` memerlukan `evidence` berisi jalur file relatif, baris dan temuan, atau setidaknya satu pemeriksaan yang benar-benar lulus. Laporan `PASS` juga ditolak bila ada cek `FAIL`. Tugas reviewer independen tetap mengikuti [syarat review kode](review.md).
+
+Misalnya, saat tes gagal pada baris pertama `data.txt`, kirim `ISSUES`, catat cek `FAIL` dan sertakan bukti berikut dalam `evidence`.
+
+```json
+[{"path":"data.txt","line":1,"finding":"Status masih pending setelah penyimpanan."}]
+```
+
+Bila Ork menolak laporan karena bukti kosong, tugas masih `running`. Lengkapi bukti dan ulangi `submit_report` dengan ID yang sama. Jika tidak dapat memverifikasi, laporkan `BLOCKED` dan jelaskan kendalanya. Jangan membuat cek lulus fiktif. Review tetap memeriksa sumber, basis dan kriteria wajib. Untuk laporan lama yang terlanjur masuk `review`, lihat [cara meminta revisi](recovery.md#meminta-revisi-saat-tugas-ditinjau).
+
 ## Kapan agen langsung melanjutkan
 
 Claudia dan worker melanjutkan pekerjaan tanpa meminta persetujuan cek ulang bila hasil aktual cocok 100% dengan seluruh kriteria yang diminta. Pada [permintaan cek ulang di Inbox](kolaborasi.md#persetujuan-cek-ulang-pengujian-dan-qa), Ork juga memeriksa bukti yang tersimpan untuk rencana tugas.

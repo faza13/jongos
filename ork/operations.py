@@ -1,12 +1,12 @@
 import sqlite3
 from pathlib import Path
 
-from . import connectors, worktrees
+from . import checkouts, connectors
 from .store import encode, need
 
 
 def approve_scope(s, tid, revision, base, paths):
-    with s.tx():
+    def record(batch):
         t = s.task(tid)
         need(
             t["mode"] == "write" and t["state"] == "queued" and t["revision"] == revision,
@@ -22,22 +22,38 @@ def approve_scope(s, tid, revision, base, paths):
                 "Persetujuan sebelumnya berbeda",
             )
             return old
-        return prepare_grant(s, t, base, paths, automatic=False)
+        return prepare_grant(s, t, base, paths, batch, automatic=False)
+
+    return checkouts.publish(s, tid, record)
 
 
-def prepare_grant(s, task, base, paths, *, automatic):
-    """Prepare exactly one checkout inside the caller's SQLite transaction."""
-    need(s.db.in_transaction and task["mode"] == "write", "Tugas tulis tidak cocok")
+# Older Store instances can still import this module lazily during a live session.
+_LEGACY = object()
+
+
+def prepare_grant(s, task, base, paths, batch=_LEGACY, *, automatic, name=None):
+    """Record the grant and its physical prerequisites in the owner's batch."""
+    need(
+        batch is not None and s.db.in_transaction and task["mode"] == "write",
+        "Tugas tulis tidak cocok",
+    )
     from . import testplan
 
     tid = task["id"]
     if not testplan.plan(s, tid):
         testplan.pin(s, task, paths)
     project = s.project(task["project"])
-    root = Path(project["root"])
-    parent = s.home / "checkouts"
-    parent.mkdir(mode=0o700, exist_ok=True)
-    dest = parent / tid
+    dest = s.home / "checkouts" / tid
+    spec = {
+        "id": tid,
+        "request_id": task["request_id"],
+        "project": task["project"],
+        "root": project["root"],
+        "kind": project["kind"],
+        "base": base,
+        "paths": paths,
+        "checkout": str(dest),
+    }
     approval = "automatic" if automatic else "manual"
     s.sql(
         "INSERT INTO grants(task_id,base_sha,paths,checkout,approval) VALUES(?,?,?,?,?)",
@@ -49,14 +65,11 @@ def prepare_grant(s, task, base, paths, *, automatic):
         s.event(
             tid, "grant", "Salinan siap" if project["kind"] == "folder" else "Worktree siap", "lead"
         )
-    grant = s.one("SELECT * FROM grants WHERE task_id=?", tid)
-    if project["kind"] == "folder":
-        from .folders import prepare
-
-        prepare(root, base, paths, dest)
+    if batch is _LEGACY:
+        checkouts.prepare(spec)
     else:
-        worktrees.prepare(root, base, paths, dest)
-    return grant
+        batch[name or checkouts.key(tid)] = spec
+    return s.one("SELECT * FROM grants WHERE task_id=?", tid)
 
 
 def sync_items(s, source, scope, rows=None, public=False):
