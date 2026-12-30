@@ -45,6 +45,54 @@ menampilkan peringatan versi lama dan tombol **Perbarui Claudia**. Jendela
 Herdr tidak tersedia saat pemeriksaan akhir sehingga tampilan langsung
 belum diperiksa.
 
+### Uji langsung setelah pemasangan 468dcff
+
+Pada 30 Desember 2026, seluruh 18 berkas panel dan layout terpasang cocok
+dengan sumber `468dcff`. Herdr menampilkan Claudia **Siaga** dan tidak
+melaporkan galat layout. Sebanyak 96 tes Node memakai modul terpasang
+dengan antarmuka simulasi.
+
+**Claudia harian.** Sebelum pembaruan, sesi terverifikasi memakai label
+`mp4` tanpa sidik versi dan `runtime_current=false`. Saat Claudia siaga dan
+kotak pesan kosong, operator menjalankan `ork start --refresh --refresh-target`
+dengan target dari `ork status`. Terminal berganti dari `t59` ke `t5b`.
+Nilai versi sempat `null`, lalu menjadi `true` setelah MCP baru terdaftar.
+Claudia membaca `status` dan `next_events` melalui MCP Ork. ID percakapan
+dan seluruh 1.460.832 byte awal riwayat cocok dengan cadangan. Enam tugas,
+12 laporan, lima keputusan, tiga izin tulis, lima catatan sesi worker dan 61
+catatan pengiriman tetap sama. Tidak ada worker harian aktif.
+
+**Uji terisolasi.** Pada Herdr Core terpisah, Claudia Codex menjadwalkan
+tiga worker baca untuk `mcp-live-468dcff`. Ketiganya terdaftar dan bekerja
+bersamaan dalam 42 dari 334 pengamatan. Claudia meninjau tiga laporan dan
+ketiga tugas selesai. Sembilan tes regresi yang dijalankan worker memakai
+terminal simulasi. Pemeriksaan berikut menggunakan proses Codex dan MCP
+yang benar-benar berjalan.
+
+Selama keempat agen bekerja, perubahan pada modul bersama atau panduan
+PStack membuat keempatnya terbaca lama. Perubahan panduan satu peran hanya
+memengaruhi peran itu. Perubahan terpisah pada README, tes atau JavaScript
+panel tidak mengubah status versi. PID keempat agen tetap sama dan tidak
+ada target pembaruan untuk agen yang sedang bekerja.
+
+Setelah tugas selesai, operator mengganti panduan worker di salinan uji
+dan memperbarui hanya BE. Pada lima pemeriksaan berikut, hasil `status`
+dari MCP Claudia cocok dengan `ork status` dan `ork dashboard --json`.
+Semua terminal tetap terverifikasi. Kolom menunjukkan `runtime_current`.
+
+| Keadaan salinan uji | Claudia | BE | DEVOPS | DATA |
+|---|---|---|---|---|
+| Hanya BE sudah memuat panduan baru | true | true | false | false |
+| Panduan semula dikembalikan | true | false | true | true |
+| BE dimuat ulang dengan panduan semula | true | true | true | true |
+| Kode Python bersama berubah | false | false | false | false |
+| Kode Python dipulihkan | true | true | true | true |
+
+Kedua pembaruan BE mempertahankan percakapan, penugasan dan isi laporan.
+Sesudah sumber pulih, `refresh-worker` menolak target lama tanpa menutup
+terminal. Semua sesi latihan ditutup setelah siaga dan kotak pesan kosong.
+Core harian tetap berjalan.
+
 ## Regresi arsitektur lokal
 
 Dari root sumber Ork, gunakan Python 3.12 atau lebih baru dan Git lokal. Jalankan ketiga tahap dengan satu perintah.
