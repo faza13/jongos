@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ork import changes, jobs
+from ork import diff_publish, jobs
 from tests import test_changes
 
 _CRASH = """
@@ -41,7 +41,7 @@ elif point in ("manifest", "planned"):
     os.replace = interrupt
 elif point == "published":
     def trace(frame, event, arg):
-        if event == "line" and frame.f_globals.get("__name__") == "ork.changes":
+        if event == "line" and frame.f_globals.get("__name__") == "ork.diff_publish":
             if (root / "nested/sub").is_dir():
                 os._exit(73)
         return trace
@@ -195,14 +195,14 @@ class DirectoryRecovery(unittest.TestCase):
 
     def test_competing_mkdir_is_not_replaced(self):
         token = self.reviewed("notes")
-        rename = changes._rename_directory
+        rename = diff_publish._rename_directory
 
         def race(backup_fd, parent, part):
             self.nested.mkdir()
             self.identity = self.nested.stat()
             rename(backup_fd, parent, part)
 
-        with patch.object(changes, "_rename_directory", race), self.assertRaises(ValueError):
+        with patch.object(diff_publish, "_rename_directory", race), self.assertRaises(ValueError):
             self.diff("--apply", token)
         self.assertTrue(os.path.samestat(self.identity, self.nested.stat()))
         self.assertEqual(list(self.nested.iterdir()), [])

@@ -8,7 +8,16 @@ from pathlib import Path
 from threading import Thread
 from types import SimpleNamespace
 
-from . import changes, checkouts, conflicts, evidence, folders, scheduler, workflow, worktrees
+from . import (
+    checkouts,
+    conflicts,
+    diff_publish,
+    evidence,
+    folders,
+    scheduler,
+    workflow,
+    worktrees,
+)
 from .common import clean, encode, need, now, slug, uid, unique_keys
 
 
@@ -71,7 +80,7 @@ def _assemble(s, group, base, *, pending_qa=None):
         project = s.project(alias)
         grant = s.one("SELECT * FROM grants WHERE task_id=?", task["id"])
         view = {"files": [], "violations": []}
-        edits = changes._inspect(s, task, grant, project, view)
+        edits = diff_publish.inspect_edits(s, task, grant, project, view)
         need(not view["violations"], " ".join(view["violations"]))
         paths = json.loads(grant["paths"])
         scopes.append((task["id"], project["root"], paths))

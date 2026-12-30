@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import changes, dependencies, hc, reviews
+from . import dependencies, diff_publish, hc, reviews
 from .common import clean, encode, need
 from .sources import read_snapshot
 
@@ -40,7 +40,7 @@ def _workspace(s, task, old):
             grant["checkout"] == old["root"] and grant["base_sha"] == base,
             "Izin tulis atau lokasi kerja berubah.",
         )
-        view, _, edits, _ = changes._preview(s, tid)
+        view, _, edits, _ = diff_publish.preview(s, tid)
         need(
             not view.get("decision") and not view["violations"],
             " ".join(view["violations"]) or "Diff sudah diputuskan.",

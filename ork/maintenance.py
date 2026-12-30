@@ -12,7 +12,7 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import changes, hc, limits, scheduler
+from . import diff_files, diff_publish, hc, limits, scheduler
 from .common import encode, need, uid
 from .maintenance_checks import run_checks
 
@@ -111,7 +111,7 @@ def _authorize(s, sid):
 
 def _package(root):
     """Read the exact package, excluding Git metadata, local state and unlisted files."""
-    manifest = changes._file(root, "SHA256SUMS")
+    manifest = diff_files._file(root, "SHA256SUMS")
     need(manifest, "SHA256SUMS tidak ditemukan.")
     files = {"SHA256SUMS": manifest}
     for row in manifest.data.decode().splitlines():
@@ -123,7 +123,7 @@ def _package(root):
             and name not in files,
             "Jalur paket Ork tidak valid.",
         )
-        file = changes._file(root, name)
+        file = diff_files._file(root, name)
         need(file and file.digest() == digest, f"Periksa SHA256SUMS untuk {name}.")
         files[name] = file
     need(
@@ -196,7 +196,7 @@ def _install(s, sid, grant):
             )
         else:
             need(file.mode == original.mode, "Pertahankan izin berkas asli.")
-        edits.append(changes._Edit(name, original, file))
+        edits.append(diff_files._Edit(name, original, file))
     names = [e.path for e in edits]
     need("docs/riwayat-pengembangan.md" in names, "Catat perbaikan di riwayat pengembangan.")
     # Test a private copy of the exact bytes to publish. No unlisted draft file can
@@ -211,7 +211,7 @@ def _install(s, sid, grant):
         need(
             _package(folder) == after and _package(hc.ROOT) == before, "Berkas berubah selama tes."
         )
-        with changes.publish_files(hc.ROOT, edits):
+        with diff_publish.publish_files(hc.ROOT, edits):
             subprocess.run(
                 [sys.executable, "-I", "-B", "install.py", "--verified-package", digest],
                 cwd=hc.ROOT,

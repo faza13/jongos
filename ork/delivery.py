@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import quote
 
-from . import changes, conflicts, connectors, evidence, worktrees
+from . import conflicts, connectors, diff_files, diff_publish, evidence, worktrees
 from .common import clean, encode, need, slug
 from .sources import git_environment
 
@@ -114,7 +114,7 @@ def _review(s, task, root, base, entries):
         "Basis atau asal worktree berubah.",
     )
     proof = {"result_sha256": hashlib.sha256(payload).hexdigest()}
-    changes._integration(s, task, payload, proof)
+    diff_publish.check_integration(s, task, payload, proof)
     row = s.one("SELECT body FROM reports WHERE id=?", result["report_id"])
     report = json.loads(row["body"])
     decision = s.one("SELECT value FROM metadata WHERE key=?", "diff:" + tid, optional=True)
@@ -134,10 +134,10 @@ def _review(s, task, root, base, entries):
     parts = [encode([tid, task["attempt_id"], base, row["body"]])]
     edits = []
     for name in paths:
-        after = changes._file(checkout, name)
+        after = diff_files._file(checkout, name)
         content = [stat.S_IFREG | after.mode, after.digest()] if after else None
         parts.append(encode([name, content]))
-        current = changes._file(root, name)
+        current = diff_files._file(root, name)
         before = current
         if receipt:
             saved = s.one(
@@ -149,11 +149,11 @@ def _review(s, task, root, base, entries):
                 f"{name} berubah setelah penerapan.",
             )
             before = (
-                changes._File(saved["mode"], saved["content"])
+                diff_files._File(saved["mode"], saved["content"])
                 if saved["content"] is not None
                 else None
             )
-        edit = changes._git_edit(root, entries, changes._Edit(name, before, after))
+        edit = diff_publish.git_edit(root, entries, diff_files._Edit(name, before, after))
         need(not receipt or edit.after == current, "Isi penerapan berbeda dari hasil review.")
         edits.append(edit)
     need("".join(parts).encode() == payload, "Isi berubah saat dibaca. Periksa hasil review.")

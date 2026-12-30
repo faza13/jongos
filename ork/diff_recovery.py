@@ -8,7 +8,7 @@ import uuid
 from contextlib import ExitStack, nullcontext
 from pathlib import Path
 
-from . import folders
+from . import diff_publish, folders
 from .common import encode, need, slug
 from .diff_files import (
     _check_head,
@@ -77,7 +77,7 @@ def _checkpoint(s, token, edits):
         )
 
 
-def run(s, args, decide):
+def run(s, args):
     tid = slug(args.id)
     alias = s.task(tid)["project"]
     key = "diff-pending:" + alias
@@ -93,7 +93,7 @@ def run(s, args, decide):
                 tid in plan["task_ids"]
                 and (args.rollback or args.restore is not None)
                 and not args.group,
-                f'Periksa operasi terputus dengan ork diff {plan["task_ids"][0]} --rollback.',
+                f"Periksa operasi terputus dengan ork diff {plan['task_ids'][0]} --rollback.",
             )
             with s.tx() if args.restore is not None else nullcontext():
                 return _recover(s, key, plan, tid, args.restore)
@@ -102,10 +102,10 @@ def run(s, args, decide):
             if last.get("fingerprint") == args.restore:
                 return last
         if args.rollback or args.reject is not None:
-            return decide(s, args)
+            return diff_publish.decide(s, args)
 
         # Validate again after committing the checkpoint. Nothing has moved yet.
-        view, root, edits = decide(s, args)
+        view, root, edits = diff_publish.decide(s, args)
         info = root.stat()
         backup = root / (".ork-diff-" + uuid.uuid4().hex)
         plan = {
@@ -132,7 +132,7 @@ def run(s, args, decide):
             _checkpoint(s, plan["token"], edits)
             s.sql("INSERT INTO metadata VALUES(?,?)", (key, encode(plan)))
         try:
-            return decide(s, args, backup)
+            return diff_publish.decide(s, args, backup)
         finally:
             # An incomplete undo or cleanup must retain the journal for inspection.
             if not os.path.lexists(backup):
@@ -359,5 +359,5 @@ def _recover(s, key, plan, tid, expected):
         "fingerprint": fingerprint,
     }
     s.sql("INSERT OR REPLACE INTO metadata VALUES(?,?)", ("diff-recovered:" + tid, encode(result)))
-    s.event(tid, "diff_recovered", f'Pemulihan operasi {plan["interrupted"]} · {fingerprint}')
+    s.event(tid, "diff_recovered", f"Pemulihan operasi {plan['interrupted']} · {fingerprint}")
     return result

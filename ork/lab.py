@@ -10,7 +10,16 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import catalog_data, changes, folders, lab_runtime, probe_files, testplan, worktrees
+from . import (
+    catalog_data,
+    diff_files,
+    diff_publish,
+    folders,
+    lab_runtime,
+    probe_files,
+    testplan,
+    worktrees,
+)
 from .common import clean, encode, need, now, slug, uid, unique_keys
 from .lab_data import _digest, _get, _identity, regressions, reviewed
 
@@ -30,7 +39,7 @@ __all__ = [
 
 def _load(s, run_id):
     record = _get(s, "lab:" + slug(run_id))
-    file = changes._read(s.home / f"lab-{run_id}.json")
+    file = diff_files._read(s.home / f"lab-{run_id}.json")
     need(
         file and not file.mode & 0o077 and file.digest() == record["sha256"],
         "Bukti lab hilang atau berubah.",
@@ -126,7 +135,7 @@ def _source(s, task, base_only):
         need(grant["base_sha"] == base, "Basis tugas berubah.")
         if not base_only:
             view = {"violations": [], "files": []}
-            edits = changes._inspect(s, task, grant, project, view)
+            edits = diff_publish.inspect_edits(s, task, grant, project, view)
             need(not view["violations"], " ".join(view["violations"]))
     return root, base, edits
 

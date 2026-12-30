@@ -31,7 +31,9 @@ memeriksa batas impor dan hasil saat penulisan gagal.
 [Antrean](../ork/queue_dispatch.py) menerima fungsi peluncuran worker dari
 pemanggil. Pemeriksaan identitas terminal, batas worker dan pemakaian
 anggaran bisa berjalan tanpa mengimpor peluncur. Inspeksi dan pemulihan
-diff berbagi [operasi berkas](../ork/diff_files.py).
+diff berbagi [operasi berkas](../ork/diff_files.py). [Publikasi perubahan](../ork/diff_publish.py)
+terpisah dari perintah CLI agar proses yang sudah berjalan tetap bisa
+memanggil `diff_recovery.run(s, args)` dengan dua argumen.
 
 Pembacaan katalog, hasil lab dan validasi rencana QA terpisah dari
 eksekusi. [Mesin browser](../ork/browser.py) menerima tugas yang sudah
