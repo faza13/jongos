@@ -10,7 +10,7 @@ Gambar simulasi ini menunjukkan Monitor sebelum pilihan **Lepas otomatis** terse
 
 Klik judul **Worker aktif**, **Komputer**, **Pengaturan tugas** atau **Penggunaan Codex** untuk melipat atau membuka bagian itu. Di dalam **Penggunaan Codex**, kamu juga bisa melipat **Token Ork** dan, bila ada, **Anggaran token**. Semua bagian terbuka saat panel pertama dimuat. Pilihan bertahan selama panel aktif, termasuk ketika data diperbarui atau kamu berpindah tab. Pemantauan tetap berjalan saat bagian dilipat.
 
-Melipat **Worker aktif** membatalkan pilihan **Perbarui worker** atau **Lepas sesi** yang belum dikonfirmasi. Draf batas worker tetap tersedia sampai kamu memilih **Simpan** atau **Batal**. Melipat **Pengaturan tugas** menutup pilihan model dan membatalkan konfirmasi penghapusan salinan yang belum dijalankan.
+Melipat **Worker aktif** membatalkan pilihan **Perbarui worker**, **Lanjutkan QA** atau **Lepas sesi** yang belum dikonfirmasi. Draf batas worker tetap tersedia sampai kamu memilih **Simpan** atau **Batal**. Melipat **Pengaturan tugas** menutup pilihan model dan membatalkan konfirmasi penghapusan salinan yang belum dijalankan.
 
 ## Pengaturan tugas
 
@@ -101,15 +101,37 @@ MCP Claudia yang terdaftar dan terverifikasi memeriksa sesi saat menunggu panggi
 | Claudia, tugas aktif, terhambat atau menunggu keputusan | Pertahankan sesi. |
 | Registrasi, konfirmasi arahan, pesan, keputusan atau pembaruan belum selesai | Tunggu pemeriksaan berikutnya. |
 
-Ork memeriksa tampilan kotak input dua kali secara lokal melalui `hc read --json`. Herdr dapat menandai giliran sebagai dibaca. Ork tidak menyimpan salinan layar. Ork hanya melanjutkan bila layar lengkap menunjukkan penanda kosong `Ask Codex to do anything` pada posisi yang dikenali. Draf, tampilan lain atau perubahan identitas terminal, giliran maupun revisi tugas saat diperiksa membuat sesi tetap aktif.
+Ork memeriksa tampilan kotak input dua kali secara lokal melalui `hc read --json`. Herdr dapat menandai giliran sebagai dibaca. Ork tidak menyimpan salinan layar. Ork hanya melanjutkan bila layar lengkap menunjukkan penanda kosong `Ask Codex to do anything` pada posisi yang dikenali. Bagian bawah layar boleh terdiri dari empat atau lima baris jika judul sesi terbungkus. Baris terakhir harus menampilkan petunjuk pintasan Codex. Draf, tampilan lain atau perubahan identitas terminal, giliran maupun revisi tugas saat diperiksa membuat sesi tetap aktif.
 
-Jika ingin memakai lagi terminal worker yang sudah selesai, nonaktifkan **Lepas otomatis** dan tunggu sampai pengaturan tersimpan. Herdr memisahkan pemeriksaan terakhir dari perintah menutup terminal. Teks yang baru diketik di sela keduanya bisa hilang. [Periksa sesi yang belum dilepas](recovery.md#saat-slot-worker-penuh).
+Jika ingin memakai lagi terminal worker yang sudah selesai, minta Claudia mempertahankan sesi itu, nonaktifkan **Lepas otomatis** dan tunggu sampai pengaturan tersimpan. Herdr memisahkan pemeriksaan terakhir dari perintah menutup terminal. Teks yang baru diketik di sela keduanya bisa hilang. [Periksa sesi yang belum dilepas](recovery.md#saat-slot-worker-penuh).
+
+### Penilaian Claudia saat worker macet
+
+Claudia boleh melepas satu worker Codex yang tertinggal tanpa meminta persetujuan lagi, termasuk ketika **Lepas otomatis** nonaktif. Keputusan ini dilakukan saat Claudia menangani pekerjaan. Pemeriksaan berkala tetap hanya menutup sesi hidup pada tugas `done`, `failed` dan `cancelled` bila opsi otomatis aktif.
+
+Contoh permintaan kepada Claudia
+
+> Periksa worker yang masih memakai slot pada permintaan ini. Kalau sesinya macet dan tidak perlu dipakai lagi, lepaskan dan rangkum apa yang masih perlu dikerjakan.
+
+Claudia memeriksa **Linimasa**, progres, laporan bila ada, dependensi dan rencana tindak lanjut. Status siaga saja belum cukup untuk menyimpulkan sesi macet. Jika kamu masih membutuhkan percakapan yang sama, beri tahu Claudia sebelum sesi dilepas. Pertahankan sesi untuk revisi atau uji ulang yang sudah direncanakan.
+
+| Status tugas sebelum dilepas | Setelah pelepasan oleh Claudia |
+|---|---|
+| `starting` atau `running` | Menjadi `blocked`. Periksa alasan dan progres sebelum [serah terima](serah-terima.md). |
+| `needs_decision` | Sesi dipertahankan selama masih ada keputusan atau arahan tertunda. Bila hanya status yang tertinggal dan sesi dilepas, tugas menjadi `blocked`. |
+| `blocked` | Tetap terhambat. Laporan dan salinan yang ada tetap tersimpan. |
+| `review` | Tetap menunggu review. Periksa laporan seperti biasa. Revisi melalui sesi yang ditutup tidak tersedia lagi. |
+| `done`, `failed` atau `cancelled` | Status akhir tetap sama. |
+
+**Syarat terminal.** Ork mencocokkan sesi terdaftar, percobaan, identitas terminal, giliran, revisi tugas dan ID laporan. Terminal harus `idle` atau `done`, tanpa dialog atau proses tertunda. Ork memeriksa dua kali bahwa kotak input Codex kosong. Jika pekerjaannya masih berjalan di terminal, input tidak terbaca, ada verifikasi yang berjalan, keputusan, pesan, arahan atau pembaruan yang belum selesai, Ork mempertahankan sesi. Sesi awal yang sudah terdaftar dan siaga tetapi belum mengakui penugasan pertama bisa dinilai Claudia. Untuk Claude Code dan AGY, periksa terminal dan gunakan pelepasan manual.
+
+**Kontrak MCP.** Claudia mengambil `session_id`, `release_turn` dan `release_target` dari satu worker di `status` terbaru. Ia memanggil `release` dengan `attempt_id` berisi `session_id`, kedua nilai tersebut, dan `reason` berisi penilaian maksimal 500 karakter tanpa rahasia. Respons sukses memuat `closed`, `task_id`, `task_state` dan `confirmation_required=false`. Di **Board → Detail tugas → Linimasa**, cari *dilepas Claudia* dan alasannya. Jika hasil tidak pasti, periksa ulang status sebelum bertindak. Smart Queue dapat segera mengisi slot. Pelepasan tidak menyetujui laporan, mengubah izin, atau menambah jatah perbaikan.
 
 ### Saat slot penuh
 
 Periksa **Siap**, **Slot untuk reviewer** dan **Berikutnya** di kartu **Worker aktif**. Slot kosong yang disisihkan untuk reviewer belum tersedia bagi tugas biasa. [Aturan kapasitas](smart-queue.md#kapasitas-reviewer) menjelaskan cara membaca `queue_plan`. Bila muncul **Siapkan dua slot untuk pelaksana dan QA**, penulis menunggu hingga dua slot tersedia sekaligus. Menurunkan batas tidak menutup sesi yang sedang berjalan.
 
-Untuk sesi yang sudah selesai atau sudah melewati review dependensi, klik **Lepas sesi** di samping nama worker dan proyek. Periksa pilihan lalu klik **Ya, lepas** atau **Batal**. Pilihan hanya muncul untuk terminal siaga yang identitasnya terverifikasi dan tanpa proses yang menunggu. Jika gilirannya berubah, Ork mempertahankan sesi. Pelepasan menutup terminal dan bisa langsung menjalankan tugas berikutnya. MCP `release` milik Claudia hanya mengusulkan pelepasan manual dengan `confirmation_required=true`. Alat tersebut tidak mengubah pengaturan otomatis. Untuk menyetujui usulan, pilih **Ya, lepas** atau jalankan `ork release ID_SESI`. Salinan dan laporan tetap tersedia.
+Untuk tugas selesai, tugas dengan review dependensi atau tugas terhambat dengan laporan aktif, klik **Lepas sesi** di samping nama worker dan proyek. Periksa pilihan lalu klik **Ya, lepas** atau **Batal**. Pilihan hanya muncul untuk terminal siaga yang identitasnya terverifikasi dan tanpa proses yang menunggu. Jika gilirannya berubah, Ork mempertahankan sesi. Pelepasan menutup terminal dan bisa langsung menjalankan tugas berikutnya. Untuk tugas selesai atau yang sudah melewati review dependensi, panggilan MCP `release` dengan `attempt_id` saja tetap berupa usulan manual dengan `confirmation_required=true`. Alat tersebut tidak mengubah pengaturan otomatis. Untuk menyetujui usulan, pilih **Ya, lepas** atau jalankan `ork release ID_SESI`. Salinan dan laporan tetap tersedia.
 
 Satu sesi worker aktif memakai satu slot, termasuk saat menunggu keputusan, ditinjau atau sudah selesai tetapi belum dilepas. Claudia tidak memakai slot. Menurunkan batas dari enam ke dua saat tiga worker aktif mempertahankan ketiganya. Tugas baru bisa mulai saat jumlah sesi aktif turun di bawah dua. Lihat `ork status`. Jika sudah tidak diperlukan, lepaskan sesi siaga yang sudah selesai atau sudah melalui **Review dependensi** dengan `ork release ID_SESI`.
 

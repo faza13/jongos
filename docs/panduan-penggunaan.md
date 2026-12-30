@@ -278,7 +278,13 @@ Gunakan `ork project add ALIAS PATH --no-git` seperti pada latihan. Pilih folder
 
 Buka **Herdr → Ork → Monitor**. Pilih **Worker aktif → Atur batas**, gunakan **−** atau **+**, lalu tekan **Simpan**. Misalnya, ubah **Maksimum worker** dari 4 ke 6. Jika satu worker aktif, angka menjadi **1 / 6** dengan lima slot tersedia. Claudia tidak memakai slot. **Batal** membuang perubahan. Batas berlaku untuk semua proyek di lokasi data Ork yang sama.
 
-Untuk membebaskan slot tanpa konfirmasi per sesi, simpan draf worker dan pastikan Claudia sudah memakai versi terbaru. Pilih **Monitor → Worker aktif → Atur batas → Lepas otomatis → Aktifkan → Simpan** atau jalankan `ork limits --auto-release on`. Pilihan ini awalnya nonaktif. Worker Codex siaga dengan tugas `done`, `failed` atau `cancelled` dapat langsung ditutup, termasuk sesi yang sudah ada. Tugas yang masih ditinjau atau terhambat tetap terbuka. Smart Queue dapat langsung memakai slotnya. Untuk menonaktifkan, jalankan `ork limits --auto-release off`. [Syarat dan contoh hasil](monitor.md#melepas-sesi-secara-otomatis).
+Untuk membebaskan slot tanpa konfirmasi per sesi, simpan draf worker dan pastikan Claudia sudah memakai versi terbaru. Pilih **Monitor → Worker aktif → Atur batas → Lepas otomatis → Aktifkan → Simpan** atau jalankan `ork limits --auto-release on`. Pilihan ini awalnya nonaktif. Worker Codex siaga dengan tugas `done`, `failed` atau `cancelled` dapat langsung ditutup, termasuk sesi yang sudah ada. Pemeriksaan otomatis mempertahankan sesi yang masih ditinjau atau terhambat. Smart Queue dapat langsung memakai slotnya. Untuk menonaktifkan, jalankan `ork limits --auto-release off`. [Syarat dan contoh hasil](monitor.md#melepas-sesi-secara-otomatis).
+
+Jika worker Codex tampak macet, Claudia bisa [menilai dan melepas sesi siaga](monitor.md#penilaian-claudia-saat-worker-macet) tanpa persetujuan tambahan, apa pun status tugasnya. Contoh pesan kepada Claudia
+
+> Periksa progres terakhir worker pada permintaan ini. Lepaskan sesi yang macet jika sudah tidak diperlukan. Pertahankan sesi QA yang akan diuji ulang.
+
+Buka **Board → Detail tugas → Linimasa** untuk melihat alasan pelepasan. Tugas yang belum dilaporkan menjadi **Terhambat**. Untuk laporan QA terhambat dengan sesi yang masih siaga, pilih **Monitor → Worker aktif → Lanjutkan QA → Ya, lanjutkan** setelah kendala diatasi. Jika memilih **Lepas sesi → Ya, lepas**, lanjutkan pekerjaan melalui [Serah terima](serah-terima.md).
 
 Perintah berikut menampilkan pengaturan, mengubah batas menjadi enam worker dengan ambang disk dan CPU masing-masing 90%, lalu memeriksa kondisi komputer dan penggunaan Codex.
 

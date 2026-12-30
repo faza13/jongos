@@ -6,6 +6,18 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Pelepasan worker macet berdasarkan penilaian Claudia
+
+Sebelumnya Monitor menyembunyikan pilihan pelepasan untuk laporan terhambat. Claudia hanya bisa mengusulkan pelepasan manual. Akibatnya, worker yang sudah siaga bisa terus memakai slot ketika status tugas belum final.
+
+Sekarang [Claudia dapat menilai sesi Codex yang macet](monitor.md#penilaian-claudia-saat-worker-macet) dan memanggil MCP `release` dengan alasan, giliran dan identitas dari status terbaru. Ork memeriksa ulang revisi, laporan, terminal, draf dan pekerjaan tertunda. Tugas yang belum dilaporkan menjadi terhambat. Laporan, status review, hasil akhir dan salinan tetap tersimpan. Pemeriksaan berkala tetap mengikuti pengaturan **Lepas otomatis**. [Perbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) untuk memuat alat dan instruksi baru.
+
+Monitor menawarkan **Lepas sesi** untuk laporan terhambat dan [**Lanjutkan QA**](recovery.md#melanjutkan-laporan-blocked-pada-sesi-qa-yang-sama) untuk mengulang QA dalam sesi yang sama. Kedua tindakan memakai kunci yang sama dengan pembaruan worker. Konfirmasi lama ditolak bila terminal, giliran atau laporan berubah.
+
+**Tampilan Codex.** Pada sesi harian, judul yang panjang membuat bagian bawah layar menjadi lima baris. Sebelumnya Ork hanya mengenali empat baris sehingga kotak input kosong dianggap belum pasti. Kedua tinggi kini dikenali dengan penanda input kosong dan baris pintasan normal. Uji regresi juga menolak draf, teks lanjutan, menu dan baris tambahan.
+
+**Simulasi lokal.** Jalankan `python3 -B -m unittest tests.test_auto_release tests.test_recovery tests.test_steer tests.test_worker_refresh` dan `node --test tests/panel.mjs`. Periksa juga mod dengan `herdr-app check herdr/mods/ork-codex`. Simulasi tidak menutup sesi kerja pengguna.
+
 ### Tes Python pada tugas baca
 
 Pada uji paralel sebelumnya, proses Python terisolasi mengabaikan

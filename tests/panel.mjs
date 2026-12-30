@@ -1615,6 +1615,41 @@ test('Monitor offers only verified idle sessions and confirms the selected turn'
   assert.deepEqual(calls,[['release','a1','--expected-turn','4']])
 })
 
+test('Monitor offers separate guarded QA retry and handoff for blocked reports', async () => {
+  const worker = {...oldWorker, runtime_current:true, job:'QA', blocked_report:'qa1',
+    release_target:'target/blocked/7/qa1', release_turn:3, brief_revision:1}
+  const {view,render} = await createPanel('Monitor',{...workerBoard,workers:[worker]})
+  const id = worker.session_id, calls = [], cx = {notify() {}}
+  view.sync = (_,action) => calls.push(action.args)
+  const click = key => {clicks.get(key)(null,cx);render()}
+  render()
+  click('offer-' + id)
+  assert.ok(texts.some(t => t.includes('Serah terima')))
+  const oldClose = clicks.get('confirm-release')
+  click('cancel-release')
+  click('resume-' + id)
+  oldClose(null,cx)
+  assert.equal(calls.length,0)
+  const stale = clicks.get('confirm-release')
+  const current = view.data.workers[0]
+  current.blocked_report = 'qa2'
+  current.release_target = 'target/blocked/8/qa2'
+  stale(null,cx)
+  render()
+  assert.equal(calls.length,0)
+  assert.ok(!clicks.has('confirm-release'))
+  click('resume-' + id)
+  click('confirm-release')
+  assert.deepEqual(calls[0].slice(0,4),['resume-qa',worker.task_id,'qa2','monitor-' + id + '-1'])
+  assert.deepEqual(calls[0].slice(-4),['--expected-turn','3','--expected-target',current.release_target])
+  current.job = 'DEV'
+  render()
+  assert.ok(!clicks.has('resume-' + id))
+  click('offer-' + id)
+  click('confirm-release')
+  assert.deepEqual(calls[1],['release',id,'--expected-turn','3','--expected-target',current.release_target])
+})
+
 test('Monitor release pins the exact terminal across same-turn resumes and legacy snapshots',async ()=>{
   const worker = {...oldWorker, runtime_current:true, release_turn:3}
   const {view,render} = await createPanel('Monitor',{...workerBoard,workers:[worker]})

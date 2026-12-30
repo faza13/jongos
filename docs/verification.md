@@ -1,5 +1,42 @@
 # Verifikasi Ork di Herdr · 29–30 Desember 2026
 
+## Pelepasan worker macet dan pembaruan percakapan
+
+**Regresi lokal pada 30 Desember 2026.** Seluruh 670 tes Python dalam 69 modul
+lulus di lingkungan Playwright dengan folder pengguna sementara. Sidik kode
+dan instruksi kedua peran tetap sama selama pengujian terakhir. Sebanyak 97
+tes panel lulus melalui `node --test tests/panel.mjs`. Pemeriksaan mod
+`herdr-app check herdr/mods/ork-codex` juga lulus.
+
+**Simulasi.** [Tes pelepasan](../tests/test_auto_release.py) memeriksa
+keputusan Claudia di beberapa status tugas. Percobaan dengan Core simulasi
+melalui proses MCP terpisah mengubah tugas `running` menjadi `blocked`
+setelah terminal siaga dilepas. Tes juga memeriksa draf, perubahan progres,
+keputusan cek ulang QA milik Claudia, pesan baru dan terminal pengganti.
+[Tes panel](../tests/panel.mjs) membedakan konfirmasi **Lanjutkan QA** dari
+**Lepas sesi** dan menolak konfirmasi untuk laporan yang sudah berubah.
+
+**Sesi harian.** Kotak input Codex kosong pada layar lima baris semula
+tidak dikenali ketika judul sesi terbungkus. Pemeriksaan yang diperbaiki
+mengenali layar itu dengan baris pintasan normal. Saat pembaruan Claudia
+dan lima worker pertama, ID percakapan dan seluruh awalan log masing-masing
+cocok sebelum dan sesudah proses diganti. ID percobaan worker, revisi dan
+laporan masing-masing sama pada saat pembaruan. Tugas tetap bisa berkembang
+setelah proses dilanjutkan.
+
+Satu worker tambahan diluncurkan oleh koordinator lama saat pembaruan
+berlangsung. Sesudah worker menyimpan progres dan siaga, pembaruan
+mempertahankan ID percakapan, awalan log, revisi dan isi tujuh berkas
+yang berubah. Worker kembali bekerja pada percobaan yang sama. Pada
+pemeriksaan akhir, kedua sesi aktif memakai versi terbaru dan
+`ork recover --preview` menampilkan `keep` untuk keduanya.
+
+Sesi QA yang ditinjau sudah dilepas sebelum Claudia memuat versi baru.
+Claudia memeriksa linimasa dan laporan lalu memastikan sesi tidak diperlukan
+lagi. Tugas tetap `blocked`. Catatan penutupan tidak memuat pelaku. Pengujian
+ini belum membuktikan eksekusi langsung MCP `release` oleh Claudia pada sesi
+harian. Lihat [aturan pelepasan](monitor.md#penilaian-claudia-saat-worker-macet).
+
 ## Deteksi versi MCP
 
 Jalankan dari root Ork dengan Python 3.12 atau lebih baru.

@@ -18,7 +18,7 @@ from . import (
     terminal_identity,
     worker_limits,
 )
-from .common import need, uid
+from .common import clean, need, uid
 from .identity import COORDINATOR
 from .terminal_identity import (
     HC,
@@ -456,7 +456,10 @@ def can_release_worker(s, task_id, *, allow_blocked=False):
 
 
 def release_target(a):
-    return f"{a['id']}/{a['terminal']}/{a['created_ms']}/{a['pid']}"
+    target = f"{a['id']}/{a['terminal']}/{a['created_ms']}/{a['pid']}"
+    if "task_state" in a:
+        target += f"/{a['task_state']}/{a['revision']}/{a['report_id'] or ''}"
+    return target
 
 
 @contextmanager
@@ -474,21 +477,46 @@ def worker_lock(s):
 def auto_release_candidates(s, sid=None):
     if not worker_limits.current(s)["auto_release"]:
         return []
+    return _release_candidates(s, sid, automatic=True)
+
+
+def release_candidate(s, sid):
+    rows = _release_candidates(s, sid, automatic=False)
+    return rows[0] if rows else None
+
+
+def _release_candidates(s, sid, *, automatic):
+    # A coordinator decision is scoped to one attempt and task revision. It must
+    # never broaden the periodic sweep, even when auto_release is enabled.
+    if automatic:
+        condition = """
+            AND a.ack=a.brief_rev AND t.state IN (?,?,?)
+            AND NOT EXISTS (SELECT 1 FROM agent_launches g WHERE g.session_id=a.id AND g.provider!='codex')
+        """
+    else:
+        condition = """
+            AND (a.ack=a.brief_rev OR (t.state='starting' AND a.ack=0 AND a.brief_rev=1))
+            AND NOT EXISTS (SELECT 1 FROM decisions d JOIN metadata m ON m.key='qa_recheck:'||d.id
+                            WHERE m.value=t.id AND d.status IN ('open','answered'))
+            AND NOT EXISTS (SELECT 1 FROM verification_runs v WHERE v.task_id=t.id
+                            AND json_extract(v.body,'$.state')='RUNNING')
+        """
     return s.rows(
-        """SELECT a.id,a.task_id,a.terminal,a.created_ms,a.pid,a.root,t.revision
+        f"""SELECT a.id,a.task_id,a.terminal,a.created_ms,a.pid,a.root,t.revision,
+                  t.state AS task_state,r.id AS report_id
            FROM sessions a JOIN tasks t ON t.id=a.task_id AND t.attempt_id=a.id
-           WHERE a.active AND a.registered AND a.terminal IS NOT NULL AND a.ack=a.brief_rev
-             AND NOT EXISTS (SELECT 1 FROM agent_launches g WHERE g.session_id=a.id AND g.provider!='codex')
-             AND t.state IN (?,?,?) AND (? IS NULL OR a.id=?)
+           LEFT JOIN reports r ON r.attempt_id=a.id
+           WHERE a.active AND a.registered AND a.terminal IS NOT NULL
+             AND (? IS NULL OR a.id=?) {condition}
              AND NOT EXISTS (SELECT 1 FROM metadata WHERE key='worker_refresh:'||a.id)
              AND NOT EXISTS (SELECT 1 FROM decisions WHERE attempt_id=a.id
                              AND status IN ('open','answered'))
              AND NOT EXISTS (SELECT 1 FROM deliveries WHERE target=a.id
                              AND state NOT IN ('acked','cancelled'))
            ORDER BY a.rowid""",
-        *_FINAL_STATES,
         sid,
         sid,
+        *(_FINAL_STATES if automatic else ()),
     )
 
 
@@ -504,13 +532,24 @@ def _empty_composer(terminal):
     if not isinstance(text, str):
         return False
     # Core reports idle even when the operator has an unsent draft.
-    footer = text.splitlines()[-4:]
-    return (
-        len(footer) == 4
-        and footer[0] in ("» Ask Codex to do anything", "› Ask Codex to do anything")
-        and not footer[1].strip()
-        and all(line.startswith("  ") for line in footer[2:])
-    )
+    # Codex wraps the model, working directory and session title onto a second
+    # line in narrow panes. Anchor the match to the normal shortcuts row so a
+    # prompt in scrollback or an open picker cannot authorize a close.
+    lines = text.splitlines()
+    if not lines or not lines[-1].startswith(
+        ("  ? for shortcuts", "  ← for agents · ? for shortcuts")
+    ):
+        return False
+    for height in (4, 5):
+        footer = lines[-height:]
+        if (
+            len(footer) == height
+            and footer[0] in ("» Ask Codex to do anything", "› Ask Codex to do anything")
+            and not footer[1].strip()
+            and all(line.startswith("  ") and line.strip() for line in footer[2:-1])
+        ):
+            return True
+    return False
 
 
 def idle_turn(d):
@@ -534,30 +573,78 @@ def release_automatic(s, candidate):
             expected_turn=turn,
             expected_target=release_target(candidate),
             candidate=candidate,
+            automatic=True,
         )
 
 
-def release(s, sid, cancel=False, *, expected_turn=None, expected_target=None):
+def release(s, sid, cancel=False, *, expected_turn=None, expected_target=None, reason=None):
     a = s.binding(sid)
     with worker_lock(s) if a["task_id"] else nullcontext():
-        _close(s, a, cancel=cancel, expected_turn=expected_turn, expected_target=expected_target)
+        candidate = None
+        if reason is not None:
+            reason = clean(reason, 500)
+            candidate = release_candidate(s, sid)
+            need(
+                candidate and session_provider(s, a) == "codex",
+                "Periksa registrasi, pesan, keputusan dan verifikasi worker Codex.",
+            )
+        elif a["task_id"] and expected_turn is not None and not cancel:
+            # Monitor may additionally release a worker with a blocked report.
+            current = release_candidate(s, sid)
+            if current and current["task_state"] == "blocked" and current["report_id"]:
+                candidate = current
+        if candidate:
+            need(
+                type(expected_turn) is int
+                and expected_turn > 0
+                and expected_target == release_target(candidate),
+                "Sesi, tugas atau laporan berubah. Periksa status terbaru.",
+            )
+        if reason is not None:
+            d = active(s, a)
+            need(
+                idle_turn(d) == expected_turn
+                and d.get("screen") == "exact"
+                and _empty_composer(a["terminal"]),
+                "Periksa terminal worker. Tunggu hingga siaga dan kotak input kosong.",
+            )
+        _close(
+            s,
+            a,
+            cancel=cancel,
+            expected_turn=expected_turn,
+            expected_target=expected_target,
+            candidate=candidate,
+            reason=reason,
+        )
     if a["task_id"]:
         queue_dispatch.drain(s, launch_worker)
 
 
-def _close(s, a, *, cancel=False, expected_turn, expected_target, candidate=None):
+def _close(
+    s,
+    a,
+    *,
+    cancel=False,
+    expected_turn,
+    expected_target,
+    candidate=None,
+    automatic=False,
+    reason=None,
+):
     from .tracker import capture_model
 
     sid = a["id"]
+    unattended = automatic or reason is not None
     need(not pending_refresh(s, sid), "Selesaikan pembaruan worker terlebih dahulu.")
     need(
-        expected_target is None or expected_target == release_target(a),
+        expected_target is None or expected_target == release_target(candidate or a),
         "Terminal worker berubah. Segarkan Monitor.",
     )
     if a["task_id"]:
         capture_model(s, sid)
         need(s.binding(sid) == a, "Sesi berubah. Segarkan status.")
-    if candidate is not None:
+    if unattended:
         need(_empty_composer(a["terminal"]), "Kotak input worker belum dipastikan kosong.")
     d = active(s, a)
     need(
@@ -573,27 +660,34 @@ def _close(s, a, *, cancel=False, expected_turn, expected_target, candidate=None
         expected_turn is None or expected_turn == d.get("turn"),
         "Giliran sesi berubah. Sesi dipertahankan.",
     )
-    if candidate is not None:
+    if unattended:
         need(d.get("screen") == "exact", "Tampilan worker belum bisa dipastikan.")
-    elif a["task_id"] and not cancel:
+    elif a["task_id"] and not cancel and candidate is None:
         need(
             can_release_worker(s, a["task_id"], allow_blocked=expected_turn is None),
             "Tugas belum selesai",
         )
     need(idle_turn(d), "Terminal belum siap dilepas")
     need(not pending_refresh(s, sid) and s.binding(sid) == a, "Sesi berubah. Segarkan status.")
-    with worker_limits.auto_release_lock(s) if candidate is not None else nullcontext():
-        if candidate is not None:
+    with worker_limits.auto_release_lock(s) if automatic else nullcontext():
+        if automatic:
             need(auto_release_candidates(s, sid) == [candidate], "Pilihan atau tugas berubah.")
+        elif candidate:
+            need(release_candidate(s, sid) == candidate, "Tugas atau sesi berubah. Periksa status.")
         call("kill", a["terminal"])
     ended = call("get", a["terminal"])
     if candidate is not None:
         need(same_terminal(s, a, ended), "Terminal yang ditutup belum terkonfirmasi.")
     need(not ended or ended.get("state") == "finished", "Proses masih aktif")
-    retire(s, a, automatic=candidate is not None)
+    retired = retire(s, a, automatic=automatic, reason=reason)
+    if candidate and not retired:
+        need(
+            not s.one("SELECT id FROM sessions WHERE active AND id=?", sid, optional=True),
+            "Status sesi berubah. Periksa Linimasa sebelum melanjutkan.",
+        )
 
 
-def retire(s, session, *, missing=False, automatic=False):
+def retire(s, session, *, missing=False, automatic=False, reason=None):
     sid, tid = session["id"], session["task_id"]
     with s.tx():
         if missing:
@@ -619,11 +713,10 @@ def retire(s, session, *, missing=False, automatic=False):
         # first may close it and change the task, which may since have moved on.
         if not s.sql("UPDATE sessions SET active=0 WHERE id=? AND active", (sid,)).rowcount:
             return False
-        s.event(
-            tid,
-            "detached" if missing else "closed",
-            f"{sid} dilepas otomatis" if automatic else sid,
-        )
+        summary = f"{sid} dilepas otomatis" if automatic else sid
+        if reason:
+            summary = f"{sid} dilepas Claudia · {reason}"
+        s.event(tid, "detached" if missing else "closed", summary)
         if not tid:
             return True
         s.sql("UPDATE deliveries SET state='cancelled' WHERE target=? AND state!='acked'", (sid,))
@@ -636,6 +729,8 @@ def retire(s, session, *, missing=False, automatic=False):
                 if missing
                 else "Proses berhenti. Periksa bukti sebelum melanjutkan."
             )
+            if reason:
+                summary = f"Sesi dilepas Claudia · {reason}"
             s.change(tid, "blocked", summary)
         return True
 

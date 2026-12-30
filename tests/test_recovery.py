@@ -191,7 +191,7 @@ class Recovery(Base):
             )
         self.assertEqual(self.s.task(self.t["id"])["state"], "blocked")
 
-    def test_only_operator_can_release_a_blocked_worker(self):
+    def test_bare_mcp_release_cannot_close_a_blocked_worker(self):
         from ork import hc, mcp
 
         with patch("ork.hc.launch", side_effect=lambda s, a: a):

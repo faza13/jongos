@@ -30,6 +30,7 @@ Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koo
 | Memeriksa ruang dan menghapus salinan yang aman | [Pembersihan salinan](cleanup.md) |
 | Menjalankan BE lalu FE, mengatur prioritas atau menjeda jadwal | [Smart Queue dan review dependensi](smart-queue.md) |
 | Membersihkan slot terminal `finished` dan mengizinkan Claudia memperbaiki Ork | [Pemeriksaan otomatis](monitor.md#saat-terminal-worker-berhenti) · [Izin perawatan](recovery.md#perawatan-ork-oleh-claudia) |
+| Menangani worker macet meski status tugas masih berjalan | [Penilaian Claudia](monitor.md#penilaian-claudia-saat-worker-macet) · [Melanjutkan sesi QA](recovery.md#melanjutkan-laporan-blocked-pada-sesi-qa-yang-sama) |
 | Membebaskan slot worker Codex secara otomatis setelah tugas selesai | [Lepas otomatis di Monitor dan CLI](monitor.md#melepas-sesi-secara-otomatis) · [Jika sesi masih aktif](recovery.md#saat-slot-worker-penuh) |
 | Mengatur jumlah worker dan peringatan, melihat kuota Codex dan token | [Monitor, kapasitas dan penggunaan](monitor.md) |
 | Menyimpan instruksi spesialis dan meninjau skill sebelum penugasan | [Profil worker](pstack.md#profil-worker) |

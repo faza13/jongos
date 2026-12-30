@@ -263,6 +263,25 @@ class Steering(Base):
             message="Ulangi QA pada build terbaru.",
         )
 
+    def test_monitor_resume_qa_is_bound_to_report_turn_terminal_and_release_lock(self):
+        args = self.blocked_qa(["states.json"])
+        row = next(
+            w for w in dashboard.status(self.s, True)["workers"] if w["session_id"] == self.sid
+        )
+        args.expected_turn = row["release_turn"]
+        args.expected_target = row["release_target"]
+        with hc.worker_lock(self.s), self.assertRaises(ValueError):
+            cli.handle(self.s, args)
+        with patch.dict(self.terminal, turn=3), self.assertRaises(ValueError):
+            cli.handle(self.s, args)
+        with patch.object(args, "expected_target", "old"), self.assertRaises(ValueError):
+            cli.handle(self.s, args)
+        self.assertFalse(self.sends)
+        self.assertEqual(cli.handle(self.s, args)["state"], "sent")
+        with self.assertRaises(ValueError):
+            hc.release(self.s, self.sid, expected_turn=2, expected_target=args.expected_target)
+        self.assertEqual(self.s.task(self.tid)["state"], "running")
+
     def test_resume_qa_operator_preserves_attempt_history_and_requires_new_ack(self):
         args = self.blocked_qa(["states.json"])
         report = self.actions["report"][1]

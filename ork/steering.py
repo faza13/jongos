@@ -144,14 +144,32 @@ def steer(s, sid, task_id, attempt_id, message_id, message, report_id=None):
     return _send(s, sid, task_id, attempt_id, message_id, message, report_id)
 
 
-def resume_qa(s, task_id, report_id, message_id, message):
+def resume_qa(
+    s, task_id, report_id, message_id, message, *, expected_target=None, expected_turn=None
+):
     """Operator only. Do not expose this path through the coordinator's MCP tool."""
-    task = s.task(slug(task_id))
-    need(task["job"] == "QA" and task["attempt_id"], "Pilih tugas QA dengan sesi aktif.")
-    return _send(s, None, task_id, task["attempt_id"], message_id, message, slug(report_id))
+    # Never reopen a report while the same idle worker is being closed or refreshed.
+    with hc.worker_lock(s):
+        task = s.task(slug(task_id))
+        sid = task["attempt_id"]
+        need(task["job"] == "QA" and sid, "Pilih tugas QA dengan sesi aktif.")
+        if expected_target is not None or expected_turn is not None:
+            candidate = hc.release_candidate(s, sid)
+            need(
+                candidate
+                and candidate["task_state"] == "blocked"
+                and candidate["report_id"] == report_id
+                and expected_target == hc.release_target(candidate)
+                and type(expected_turn) is int
+                and expected_turn > 0,
+                "Sesi atau laporan QA berubah. Segarkan Monitor.",
+            )
+        return _send(
+            s, None, task_id, sid, message_id, message, slug(report_id), expected_turn=expected_turn
+        )
 
 
-def _send(s, sid, task_id, attempt_id, message_id, message, report_id):
+def _send(s, sid, task_id, attempt_id, message_id, message, report_id, *, expected_turn=None):
     """Persist once. A transport receipt is not an acknowledgement by the worker."""
     clean(slug(message_id), 80)
     if report_id is not None:
@@ -171,6 +189,8 @@ def _send(s, sid, task_id, attempt_id, message_id, message, report_id):
             "Periksa worker dan ID tugas.",
         )
         terminal = hc.active(s, snapshot)
+        if expected_turn is not None:
+            need(hc.idle_turn(terminal) == expected_turn, "Giliran QA berubah. Segarkan Monitor.")
         need(
             terminal["status"]["state"] in ("working", "idle", "done")
             and not terminal.get("records"),

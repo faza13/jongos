@@ -378,8 +378,27 @@ def tools(s, sid):
         ("limit", "scope", "offset"),
     )
 
-    def release(attempt_id):
+    def release(attempt_id, reason=None, release_turn=None, release_target=None):
         tid = s.binding(attempt_id)["task_id"]
+        if any(value is not None for value in (reason, release_turn, release_target)):
+            lead = s.binding(sid)
+            need(
+                tid and reason is not None and not lead["task_id"] and lead["registered"],
+                "Hanya Claudia dapat melepas worker siaga dengan alasan.",
+            )
+            hc.release(
+                s,
+                attempt_id,
+                reason=reason,
+                expected_turn=release_turn,
+                expected_target=release_target,
+            )
+            return {
+                "closed": attempt_id,
+                "task_id": tid,
+                "task_state": s.task(tid)["state"],
+                "confirmation_required": False,
+            }
         need(tid and hc.can_release_worker(s, tid), "Hanya worker yang selesai")
         return {
             "session_id": attempt_id,
@@ -606,9 +625,18 @@ def tools(s, sid):
     )
     add(
         "release",
-        "Propose manual release of a finished worker. This tool never closes a session.",
+        "Assess a stuck Codex worker in any task state. After checking progress, dependencies "
+        "and any report, close an idle unneeded session without user confirmation using reason, "
+        "release_turn and release_target from current status. Unfinished work becomes blocked. "
+        "Review and final states are preserved. With attempt_id alone only propose manual release.",
         release,
-        {"attempt_id": STR},
+        {
+            "attempt_id": STR,
+            **text_fields({"reason": 500}),
+            "release_turn": INT,
+            "release_target": STR,
+        },
+        ("reason", "release_turn", "release_target"),
     )
     return result
 

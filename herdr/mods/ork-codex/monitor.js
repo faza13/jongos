@@ -134,9 +134,10 @@ function limitControls(t, view, limits) {
       box.child(body("Siapkan dua slot untuk pelaksana dan reviewer.", t.blocked));
   }
   for (const worker of view.data.workers || []) {
-    const {session_id:id, release_turn:turn, release_target:target, terminal} = worker;
+    const {session_id:id, release_turn:turn, release_target:target, terminal,
+      task_id:task, blocked_report:report} = worker;
     const title = (worker.display_name || id) + " · " + worker.project;
-    if (worker.awaiting_registration || worker.refresh_pending || !worker.verified || !id || !turn ||
+    if (worker.awaiting_registration || worker.refresh_pending || !worker.verified || !id || !turn || (report && !target) ||
         (target != null && (typeof target !== "string" || !target.trim()))) {
       if (worker.awaiting_registration || worker.refresh_pending || worker.runtime_current === false)
         box.child(body(title, t.foreground).font_medium()).child(view.workerUpgradeNotice(t, worker));
@@ -145,28 +146,47 @@ function limitControls(t, view, limits) {
     // A resumed worker can keep its session ID and return to the same turn.
     // Bind even an old, tokenless confirmation to the terminal it displayed.
     const selected = () => view.releaseChoice?.id === id && view.releaseChoice.turn === turn &&
-      view.releaseChoice.target === target && view.releaseChoice.terminal === terminal;
+      view.releaseChoice.target === target && view.releaseChoice.terminal === terminal &&
+      view.releaseChoice.task === task && view.releaseChoice.report === report;
     const current = () => view.tab === "Monitor" && !view.folded?.has("monitor-workers") && !view.closed && !view.busy && !view.error &&
       view.data.workers.some(w => w.session_id === id && w.verified && w.release_turn === turn &&
-        w.release_target === target && w.terminal === terminal && !w.refresh_pending);
-    if (!selected()) box.child(row().child(body(title,t.foreground).flex_1())
-      .child(button(t,"offer-" + id,"Lepas sesi",ready && (() => {
-        if (!current()) return;
-        view.workerUpgrade = null;
-        view.releaseChoice = {id,turn,target,terminal};
-      }))));
-    else box.child(body("Tutup sesi siaga " + title + "? Tugas terjadwal bisa langsung berjalan.",t.blocked))
-      .child(row().justify_end()
-        .child(button(t,"cancel-release","Batal",() => {view.releaseChoice = null;}))
-        .child(button(t,"confirm-release","Ya, lepas",ready && (cx => {
-          if (!selected() || !current()) return;
-          view.releaseChoice = null;
-          const args = ["release",id,"--expected-turn",String(turn)];
-          if (target != null) args.push("--expected-target",target);
-          view.sync(cx,{args,result:data => {
-            if (data.closed === id) view.message = "Sesi dilepas. Salinan kerja tetap tersedia.";
-          }});
-        }),true)));
+        w.release_target === target && w.terminal === terminal && !w.refresh_pending && !w.awaiting_registration &&
+        w.task_id === task && w.blocked_report === report);
+    const offer = resume => ready && (() => {
+      if (!current()) return;
+      view.workerUpgrade = null;
+      view.releaseChoice = {id,turn,target,terminal,task,report,resume};
+    });
+    if (!selected()) {
+      const actions = row();
+      if (report) {
+        box.child(body(title + " · Terhambat", t.blocked));
+        if (worker.job === "QA") actions.child(button(t,"resume-" + id,"Lanjutkan QA",offer(true)));
+      } else actions.child(body(title,t.foreground).flex_1());
+      box.child(actions.child(button(t,"offer-" + id,"Lepas sesi",offer(false))));
+    } else {
+      const resume = view.releaseChoice.resume;
+      const question = resume ? "Ulangi QA pada sesi " + title + " dengan cakupan semula?"
+        : report ? "Tutup sesi " + title + "? Laporan tetap tersimpan. Untuk melanjutkan tugas terhambat, gunakan Serah terima."
+        : "Tutup sesi siaga " + title + "? Tugas terjadwal bisa langsung berjalan.";
+      box.child(body(question,t.blocked))
+        .child(row().justify_end()
+          .child(button(t,"cancel-release","Batal",() => {view.releaseChoice = null;}))
+          .child(button(t,"confirm-release",resume ? "Ya, lanjutkan" : "Ya, lepas",ready && (cx => {
+            if (!selected() || view.releaseChoice.resume !== resume || !current()) return;
+            view.releaseChoice = null;
+            const args = resume
+              ? ["resume-qa",task,report,"monitor-" + id + "-" + worker.brief_revision,
+                 "Ulangi QA sesuai penugasan dan izin semula. Laporkan bukti terbaru dan kendala yang tersisa."]
+              : ["release",id];
+            args.push("--expected-turn",String(turn));
+            if (target != null) args.push("--expected-target",target);
+            view.sync(cx,{args,result:data => {
+              if (data.closed === id) view.message = "Sesi dilepas. Salinan kerja tetap tersedia.";
+              if (resume && data.attempt_id === id) view.message = "Arahan QA tercatat. Periksa penerimaan di Linimasa.";
+            }});
+          }),true)));
+    }
     if (!selected() && worker.runtime_current === false) box.child(view.workerUpgradeNotice(t, worker));
   }
   if (!draft) return box;

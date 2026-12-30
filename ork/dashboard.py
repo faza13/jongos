@@ -133,11 +133,11 @@ def _explorer(s, probes):
     return data
 
 
-def _sessions(s, probes):
+def _sessions(s, probes, coordinator):
     builds = runtime.builds(hc.ROOT) if probes else {}
     workers = []
     lead = None
-    sessions = s.rows("""SELECT a.*,t.project,t.job,
+    sessions = s.rows("""SELECT a.*,t.project,t.job,t.state,
         (SELECT json_object('message_id',st.message_id,'revision',st.revision,
                             'event_id',st.event_id,'state',d.state)
          FROM steering st JOIN deliveries d ON d.event_id=st.event_id AND d.target=st.attempt_id
@@ -163,10 +163,20 @@ def _sessions(s, probes):
                 and not row.get("refresh_pending")
                 and not row.get("awaiting_registration")
                 and hc.idle_turn(d)
-                and hc.can_release_worker(s, a["task_id"])
             ):
-                row["release_turn"] = d["turn"]
-                row["release_target"] = hc.release_target(a)
+                if coordinator or a["state"] == "blocked":
+                    candidate = hc.release_candidate(s, a["id"])
+                    if candidate:
+                        if a["state"] == "blocked" and candidate["report_id"]:
+                            row["blocked_report"] = candidate["report_id"]
+                        if (coordinator and row["provider"] == "codex") or row.get(
+                            "blocked_report"
+                        ):
+                            row.update(
+                                release_turn=d["turn"], release_target=hc.release_target(candidate)
+                            )
+                elif hc.can_release_worker(s, a["task_id"]):
+                    row.update(release_turn=d["turn"], release_target=hc.release_target(a))
             workers.append(row)
         else:
             row["root"] = a["root"]
@@ -262,11 +272,11 @@ def _tasks(s, include_reports, detail=None):
     return tasks
 
 
-def _snapshot(s, probes, *, include_reports, detail=None):
+def _snapshot(s, probes, *, coordinator, detail=None):
     from .feeds import personal_status
     from .operations import metrics
 
-    lead, workers = _sessions(s, probes)
+    lead, workers = _sessions(s, probes, coordinator)
     return {
         "version": 1,
         "metrics": metrics(s),
@@ -280,7 +290,7 @@ def _snapshot(s, probes, *, include_reports, detail=None):
         "revision": s.revision(),
         "projects": s.projects(),
         "workers": workers,
-        "tasks": _tasks(s, include_reports, detail),
+        "tasks": _tasks(s, not coordinator, detail),
         "conflicts": [
             msg for _, _, msg in conflicts.overlaps(conflicts.registered(s, queued=True))
         ],
@@ -311,7 +321,7 @@ def panel(s, *, detail=None, request=None, latest=40):
 
 
 def _status(s, probes, detail):
-    data = _snapshot(s, probes, include_reports=True, detail=detail)
+    data = _snapshot(s, probes, coordinator=False, detail=detail)
     data["plans"] = [
         r["id"]
         for r in s.rows(
@@ -340,6 +350,6 @@ def _status(s, probes, detail):
 
 def lead_view(s):
     with _read(s) as probes:
-        data = _snapshot(s, probes, include_reports=False)
+        data = _snapshot(s, probes, coordinator=True)
         data["initial_brief"] = s.lead()["brief"]
         return data

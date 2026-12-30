@@ -81,6 +81,182 @@ class AutoRelease(Base):
     def tick(self):
         mcp.resume_queue(self.s, self.lead)
 
+    def blocked_report(self):
+        a = self.s.reserve(self.task("blocked", job="QA")["id"], 1)
+        data = self.connect(a["id"])
+        worker = jobs.Agent(self.s, a["id"])
+        worker.ack(1)
+        worker.submit_report("qa1", "BLOCKED", "Server mati", a["base_sha"], [], [], ["QA"], [])
+        row = dashboard.lead_view(self.s)["workers"][0]
+        self.assertEqual(row["blocked_report"], "qa1")
+        return data, {
+            "attempt_id": a["id"],
+            "reason": "Server belum tersedia, bukti untuk serah terima lengkap.",
+            "release_target": row["release_target"],
+            "release_turn": row["release_turn"],
+        }
+
+    def test_claudia_releases_blocked_once_without_enabling_auto_release(self):
+        data, args = self.blocked_report()
+        sid = args["attempt_id"]
+        tid = self.s.binding(sid)["task_id"]
+        before = self.s.task(tid)
+        limits.configure(self.s, {"max_workers": 1})
+        queued = self.task("waiting")
+        scheduler.schedule(self.s, queued["id"], 1)
+        tools = mcp.tools(self.s, self.lead)
+        self.assertNotIn("release", mcp.tools(self.s, sid))
+        msg = {"method": "tools/call", "params": {"name": "release", "arguments": args}}
+        with patch.dict(os.environ, HC_TERMINAL_ID="other"):
+            self.assertTrue(mcp.rpc(self.s, self.lead, tools, msg)["isError"])
+        self.tick()
+        self.assertFalse(self.killed)
+        result = mcp.rpc(self.s, self.lead, tools, msg)
+        self.assertNotIn("isError", result, result)
+        self.assertTrue(mcp.rpc(self.s, self.lead, tools, msg)["isError"])
+        self.assertEqual(self.killed, [data["address"]])
+        self.assertEqual(self.s.task(tid), before)
+        self.assertEqual(tools["report"][1](tid)["report_id"], "qa1")
+        self.assertEqual(self.s.task(queued["id"])["state"], "starting")
+        self.assertFalse(limits.current(self.s)["auto_release"])
+        closed = [e for e in timeline.read(self.s, "R1") if e["kind"] == "closed"]
+        self.assertEqual(len(closed), 1)
+        self.assertIn("Claudia", closed[0]["summary"])
+        self.assertIn(args["reason"], closed[0]["summary"])
+
+    def test_claudia_assesses_stuck_workers_across_task_states(self):
+        release = mcp.tools(self.s, self.lead)["release"][1]
+        for state in ("starting", "running", "review", "done", "failed", "cancelled", "blocked"):
+            with self.subTest(state=state):
+                a = self.s.reserve(self.task(state)["id"], 1)
+                terminal = self.connect(a["id"])
+                if state != "starting":
+                    agent = jobs.Agent(self.s, a["id"])
+                    agent.ack(1)
+                    if state == "review":
+                        agent.submit_report(
+                            "review1",
+                            "PASS",
+                            "ok",
+                            a["base_sha"],
+                            [],
+                            [{"name": "tes", "result": "PASS"}],
+                            [],
+                            [],
+                        )
+                    else:
+                        self.s.change(a["task_id"], state, "Periksa")
+                row = dashboard.lead_view(self.s)["workers"][0]
+                args = {
+                    "expected_turn": row["release_turn"],
+                    "expected_target": row["release_target"],
+                }
+                with self.assertRaises(ValueError):
+                    hc.release(self.s, a["id"], **args)
+                result = release(
+                    a["id"],
+                    "Sesi tertinggal. Periksa hasil parsial.",
+                    row["release_turn"],
+                    row["release_target"],
+                )
+                expected = "blocked" if state in ("starting", "running") else state
+                self.assertEqual(result["task_state"], expected)
+                self.assertEqual(self.s.task(a["task_id"])["state"], expected)
+                self.assertEqual(self.killed.count(terminal["address"]), 1)
+                if state == "review":
+                    self.assertEqual(
+                        mcp.tools(self.s, self.lead)["report"][1](a["task_id"])["report_id"],
+                        "review1",
+                    )
+
+    def test_stuck_running_worker_kept_when_progress_or_draft_changes(self):
+        data = self.worker("running")
+        sid = data["labels"]["ork.session"]
+        tid = self.s.binding(sid)["task_id"]
+        release = mcp.tools(self.s, self.lead)["release"][1]
+        row = dashboard.lead_view(self.s)["workers"][0]
+        self.s.change(tid, "running", "Ada progres")
+        with self.assertRaises(ValueError):
+            release(sid, "Macet", row["release_turn"], row["release_target"])
+        row = dashboard.lead_view(self.s)["workers"][0]
+
+        def typed(cmd, *args):
+            response = self.core(cmd, *args)
+            if cmd == "read":
+                self.screen = dict(self.screen, text="» draf baru")
+            return response
+
+        with patch("ork.hc.call", side_effect=typed), self.assertRaises(ValueError):
+            release(sid, "Macet", row["release_turn"], row["release_target"])
+        self.assertFalse(self.killed)
+        self.assertEqual(self.s.task(tid)["state"], "running")
+
+    def test_claudia_requires_current_blocked_report_idle_empty_and_explicit_reason(self):
+        data, args = self.blocked_report()
+        sid = args["attempt_id"]
+        tid = self.s.binding(sid)["task_id"]
+        release = mcp.tools(self.s, self.lead)["release"][1]
+        for change in (
+            {"reason": " "},
+            {"reason": "token=abcdefg"},
+            {"release_target": None},
+            {"release_turn": None},
+            {"release_turn": 4},
+            {"release_target": "stale"},
+        ):
+            with self.assertRaises(ValueError):
+                release(**(args | change))
+        for change in (
+            {"screen": "partial"},
+            {"records": {"pending": {}}},
+            {"pid": 333},
+            {"status": {"app": "codex", "state": "working"}},
+            {"status": {"app": "codex", "state": "blocked"}},
+        ):
+            with patch.dict(data, change), self.assertRaises(ValueError):
+                release(**args)
+        with patch.dict(self.screen, text="» draf"), self.assertRaises(ValueError):
+            release(**args)
+        self.s.sql("INSERT INTO decisions(id,attempt_id) VALUES('d',?)", (sid,))
+        with self.assertRaises(ValueError):
+            release(**args)
+        self.s.sql("UPDATE decisions SET attempt_id=? WHERE id='d'", (self.lead,))
+        self.s.sql("INSERT INTO metadata VALUES('qa_recheck:d',?)", (tid,))
+        with self.assertRaises(ValueError):
+            release(**args)
+        self.s.sql("UPDATE decisions SET status='cancelled'")
+        self.s.event(None, "message", "pending", sid)
+        with self.assertRaises(ValueError):
+            release(**args)
+        self.s.sql("UPDATE deliveries SET state='acked' WHERE target=?", (sid,))
+        self.s.change(tid, "blocked", "Kendala lain")
+        with self.assertRaises(ValueError):
+            release(**args)
+        self.s.change(tid, "done", "Selesai")
+        with self.assertRaises(ValueError):
+            release(**args)
+        self.assertTrue(release(sid)["confirmation_required"])
+        self.assertFalse(self.killed)
+
+    def test_blocked_monitor_confirmation_and_last_check_before_closing(self):
+        data, args = self.blocked_report()
+        sid = args["attempt_id"]
+
+        def change(cmd, *parts):
+            if cmd == "read":
+                self.s.event(None, "message", "follow up", sid)
+            return self.core(cmd, *parts)
+
+        with patch("ork.hc.call", side_effect=change), self.assertRaises(ValueError):
+            mcp.tools(self.s, self.lead)["release"][1](**args)
+        self.assertFalse(self.killed)
+        self.assertNotIn("release_turn", dashboard.status(self.s, True)["workers"][0])
+        self.s.sql("UPDATE deliveries SET state='acked' WHERE target=?", (sid,))
+        with self.assertRaises(ValueError):
+            hc.release(self.s, sid, expected_turn=data["turn"])
+        hc.release(self.s, sid, expected_turn=data["turn"], expected_target=args["release_target"])
+        self.assertEqual(self.killed, [data["address"]])
+
     def test_off_and_proposal_do_not_close_then_review_releases_slot_once(self):
         limits.configure(self.s, {"max_workers": 1})
         task = self.task("writer", mode="write", paths=["states.json"])
@@ -145,6 +321,28 @@ class AutoRelease(Base):
         self.assertEqual(self.killed, [failed["address"], cancelled["address"]])
         self.assertEqual(limits.current(self.s)["active_workers"], 1)
         self.assertEqual(self.s.lead()["id"], self.lead)
+
+    def test_wrapped_codex_footer_recognizes_empty_input_but_not_a_draft_or_menu(self):
+        data, args = self.blocked_report()
+        footer = (
+            "› Ask Codex to do anything\n\n"
+            "  GPT-6.3 Astra medium · ~/example · Your Ork display name is\n"
+            "  Example [QA]. You are one loc…\n"
+            "  ← for agents · ? for shortcuts      ⚠ 4 warnings · f2 to view"
+        )
+        release = mcp.tools(self.s, self.lead)["release"][1]
+        for invalid in (
+            footer.replace("› Ask Codex to do anything", "› draf"),
+            footer.replace("\n\n", "\n  draf lanjutan\n"),
+            footer.rsplit("\n", 1)[0] + "\n  ↑ previous · ↓ next · enter expand · esc back",
+            footer + "\n  Harap jawab",
+        ):
+            with patch.dict(self.screen, text=invalid), self.assertRaises(ValueError):
+                release(**args)
+        self.assertFalse(self.killed)
+        with patch.dict(self.screen, text=footer):
+            release(**args)
+        self.assertEqual(self.killed, [data["address"]])
 
     def test_busy_unverified_pending_and_unsent_input_are_preserved(self):
         limits.configure(self.s, {"auto_release": True})

@@ -135,7 +135,15 @@ def handle(s, a):
     if cmd == "resume-qa":
         from .steering import resume_qa
 
-        return resume_qa(s, a.task_id, a.report_id, a.message_id, a.message)
+        return resume_qa(
+            s,
+            a.task_id,
+            a.report_id,
+            a.message_id,
+            a.message,
+            expected_target=getattr(a, "expected_target", None),
+            expected_turn=getattr(a, "expected_turn", None),
+        )
     if cmd == "forget-missing":
         return hc.forget_missing(s, a.id)
     if cmd == "tools":
@@ -335,6 +343,8 @@ def main():
     p.add_argument("brief", nargs="?", default="")
     add("idea", "text")
     p = add("resume-qa", "task_id", "report_id", "message_id", "message")
+    p.add_argument("--expected-turn", type=int, help=argparse.SUPPRESS)
+    p.add_argument("--expected-target", help=argparse.SUPPRESS)
     p.description = "Lanjutkan laporan BLOCKED pada sesi QA yang sama dari terminal kontrol."
     add("ask", "id", "revision", "message").description = "Tanya lagi tanpa memutuskan."
     p = add("answer", "id", "revision")

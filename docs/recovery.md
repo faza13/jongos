@@ -73,7 +73,7 @@ Untuk worker Claude Code atau AGY yang sudah selesai, simpan draf dan periksa te
 
 Jika [Lepas otomatis](monitor.md#melepas-sesi-secara-otomatis) belum membebaskan slot worker Codex, periksa `auto_release` melalui `ork limits`. Jalankan `ork status` dan periksa `coordinator.verified` serta `coordinator.runtime_current`. Jalankan `ork start` bila Claudia belum aktif. Jika versinya lama, [perbarui Claudia saat siaga](#memperbarui-claudia-tanpa-kehilangan-percakapan). Minta Claudia membaca status melalui MCP Ork agar sesi terdaftar.
 
-Periksa status tugas di Board. Worker dengan tugas `review` atau `blocked` tetap dipertahankan. Untuk tugas `done`, `failed` atau `cancelled`, selesaikan pesan, dialog dan pembaruan yang masih tertunda. Simpan draf dan kosongkan kotak input. Jika versi atau tata letak Codex tidak menampilkan penanda kosong yang dikenali, periksa terminal sendiri sebelum memilih **Lepas sesi → Ya, lepas**. Bila Core sudah melaporkan `finished`, [pembersihan slot](monitor.md#saat-terminal-worker-berhenti) berjalan meski **Lepas otomatis** nonaktif. Jalankan `ork monitor --reap-finished` dari terminal kontrol untuk memeriksa sekarang. Jika slot tetap terpakai, periksa `ork recover --preview` sebelum [menerapkan pemulihan](#saat-pekerjaan-tampak-berhenti).
+Periksa status tugas di Board. Pemeriksaan berkala mempertahankan tugas `review` dan `blocked`. Jika status tugas tertinggal sementara terminal Codex siaga, [Claudia bisa menilai dan melepas sesi itu](monitor.md#penilaian-claudia-saat-worker-macet). Periksa alasan pada **Linimasa**. Bila tugas masih berjalan saat sesi dilepas, periksa hasil parsial dan gunakan [serah terima](serah-terima.md). Untuk tugas `done`, `failed` atau `cancelled`, selesaikan pesan, dialog dan pembaruan yang masih tertunda. Simpan draf dan kosongkan kotak input. Jika versi atau tata letak Codex tidak menampilkan penanda kosong yang dikenali, periksa terminal sendiri sebelum memilih **Lepas sesi → Ya, lepas**. Bila Core sudah melaporkan `finished`, [pembersihan slot](monitor.md#saat-terminal-worker-berhenti) berjalan meski **Lepas otomatis** nonaktif. Jalankan `ork monitor --reap-finished` dari terminal kontrol untuk memeriksa sekarang. Jika slot tetap terpakai, periksa `ork recover --preview` sebelum [menerapkan pemulihan](#saat-pekerjaan-tampak-berhenti).
 
 Jika Claudia lama tetap memakai empat slot walaupun batas dinaikkan, ikuti langkah pembaruan di bawah. Peringatan disk dan CPU hanya memberi informasi. Ork tidak menghapus salinan kerja, mematikan proses atau melepas sesi karena peringatan tersebut.
 
@@ -177,7 +177,9 @@ Setelah arahan tercatat, tugas kembali ke `running`. Worker mengakui revisi baru
 
 Jika kendala lingkungan sudah ditangani dan worker QA masih aktif, periksa `ork status`, laporan terakhir dan diff. Cocokkan isi berkas dengan bukti worker. Laporan `BLOCKED` bisa tidak menyimpan sidik isi berkas. Ork memeriksa daftar file yang berubah terhadap laporan dan memeriksa sidik isi bila tersedia.
 
-Dari terminal kontrol terpisah, ganti ID tugas, ID laporan aktif, ID pesan baru dan arahan berikut.
+Di **Ork → Monitor → Worker aktif**, cari worker QA bertanda **Terhambat**. Sesudah kendalanya diatasi, pilih **Lanjutkan QA → Ya, lanjutkan** untuk mengulang QA dalam cakupan dan izin semula. Tunggu tanda terima di **Linimasa**. Jika kamu memilih **Lepas sesi → Ya, lepas**, laporan tetap tersimpan dan kelanjutan pekerjaan memerlukan [serah terima](serah-terima.md). Pergantian terminal, giliran atau laporan membatalkan pilihan lama. Jika tombol tidak muncul, periksa status siaga, laporan aktif, pesan, verifikasi, keputusan dan pembaruan yang tertunda.
+
+Untuk memberi arahan khusus dari terminal kontrol terpisah, ganti ID tugas, ID laporan aktif, ID pesan baru dan arahan berikut.
 
 ```sh
 ork resume-qa t0123456789abcdef laporan-qa-01 ulang-qa-01 'Periksa build terbaru dan ulangi rencana QA semula.'

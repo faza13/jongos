@@ -9,7 +9,7 @@ Jika worker masih aktif dan hanya perlu alat baru, pilih [Perbarui worker](recov
 ## Sebelum mengganti worker
 
 1. Pilih tugas **Terhambat** di **Herdr → Ork → Board → Detail tugas**. Periksa **Linimasa** dan laporan terakhir. Untuk penyerahan yang direncanakan, minta worker mencatat progres, file dan hasil tes lalu menyerahkan laporan `BLOCKED` dengan langkah tersisa di `gaps`.
-2. Periksa `ork status` dan `ork recover --preview` dari terminal kontrol. Jika worker lama sudah berhenti, ikuti [pemulihan](recovery.md#saat-pekerjaan-tampak-berhenti). Jika worker sudah melaporkan kendala, siaga dan aman ditutup, jalankan `ork release ID_SESI`. Gunakan ID sesi dari `workers[].session_id`. Pelepasan dapat mengisi slot dengan tugas antrean lain.
+2. Periksa `ork status` dan `ork recover --preview` dari terminal kontrol. Jika worker lama sudah berhenti, ikuti [pemulihan](recovery.md#saat-pekerjaan-tampak-berhenti). Jika worker sudah melaporkan kendala, siaga dan aman ditutup, pilih **Monitor → Worker aktif → Lepas sesi → Ya, lepas** atau jalankan `ork release ID_SESI`. Bila [Claudia sudah melepas worker yang macet](monitor.md#penilaian-claudia-saat-worker-macet), periksa alasan di **Linimasa** dan lanjutkan ke langkah berikutnya. Gunakan ID sesi dari `workers[].session_id`. Pelepasan dapat mengisi slot dengan tugas antrean lain.
 3. Tunggu sampai sesi lama tidak aktif. Jangan melepas paksa proses yang belum jelas identitasnya. Jika worker masih berjalan dan hanya perlu arahan, gunakan [steering](recovery.md#steering-melalui-mcp).
 
 ## Melanjutkan dari Board
