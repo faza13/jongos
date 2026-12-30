@@ -15,7 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import conflicts, folders, jobs, worktrees
-from .store import _plain_root, encode, need, slug
+from .common import encode, need, slug
+from .sources import _plain_root
 
 
 def add_commands(commands):

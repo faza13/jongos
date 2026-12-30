@@ -3,8 +3,8 @@
 from graphlib import TopologicalSorter
 from heapq import heappop, heappush, heapreplace
 
+from .common import need, slug
 from .limits import MAX_WORKERS
-from .store import need, slug
 
 # Synthetic times, in milliseconds. Each task releases its slot after review.
 EXAMPLE = [

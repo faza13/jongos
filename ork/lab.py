@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import changes, folders, lab_runtime, probes, workflow, worktrees
-from .store import clean, encode, need, now, slug, uid
+from .common import clean, encode, need, now, slug, uid
 
 
 def _digest(obj):

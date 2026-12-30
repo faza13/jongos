@@ -9,7 +9,8 @@ from contextlib import ExitStack, nullcontext
 from pathlib import Path
 
 from . import changes, folders
-from .store import _plain_root, encode, need, slug
+from .common import encode, need, slug
+from .sources import _plain_root
 
 
 def _metadata(s, key):

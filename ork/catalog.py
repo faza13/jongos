@@ -7,7 +7,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from . import discovery, graph
-from .store import clean, encode, need, slug
+from .common import clean, encode, need, slug
 
 
 def install(s):

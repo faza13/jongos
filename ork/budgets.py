@@ -1,6 +1,6 @@
 """Cumulative alerts for worker sessions, including completed attempts."""
 
-from .store import need, slug
+from .common import need, slug
 
 SCOPES = ("request", "project", "worker")
 

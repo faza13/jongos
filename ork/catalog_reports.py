@@ -9,7 +9,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from . import catalog, discovery, graph, integration, jobs, testplan
-from .store import need, slug
+from .common import need, slug
 
 
 def _known(s, alias):

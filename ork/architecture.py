@@ -9,7 +9,7 @@ import tokenize
 from collections import Counter
 from pathlib import Path
 
-from .store import clean, need, slug
+from .common import clean, need, slug
 
 _ADVICE = {
     "import": "Pindahkan dependensi ke antarmuka lapisan yang diizinkan.",

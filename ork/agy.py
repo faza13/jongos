@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .store import need
+from .common import need
 
 BRIDGE = Path(__file__).resolve().parents[1] / "bin/agy_mcp.py"
 

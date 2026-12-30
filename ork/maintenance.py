@@ -13,8 +13,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import changes, hc, limits, scheduler
+from .common import encode, need, uid
 from .maintenance_checks import run_checks
-from .store import encode, need, uid
 
 _GRANT = "maintenance:grant"
 _DRAFT = "maintenance:draft"

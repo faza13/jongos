@@ -5,8 +5,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import conflicts, hc, limits, models, runtime, scheduler, worker_refresh
+from .common import clean, uid
 from .inbox import decisions
-from .store import clean, uid
 
 
 def idea(s, text):

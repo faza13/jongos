@@ -9,7 +9,7 @@ from collections import Counter
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
-from .store import clean, need
+from .common import clean, need
 
 MAX_PROJECTS = 20
 MAX_ENTRIES = 30_000

@@ -4,7 +4,8 @@ from collections import deque
 from pathlib import Path
 
 from . import inbox, reviews
-from .store import clean, encode, git, need, now, slug
+from .common import clean, encode, need, now, slug
+from .sources import git
 
 
 def _validate_evidence(root, evidence, *, review=None):
@@ -415,7 +416,7 @@ def review_dependency(s, task_id, report_id, verdict):
 
 
 def _check_read(s, t, report_id):
-    from .store import read_snapshot
+    from .sources import read_snapshot
 
     a = s.one("SELECT * FROM sessions WHERE id=?", t["attempt_id"])
     body = json.loads(

@@ -11,7 +11,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .store import need, slug
+from .common import need, slug
 
 PACKAGE = Path(__file__).resolve().parents[1] / "integrations/playwright-mcp"
 VERSION = "0.0.88"

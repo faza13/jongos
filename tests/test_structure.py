@@ -74,8 +74,12 @@ class Structure(unittest.TestCase):
 
     def test_existing_boundaries(self):
         graph, tx = analyze(ROOT / "ork")
-        self.assertLessEqual(sum("store" in deps for deps in graph.values()), 49)
-        self.assertLessEqual(sum(map(len, cycles(graph))), 41)
+        self.assertLessEqual(
+            {name for name, deps in graph.items() if "store" in deps}, {"cli", "integration"}
+        )
+        self.assertFalse(graph["common"])
+        self.assertLessEqual(graph["sources"], {"common"})
+        self.assertLessEqual(sum(map(len, cycles(graph))), 29)
         self.assertLessEqual(tx["store"], 6)
 
 

@@ -1,7 +1,7 @@
 """Request-local technical discussion. User decisions use their own Inbox channel."""
 
+from .common import clean, need, slug
 from .identity import COORDINATOR
-from .store import clean, need, slug
 
 
 def peers(s, task):

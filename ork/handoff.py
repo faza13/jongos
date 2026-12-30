@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 
 from . import changes, hc, jobs, reviews
-from .store import clean, encode, need, read_snapshot
+from .common import clean, encode, need
+from .sources import read_snapshot
 
 
 def add_commands(commands):

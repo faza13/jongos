@@ -2,7 +2,7 @@ import sqlite3
 from pathlib import Path
 
 from . import checkouts, connectors
-from .store import encode, need
+from .common import encode, need
 
 
 def approve_scope(s, tid, revision, base, paths):

@@ -4,7 +4,7 @@ import fnmatch
 import hashlib
 import json
 
-from .store import clean, encode, need, slug
+from .common import clean, encode, need, slug
 
 
 def digest(value):

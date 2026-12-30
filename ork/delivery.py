@@ -12,7 +12,8 @@ from types import SimpleNamespace
 from urllib.parse import quote
 
 from . import changes, conflicts, connectors, jobs, worktrees
-from .store import clean, encode, git_environment, need, slug
+from .common import clean, encode, need, slug
+from .sources import git_environment
 
 _FIELDS = {"branch": 200, "target": 200, "remote": 80, "message": 8000, "title": 200, "body": 60000}
 _ACTIONS = {

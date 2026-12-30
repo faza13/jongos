@@ -8,7 +8,7 @@ import stat
 from pathlib import Path
 
 from . import folders, worktrees
-from .store import encode, need, uid
+from .common import encode, need, uid
 
 
 def key(*identity):

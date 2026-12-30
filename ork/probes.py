@@ -12,7 +12,8 @@ import time
 from pathlib import Path
 
 from . import folders, worktrees
-from .store import clean, git_environment, need
+from .common import clean, need
+from .sources import git_environment
 
 MAX_LOG = 1024 * 1024
 

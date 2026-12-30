@@ -9,7 +9,8 @@ from threading import Thread
 from types import SimpleNamespace
 
 from . import changes, checkouts, conflicts, folders, jobs, scheduler, workflow, worktrees
-from .store import Store, clean, encode, need, now, slug, uid
+from .common import clean, encode, need, now, slug, uid
+from .store import Store
 
 
 def add_commands(commands):

@@ -14,7 +14,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import folders, integration, jobs, probes, qa, testplan, verify
-from .store import clean, git_environment, need, slug
+from .common import clean, need, slug
+from .sources import git_environment
 
 
 def dependencies(s, task):

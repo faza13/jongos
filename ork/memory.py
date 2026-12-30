@@ -1,6 +1,6 @@
 """Project-scoped notes approved explicitly in the control terminal."""
 
-from .store import clean, need, uid
+from .common import clean, need, uid
 
 KINDS = ("architecture", "business", "api")
 

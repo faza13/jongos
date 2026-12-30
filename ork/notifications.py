@@ -9,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .store import encode, need, slug, uid
+from .common import encode, need, slug, uid
 
 _STATE = "desktop:notifications"
 _TARGET = "desktop:target"

@@ -4,7 +4,7 @@ import sqlite3
 import subprocess
 
 from . import hc, limits
-from .store import CapacityFull, need
+from .common import CapacityFull, need
 
 
 def auto_dispatch(task):

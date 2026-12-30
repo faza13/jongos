@@ -1,128 +1,16 @@
 import json
 import os
-import re
-import secrets
 import sqlite3
 import subprocess
 import tempfile
 from contextlib import contextmanager
-from datetime import UTC, datetime
 from pathlib import Path
 
 from . import limits
+from .common import CapacityFull, clean, encode, need, now, scoped_paths, slug, uid
 from .identity import COORDINATOR, job_for, worker_name
-
-
-class CapacityFull(ValueError):
-    """Transient reservation failure. Leave the scheduled task eligible."""
-
-
-def uid(prefix):
-    return prefix + secrets.token_hex(8)
-
-
-def now():
-    return datetime.now(UTC).isoformat(timespec="seconds")
-
-
-def need(ok, message):
-    if not ok:
-        raise ValueError(message)
-
-
-def clean(text, length=8000):
-    need(
-        isinstance(text, str) and text.strip() and len(text) <= length and "\0" not in text,
-        "Teks kosong atau terlalu panjang",
-    )
-    need(
-        not re.search(
-            r"(?i)bearer\s+\S{8,}|(?:gh[pousr]_|glpat-|sk-proj-|github_pat_|-----BEGIN .*PRIVATE KEY)[\w-]*|(?:password|api[_-]?key|token|secret)\s*[:=]\s*\S{5,}",
-            text,
-        ),
-        "Jangan masukkan kredensial",
-    )
-    return text.strip()
-
-
-def slug(value):
-    need(
-        isinstance(value, str) and re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", value),
-        "ID tidak valid",
-    )
-    return value
-
-
-def scoped_paths(paths):
-    need(
-        isinstance(paths, list) and paths and all(isinstance(p, str) for p in paths),
-        "Isi paths dengan daftar file relatif yang akan diubah",
-    )
-    return sorted(set(paths))
-
-
-def git_environment():
-    return {
-        **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
-        "GIT_NO_LAZY_FETCH": "1",
-    }
-
-
-def read_snapshot(folder):
-    """Fingerprint tracked edits and visible untracked metadata without storing file contents."""
-    import hashlib
-
-    raw = subprocess.check_output(
-        [
-            "git",
-            "--no-optional-locks",
-            "-c",
-            "core.fsmonitor=false",
-            "-C",
-            str(folder),
-            "status",
-            "--porcelain=v1",
-            "--no-renames",
-            "--untracked-files=all",
-            "-z",
-        ],
-        env=git_environment(),
-        stderr=subprocess.PIPE,
-        timeout=30,
-    )
-    digest = hashlib.sha256(raw)
-    for row in raw.split(b"\0"):
-        if row:
-            path = Path(folder) / os.fsdecode(row[3:])
-            try:
-                st = path.lstat()
-            except FileNotFoundError:
-                continue
-            digest.update(str((st.st_ino, st.st_size, st.st_mode, st.st_mtime_ns)).encode())
-    return digest.hexdigest()
-
-
-def git(folder, *args):
-    return subprocess.check_output(
-        ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", str(folder), *args],
-        env=git_environment(),
-        text=True,
-        stderr=subprocess.PIPE,
-        timeout=12,
-    ).strip()
-
-
-def _plain_root(root):
-    need(root.is_dir() and root.resolve() == root, "Folder proyek berubah.")
-    need(
-        not any(os.path.lexists(parent / ".git") for parent in (root, *root.parents)),
-        "Folder berada di dalam repo Git. Gunakan root Git tanpa --no-git.",
-    )
-
-
-def encode(obj):
-    return json.dumps(obj, ensure_ascii=False, sort_keys=True)
-
+from .sources import _plain_root, git, read_snapshot
+from .sources import git_environment as git_environment
 
 # Keep the original project row for task history and the unique root binding in v2.
 _REMOVED_PROJECT = "project_removed:"

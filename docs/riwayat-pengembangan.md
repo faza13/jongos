@@ -6,6 +6,14 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Pemisahan tanggung jawab Store
+
+Validasi masukan, ID, waktu dan serialisasi JSON memakai [common.py](../ork/common.py).
+Pemeriksaan sumber Git dan folder memakai [sources.py](../ork/sources.py).
+Modul yang memakai fungsi ini tidak perlu lagi mengimpor penyimpanan SQLite.
+[Uji struktur dan transaksi](verification.md#regresi-arsitektur-lokal)
+memeriksa batas impor dan hasil saat penulisan gagal.
+
 ### Deteksi versi MCP pada Claudia dan worker
 
 Dua proses dengan label `mp4` yang sama bisa menjalankan kode berbeda.

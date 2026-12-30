@@ -2,7 +2,7 @@
 
 import hashlib
 
-from .store import encode, need
+from .common import encode, need
 
 
 def builds(root):

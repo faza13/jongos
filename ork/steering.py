@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 from . import conflicts, folders, hc, jobs, testplan, worktrees
-from .store import clean, need, slug
+from .common import clean, need, slug
 
 
 def receipt(s, attempt_id, message_id):

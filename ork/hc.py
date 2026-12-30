@@ -10,8 +10,8 @@ from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from . import browser_mcp, limits, models, providers, runtime
+from .common import need, uid
 from .identity import COORDINATOR
-from .store import need, uid
 
 BROWSERS = browser_mcp.diagnostics()
 RUNTIME = browser_mcp.runtime(BROWSERS) + "-qa2-mp4"

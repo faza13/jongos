@@ -2,7 +2,7 @@
 
 import json
 
-from .store import need, slug
+from .common import need, slug
 
 
 def add_commands(commands):

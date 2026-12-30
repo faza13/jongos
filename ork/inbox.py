@@ -4,7 +4,7 @@ import json
 import sqlite3
 import subprocess
 
-from .store import clean, encode, need, now, slug, uid
+from .common import clean, encode, need, now, slug, uid
 
 DECISION_TEXT = {"context": 600, "question": 500, "recommendation_reason": 400, "impact": 400}
 DECISION_OPTION = {"label": 160, "explanation": 400, "example": 400}
