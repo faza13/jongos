@@ -1,12 +1,11 @@
-import json
 import os
 import subprocess
 from pathlib import Path
 
-from . import limits, migrations
+from . import migrations, reservations, tasks
 from .common import CapacityFull, clean, encode, need, now, scoped_paths, slug, uid
 from .database import Database
-from .identity import job_for, worker_name
+from .identity import worker_name
 from .sources import _plain_root, git, git_environment, read_snapshot
 
 # Old MCP processes can still resolve these names when they first import a tool.
@@ -193,120 +192,10 @@ class Store(Database):
         )
         return git(root, "rev-parse", "HEAD")
 
-    def create(
-        self,
-        request_id,
-        project,
-        slice_id,
-        brief,
-        mode="read",
-        depends_on=None,
-        job=None,
-        paths=None,
-        profile=None,
-        *,
-        scenarios=None,
-        plan_hash=None,
-        qa_for=None,
-        previous_task=None,
-        planner_id=None,
-        _batch=None,
-    ):
-        from . import checkouts, profiles, testplan
-
-        key = (slug(request_id), slug(project), slug(slice_id))
-        details = (clean(brief), mode, encode(depends_on or []), job_for(job, slice_id))
-        need(mode in ("read", "write"), "Jenis tugas tidak valid")
-        if paths is not None:
-            need(mode == "write", "Tugas baca tidak menerima paths")
-            paths = scoped_paths(paths)
-
-        def record(batch):
-            self.project(project)
-            existing = self.one(
-                "SELECT * FROM tasks WHERE request_id=? AND project=? AND slice_id=?",
-                *key,
-                optional=True,
-            )
-            if existing:
-                pinned = testplan.plan(self, existing["id"])
-                link = testplan.qa_owner(self, existing["id"])
-                need((link and link["owner"]) == qa_for, "Penulis QA berubah.")
-                if scenarios is not None or plan_hash is not None:
-                    need(
-                        pinned
-                        and pinned
-                        == testplan.preview(self, project, details[3], paths, scenarios, plan_hash),
-                        "Rencana tugas berbeda. Gunakan ID baru.",
-                    )
-                need(
-                    (profiles.assigned(self, existing["id"]) or {}).get("ref") == profile,
-                    "Profil tugas berbeda. Gunakan ID bagian baru.",
-                )
-                need(
-                    (existing["title"], existing["mode"], existing["depends"], existing["job"])
-                    == details,
-                    "Kunci permintaan bentrok",
-                )
-                grant = self.one(
-                    "SELECT * FROM grants WHERE task_id=?", existing["id"], optional=True
-                )
-                if paths is not None and not grant and existing["state"] == "queued":
-                    raise ValueError(
-                        f"Tugas {existing['id']} sudah ada. Panggil dispatch dengan "
-                        f"revision {existing['revision']} dan paths. Jangan buat ulang tugas."
-                    )
-                automatic = grant and grant["approval"] == "automatic"
-                if paths is not None or automatic:
-                    need(
-                        automatic and grant["paths"] == encode(paths),
-                        "Cakupan tugas berbeda. Gunakan ID bagian baru untuk perubahan cakupan.",
-                    )
-                    return {**existing, **grant, "paths": paths}
-                return existing
-            need(isinstance(depends_on or [], list), "Dependensi harus daftar ID")
-            for dep in depends_on or []:
-                self.task(dep)
-            identity = ("revision", previous_task) if previous_task else ("slice", slice_id)
-            name = checkouts.key(request_id, project, identity)
-            tid = checkouts.task_id(self, name) if paths else uid("t")
-            self.sql(
-                "INSERT INTO tasks(id,request_id,project,slice_id,title,mode,depends,job,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
-                (tid, *key, *details, now()),
-            )
-            if profile is not None:
-                if previous_task is None:
-                    profiles.selected(self, profile, project)
-                else:
-                    need(
-                        (profiles.assigned(self, previous_task) or {}).get("ref") == profile,
-                        "Profil tugas revisi berubah.",
-                    )
-                self.sql("INSERT INTO task_profiles VALUES(?,?)", (tid, profile))
-            if planner_id:
-                from . import models
-
-                models.planned(self, tid, planner_id)
-            self.event(tid, "queued", brief)
-            task = self.task(tid)
-            if paths or mode == "read":
-                testplan.pin(self, task, paths, scenarios, plan_hash, previous_task)
-            else:
-                need(
-                    scenarios is None and plan_hash is None, "Lengkapi cakupan sebelum memilih tes."
-                )
-            if qa_for is not None:
-                testplan.bind(self, task, qa_for)
-            if paths is not None:
-                from .operations import prepare_grant
-
-                grant = prepare_grant(
-                    self, task, self.project_base(project), paths, batch, automatic=True, name=name
-                )
-                return {**task, **grant, "paths": paths}
-            return task
-
-        return checkouts.publish(self, request_id if paths else None, record, _batch)
+    create = tasks.create
+    reserve = reservations.reserve
+    _scope_queued = reservations.scope_queued
+    _reserve_worker = reservations.reserve_worker
 
     def change(self, tid, state, summary, target=None, *, event_kind=None, detail=None):
         if state in ("starting", "cancelled"):
@@ -316,122 +205,3 @@ class Store(Database):
             (state, summary, now(), tid),
         )
         return self.event(tid, event_kind or state, summary, target, detail=detail)
-
-    def _check_ready(self, task, revision):
-        from .jobs import dependency_results
-
-        need(
-            task["revision"] == revision and task["state"] == "queued",
-            "Tugas sudah diambil atau revisi usang",
-        )
-        dependency_results(self, task)
-        capacity = limits.current(self)
-        if not capacity["available_workers"]:
-            raise CapacityFull(
-                f"Slot worker penuh ({capacity['active_workers']}/{capacity['max_workers']}). "
-                "Periksa ork limits. Tugas tetap di antrean."
-            )
-
-        from . import scheduler
-
-        scheduler.check_slot(self, task, capacity)
-
-    def _scope_queued(self, tid, revision, paths):
-        """Pin a previously unscoped write. Never replace a grant or an attempt."""
-        from . import checkouts
-        from .operations import prepare_grant
-
-        paths = scoped_paths(paths)
-
-        def record(batch):
-            task = self.task(tid)
-            self._check_ready(task, revision)
-            need(task["mode"] == "write" and not task["attempt_id"], "Bukan tugas tulis baru")
-            old = self.one("SELECT * FROM grants WHERE task_id=?", tid, optional=True)
-            if old:
-                need(
-                    old["approval"] == "automatic" and old["paths"] == encode(paths),
-                    "Cakupan sudah ditetapkan dan tidak boleh diganti",
-                )
-                return
-            base = self.project_base(task["project"])
-            prepare_grant(self, task, base, paths, batch, automatic=True)
-
-        checkouts.publish(self, tid, record)
-
-    def reserve(self, tid, revision, *, paths=None):
-        if paths is not None:
-            self._scope_queued(tid, revision, paths)
-        task = self.task(tid)
-        project = self.project(task["project"])
-        plain = project["kind"] == "folder"
-        folder = Path(project["root"])
-        from . import recurring
-
-        recurring.verify_project(self, tid)
-        sha = self.project_base(task["project"])
-        baseline = None
-        if task["mode"] == "read":
-            baseline = sha if plain else read_snapshot(folder)
-        else:
-            grant = self.one("SELECT * FROM grants WHERE task_id=?", tid, optional=True)
-            need(
-                grant,
-                "Cakupan file belum ada. Claudia perlu menentukan file lalu memanggil "
-                "dispatch dengan task_id dan revision yang sama serta paths berisi nama file relatif.",
-            )
-            folder = Path(grant["checkout"])
-            need(
-                folder.resolve() == folder and grant["base_sha"] == sha,
-                "Salinan atau basis berubah",
-            )
-            from .jobs import checkout_changes
-
-            diff = checkout_changes(self, task, folder, sha, json.loads(grant["paths"]))
-            need(
-                diff["ok"] and not diff["changed_files"],
-                "Salinan atau worktree berubah sebelum penugasan",
-            )
-        with self.tx():
-            task = self.task(tid)
-            self.project(task["project"])
-            return self._reserve_worker(task, revision, folder, sha, baseline, task["title"])
-
-    def _reserve_worker(self, task, revision, folder, sha, baseline, brief):
-        """Shared capacity, dependency and write guards for fresh and resumed work."""
-        need(self.db.in_transaction, "Reservasi memerlukan transaksi")
-        from . import models, recurring
-
-        tid = task["id"]
-        recurring.verify_project(self, tid)
-        self._check_ready(task, revision)
-        model = models.selection(self, tid)
-        if task["mode"] == "write":
-            from . import conflicts
-
-            project = self.project(task["project"])
-            grant = self.one("SELECT paths FROM grants WHERE task_id=?", tid)
-            problems = conflicts.check(
-                self, [(tid, project["root"], json.loads(grant["paths"]))], task["request_id"]
-            )
-            need(not problems, " ".join(problems))
-            need(
-                not self.one(
-                    "SELECT id FROM sessions WHERE active AND root=?",
-                    str(folder),
-                    optional=True,
-                ),
-                "Worktree terpakai",
-            )
-        aid = uid("a")
-        display = self._next_worker_name(task["job"])
-        self.sql(
-            "INSERT INTO sessions(id,task_id,root,base_sha,brief,display_name) VALUES(?,?,?,?,?,?)",
-            (aid, tid, str(folder), sha, brief, display),
-        )
-        models.pin(self, aid, model)
-        if baseline:
-            self.sql("INSERT INTO snapshots VALUES(?,?)", (aid, baseline))
-        self.sql("UPDATE tasks SET attempt_id=? WHERE id=?", (aid, tid))
-        self.change(tid, "starting", "Menunggu konfirmasi worker")
-        return self.binding(aid)

@@ -78,7 +78,10 @@ class Structure(unittest.TestCase):
         self.assertFalse(graph["common"])
         self.assertLessEqual(graph["sources"], {"common"})
         self.assertLessEqual(sum(map(len, cycles(graph))), 27)
-        self.assertLessEqual(tx["store"], 3)
+        self.assertLessEqual(tx["store"], 2)
+        self.assertEqual(tx["reservations"], 1)
+        self.assertFalse(set(tx) & {"tasks", "grants"})
+        self.assertFalse(graph["store"] & {"jobs", "scheduler", "testplan", "checkouts"})
         self.assertEqual(graph["database"], {"common"})
 
 

@@ -16,6 +16,13 @@ Modul yang memakai fungsi ini tidak perlu lagi mengimpor penyimpanan SQLite.
 revisi sesudah commit. [Migrasi](../ork/migrations.py) menangani versi
 skema, tabel tambahan dan pengisian nama sesi lama. Skema tetap versi 4.
 Tes gabungan di latar belakang tetap membuka koneksi sendiri.
+
+[Pembuatan tugas](../ork/tasks.py) dan [izin tulis](../ork/grants.py)
+menggunakan transaksi milik [publikasi checkout](../ork/checkouts.py).
+Penyalinan dan verifikasi fisik tetap di luar transaksi tulis. Saat
+[reservasi worker](../ork/reservations.py), Ork memeriksa lagi revisi,
+kapasitas dan konflik sebelum mencatat sesi. Serah terima tetap memakai
+satu transaksi untuk mengganti penugasan dan menyimpan konteksnya.
 [Uji struktur dan transaksi](verification.md#regresi-arsitektur-lokal)
 memeriksa batas impor dan hasil saat penulisan gagal.
 

@@ -163,7 +163,8 @@ def handle(s, a):
             result = sync_feeds(s, [a.source], a.scope or MINE)
             return result["sources"][0]
     if cmd in ("sync", "import", "metrics", "approve-write"):
-        from .operations import approve_scope, metrics, sync_items
+        from .grants import approve_scope
+        from .operations import metrics, sync_items
 
         if cmd == "metrics":
             return metrics(s)
