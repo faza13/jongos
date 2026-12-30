@@ -259,6 +259,34 @@ berjalan bersamaan tanpa opsi `-B` pada perintah utama. Seluruh 663 tes
 lulus, sidik folder tetap sama dan empat laporan selesai. Pengujian ini
 tidak mengirim pesan kepada Claudia atau menjalankan model AI.
 
+### Uji langsung cache Python dengan Claudia pada b968e62
+
+**Pembaruan harian.** Setelah pencadangan, 18 berkas panel dan layout
+cocok dengan sumber. Pemeriksaan mod dan 96 tes panel lulus. Saat siaga,
+Claudia melanjutkan percakapan yang sama dari `t5c` ke `t5d`.
+Seluruh 1.740.662 byte riwayat awal tetap identik. Core, data tugas,
+laporan, keputusan, izin, catatan worker dan pengiriman tetap sama.
+Tidak ada worker harian yang aktif saat pembaruan.
+
+**Uji langsung di Core terpisah.** Claudia menjadwalkan empat worker Codex
+dalam mode `read` untuk permintaan `uji-b968e62` pada satu folder tanpa Git.
+Kelima sesi menunjukkan `registered`, `verified` dan `runtime_current`
+bernilai `true`. Setiap worker mewarisi `PYTHONDONTWRITEBYTECODE=1`.
+Skrip memeriksa nilai ini dan `sys.dont_write_bytecode` sebelum menjalankan
+tes dengan Python 3.12.13, tanpa menambahkan `-B` pada perintah utama.
+
+| Worker | Tugas | Tes lulus | Hasil review |
+|---|---|---:|---|
+| BE | `t71bc9746fd319ba5` | 147 | `done` |
+| DATA | `t7fbf3ab0e3fa1938` | 177 | `done` |
+| DEVOPS | `t8b8f55bac135ca3b` | 174 | `done` |
+| QA | `t1179ee4cc4e9941e` | 165 | `done` |
+
+Keempat proses tes berjalan bersamaan selama sekitar 268 detik.
+Seluruh 663 tes lulus tepat sekali. Tidak ada berkas `.pyc` baru di
+checkout baca. Sidik folder saat reservasi dan sesudah review sama.
+Claudia menyelesaikan keempat laporan asli tanpa pembersihan cache.
+
 ### Uji ulang P0 dan P2 pada 30 Desember 2026
 
 Pembanding memakai kode `4d0c081`. Pada macOS, proses anak menjalankan CLI dan
