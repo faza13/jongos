@@ -52,6 +52,11 @@ panel meneruskan permintaan tanpa membuka transaksi tulis sendiri.
 [Uji struktur](../tests/test_structure.py) menolak siklus impor, termasuk
 impor dalam fungsi, dan memeriksa modul yang boleh membuka transaksi.
 
+[Peta fitur](../ork-features.json) menunjuk ke fungsi yang menangani
+pemeriksaan bukti, penerapan diff, perbaikan tes gabungan dan serah terima.
+[Tes katalog](../tests/test_catalog.py) memeriksa bahwa setiap rujukan
+implementasi Python di peta Ork menunjuk ke awal fungsi.
+
 ### Deteksi versi MCP pada Claudia dan worker
 
 Dua proses dengan label `mp4` yang sama bisa menjalankan kode berbeda.
@@ -408,8 +413,11 @@ Status `done` berarti proses review tugas selesai. Penerapan ke sumber, commit, 
 | Instalasi, perintah dan peluncuran sesi | [install.py](../install.py) · [cli.py](../ork/cli.py) · [startup.py](../ork/startup.py) · [hc.py](../ork/hc.py) |
 | Aturan Claudia dan worker | [Koordinator](../prompts/coordinator.md) · [Worker](../prompts/worker.md) · [Alat MCP](../ork/mcp.py) |
 | Skill PStack | [Aturan bersama](../prompts/pstack.md) · [Katalog](../ork/pstack.py) · [Pemilihan panduan](../ork/guidance.py) |
-| Proyek, antrean, migrasi SQLite, keputusan dan review | [store.py](../ork/store.py) · [jobs.py](../ork/jobs.py) · [scheduler.py](../ork/scheduler.py) · [steering.py](../ork/steering.py) |
-| Izin dan salinan kerja | [operations.py](../ork/operations.py) · [worktrees.py](../ork/worktrees.py) · [folders.py](../ork/folders.py) |
+| Proyek dan penyimpanan | [store.py](../ork/store.py) · [database.py](../ork/database.py) · [migrations.py](../ork/migrations.py) |
+| Tugas, antrean dan reservasi | [tasks.py](../ork/tasks.py) · [scheduler.py](../ork/scheduler.py) · [queue_dispatch.py](../ork/queue_dispatch.py) · [reservations.py](../ork/reservations.py) |
+| Keputusan, bukti dan review | [inbox.py](../ork/inbox.py) · [jobs.py](../ork/jobs.py) · [reviews.py](../ork/reviews.py) · [evidence.py](../ork/evidence.py) · [steering.py](../ork/steering.py) |
+| Izin dan salinan kerja | [grants.py](../ork/grants.py) · [checkouts.py](../ork/checkouts.py) · [worktrees.py](../ork/worktrees.py) · [folders.py](../ork/folders.py) |
+| Pemeriksaan dan penerapan diff | [changes.py](../ork/changes.py) · [diff_publish.py](../ork/diff_publish.py) · [diff_recovery.py](../ork/diff_recovery.py) |
 | Batas dan peringatan | [Pengaturan](../ork/limits.py) · [Pengukur host](../ork/system_monitor.py) · [Peringatan](../ork/monitor.py) · [Panel Monitor](../herdr/mods/ork-codex/monitor.js) |
 | Penggunaan Codex | [Pembaca lokal](../ork/usage.py) · [Pencocokan sesi dan pencatatan](../ork/tracker.py) |
 | Panel dan Explorer | [Data](../ork/dashboard.py) · [Layout](../herdr/layouts/ork-codex.json) · [Panel](../herdr/mods/ork-codex/main.js) · [Explorer](../herdr/mods/ork-codex/explorer.js) |

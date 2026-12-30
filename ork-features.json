@@ -13,7 +13,7 @@
       "scenarios": ["inbox.manual-sync"],
       "sources": [
         {"path": "herdr/mods/ork-codex/main.js", "line": 297},
-        {"path": "docs/panduan-penggunaan.md", "line": 115},
+        {"path": "docs/panduan-penggunaan.md", "line": 338},
         {"path": "tests/panel.mjs", "line": 448, "test": "Inbox sync requires a click, runs once while busy and always reloads locally"}
       ]
     },
@@ -29,8 +29,8 @@
       "limits": ["Pengujian lokal dengan worker simulasi"],
       "scenarios": ["review.content-change"],
       "sources": [
-        {"path": "ork/changes.py", "line": 241},
-        {"path": "ork/verify.py", "line": 290},
+        {"path": "ork/diff_publish.py", "line": 467},
+        {"path": "ork/evidence.py", "line": 105},
         {"path": "tests/test_verification.py", "line": 129, "test": "test_git_ack_isolation_steer_submission_dependency_review_and_apply"},
         {"path": "docs/diff.md", "line": 7},
         {"path": "tests/test_changes.py", "line": 244, "test": "test_different_file_after_review_even_inside_scope_is_blocked"}
@@ -48,7 +48,7 @@
       "limits": ["Perintah lokal langsung dengan worker simulasi"],
       "scenarios": ["integration.repair"],
       "sources": [
-        {"path": "ork/integration.py", "line": 275},
+        {"path": "ork/integration.py", "line": 284},
         {"path": "docs/tes-gabungan.md", "line": 20},
         {"path": "tests/test_runs.py", "line": 161, "test": "test_one_repair_then_pass_still_needs_confirmation"}
       ]
@@ -65,7 +65,7 @@
       "limits": ["Tes CLI lokal dengan peluncuran worker simulasi"],
       "scenarios": ["handoff.same-scope"],
       "sources": [
-        {"path": "ork/handoff.py", "line": 99},
+        {"path": "ork/handoff.py", "line": 100},
         {"path": "docs/serah-terima.md", "line": 17},
         {"path": "tests/test_handoff.py", "line": 27, "test": "test_operator_transfers_scoped_checkout_into_an_acknowledged_new_session"},
         {"path": "tests/test_handoff.py", "line": 115, "test": "test_folder_pin_includes_changed_bytes_next_steps_and_scope"}

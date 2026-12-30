@@ -411,3 +411,5 @@ class Catalog(Base):
                 self.assertGreaterEqual(len(text.splitlines()), ref["line"])
                 if ref.get("test"):
                     self.assertIn(ref["test"], text.splitlines()[ref["line"] - 1])
+                elif ref["path"].startswith("ork/") and ref["path"].endswith(".py"):
+                    self.assertRegex(text.splitlines()[ref["line"] - 1], r"^def \w+\(", ref)
