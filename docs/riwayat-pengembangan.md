@@ -15,6 +15,14 @@ juga mengenali catatan lama dengan isi yang cocok dan izin awal yang dapat
 diverifikasi. Suntingan lokal dan cadangan yang berubah tetap menahan pemulihan.
 Jalankan `python3 -B tests/check_architecture.py p0` untuk menguji gangguan proses.
 
+### Daftar file pada laporan baca yang terhambat
+
+Ork sebelumnya menerima klaim perubahan file pada laporan baca `BLOCKED`.
+Sekarang semua hasil tugas baca mewajibkan `changed_files=[]`. Worker bisa
+[melengkapi laporan](verifikasi-tugas.md#bukti-laporan-baca) dan memakai kembali
+ID yang ditolak. Laporan tugas tulis yang terhambat tetap dapat mencantumkan
+file. Periksa dengan `python3 -B -m unittest tests.test_report_queue.BlockedReports`.
+
 ### Pembaruan MCP untuk perbaikan arsitektur
 
 Proses lama dan baru memakai penanda yang sama sehingga Claudia yang masih memuat kode lama bisa tampak mutakhir. Penanda MCP sekarang memakai `-qa2-mp4` untuk worker dan `-qa2-mp4-pr2-release-maint` untuk Claudia. Sesi `mp3` tetap dapat memakai diskusi Inbox. Pembaruan tidak menutup sesi otomatis. [Lanjutkan percakapan saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan), lalu periksa `verified`, `registered` dan `runtime_current` melalui `ork status`. Uji kompatibilitas dengan `python3 -B -m unittest tests.test_skill_routing tests.test_startup tests.test_worker_refresh`.

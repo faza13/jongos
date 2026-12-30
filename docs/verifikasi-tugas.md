@@ -132,7 +132,11 @@ Sediakan sedikitnya dua slot. Buat kedua tahap sebelum penulis mulai. Contoh ini
 
 ## Bukti laporan baca
 
-Untuk tugas baca, isi `changed_files=[]`. Laporan `PASS` dan `ISSUES` memerlukan `evidence` berisi jalur file relatif, baris dan temuan, atau setidaknya satu pemeriksaan yang benar-benar lulus. Laporan `PASS` juga ditolak bila ada cek `FAIL`. Tugas reviewer independen tetap mengikuti [syarat review kode](review.md).
+Untuk semua laporan tugas baca, isi `changed_files=[]`, termasuk saat hasilnya `BLOCKED`. Jika worker mencantumkan file, Ork menolak laporan sebelum merekamnya. Tugas tetap `running`. Kosongkan daftar dan kirim ulang `submit_report` dengan ID yang sama.
+
+Untuk `BLOCKED`, jelaskan kendalanya di `summary`. Daftar `evidence` dan `checks` boleh kosong. Setelah laporan diterima, status tugas menjadi `blocked`. Pada tugas tulis, daftar file yang sudah berubah tetap boleh diisi saat terhambat.
+
+Laporan `PASS` dan `ISSUES` memerlukan `evidence` berisi jalur file relatif, baris dan temuan, atau setidaknya satu pemeriksaan yang benar-benar lulus. Laporan `PASS` juga ditolak bila ada cek `FAIL`. Tugas reviewer independen tetap mengikuti [syarat review kode](review.md).
 
 Misalnya, saat tes gagal pada baris pertama `data.txt`, kirim `ISSUES`, catat cek `FAIL` dan sertakan bukti berikut dalam `evidence`.
 

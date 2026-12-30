@@ -30,6 +30,8 @@ def _validate_evidence(root, evidence, *, review=None):
 def _require_read_report(body):
     """Check the same immutable fields before recording and when reading older reports."""
     need(not body["changed_files"], "Tugas baca hanya memeriksa. Gunakan changed_files=[].")
+    if body["outcome"] == "BLOCKED":
+        return
     need(
         body["evidence"] or any(c["result"] == "PASS" for c in body["checks"]),
         "Bukti kosong. Isi evidence dengan file, baris dan temuan atau sertakan cek lulus (PASS).",
@@ -212,18 +214,18 @@ class Agent:
                         "INSERT INTO metadata VALUES(?,?)",
                         ("submitted:" + report_id, snapshot(Path(a["root"]))),
                     )
+            if t["mode"] == "read":
+                _require_read_report(report)
+            elif outcome != "BLOCKED":
+                need(
+                    evidence
+                    or any(
+                        c["result"] == "PASS" or (outcome == "ISSUES" and c["result"] == "FAIL")
+                        for c in checks
+                    ),
+                    "Sertakan bukti file atau hasil pemeriksaan yang lulus.",
+                )
             if outcome != "BLOCKED":
-                if t["mode"] == "read":
-                    _require_read_report(report)
-                else:
-                    need(
-                        evidence
-                        or any(
-                            c["result"] == "PASS" or (outcome == "ISSUES" and c["result"] == "FAIL")
-                            for c in checks
-                        ),
-                        "Sertakan bukti file atau hasil pemeriksaan yang lulus.",
-                    )
                 review = reviews.target(self.s, t) if outcome == "ISSUES" and evidence else None
                 _validate_evidence(Path(a["root"]), evidence, review=review)
             self.s.sql("INSERT INTO reports VALUES(?,?,?)", (report_id, self.sid, body))
