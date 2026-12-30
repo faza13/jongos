@@ -26,6 +26,7 @@ from . import (
     models,
     notifications,
     profiles,
+    providers,
     qa,
     quality,
     recurring,
@@ -61,6 +62,22 @@ MODULES = {
     "cleanup": cleanup,
     "workflow": workflow,
 }
+
+
+def _cli_version(name):
+    path = shutil.which(name)
+    if not path:
+        return None
+    try:
+        return subprocess.check_output(
+            [path, "--version"],
+            text=True,
+            timeout=8,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return "Versi tidak terbaca"
 
 
 def handle(s, a):
@@ -146,7 +163,7 @@ def handle(s, a):
         return {
             "home": str(s.home),
             "core": subprocess.check_output([hc.HC, "--version"], text=True).strip(),
-            "codex": subprocess.check_output([hc.CODEX, "--version"], text=True).strip(),
+            **{name: _cli_version(name) for name in providers.NAMES},
             "app": shutil.which("herdr-app"),
             "database": s.sql("PRAGMA quick_check").fetchone()[0],
             "pstack": guidance.diagnostics(),
@@ -264,7 +281,7 @@ def handle(s, a):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="ork", description="Koordinator Codex untuk Herdr")
+    parser = argparse.ArgumentParser(prog="ork", description="Koordinator agen untuk Herdr")
     parser.add_argument("--home")
     commands = parser.add_subparsers(dest="cmd", required=True)
 
@@ -312,7 +329,7 @@ def main():
     p = add("start")
     p.description = (
         "Fokus ke Claudia atau mulai sesi baru. Claudia dan setiap worker baru memakai "
-        "Codex Full Access tanpa sandbox atau permintaan izin perintah."
+        "Full Access sesuai CLI provider."
     )
     p.add_argument("--cwd", help="Override workspace untuk koordinator baru")
     p.add_argument("--refresh-target", help=argparse.SUPPRESS)

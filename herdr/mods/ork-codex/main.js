@@ -9,7 +9,8 @@ import { dashboard, filterData, verified, verifiedTarget, workerRefreshKey, idea
 import { row, col, line, agentLine, body, card, icon, dot, scroll, click, button, section, empty, folderHint,
   status, stamp, reportView, fold, foldHeader } from "./ui.js";
 
-import { automationFields, handoffView, modelHistory } from "./automation.js";
+import { automationFields, handoffView } from "./automation.js";
+import { modelHistory, modelSettings, launchSummary } from "./providers.js";
 import { openNotes, notesView } from "./memory.js";
 import { openWorkflow, workflowFields, workflowView } from "./workflow.js";
 import { diffView, reviewView } from "./changes.js";
@@ -230,7 +231,7 @@ export default class OrkCodex extends View {
             const ack = await ork(["notifications","ack",target.token]);
             if (!this.closed && !ack.code && JSON.parse(ack.stdout).acknowledged) {
               this.pinnedTask = target.task_id;
-              if (this.flow || this.book || this.choice?.field || this.checks?.value().trim() || this.automation?.next.value().trim()) {
+              if (this.modelEditor?.draft || this.flow || this.book || this.choice?.field || this.checks?.value().trim() || this.automation?.next.value().trim()) {
                 this.pendingTask = target.task_id;
               } else {
                 this.select("Board", {id:target.task_id});
@@ -363,6 +364,7 @@ export default class OrkCodex extends View {
   }
 
   select(tab, detail = null) {
+    this.modelEditor = null;
     closeComposer(this);
     this.upgrade = null;
     this.workerUpgrade = null;
@@ -412,7 +414,7 @@ export default class OrkCodex extends View {
     return col(9).pt(12).px(12).pb(10).bg(t.surface).border_b(1).border_color(t.border)
       .child(row(8)
         .child(row(0).size(26).rounded(7).justify_center().bg(t.accent).child(icon(this.tab === "Inbox" ? "archive" : "layers", t.accent_foreground, 16)))
-        .child(line(this.overlay ? this.tab : "Ork · Codex", t.foreground, 15).font_semibold())
+        .child(line(this.overlay ? this.tab : "Ork", t.foreground, 15).font_semibold())
         .child(div().flex_1())
         .child(dot(this.error || this.watchError ? t.blocked : this.data ? t.done : t.muted))
         .child(line(revision, t.muted, 11).tooltip(revision))
@@ -506,7 +508,9 @@ export default class OrkCodex extends View {
 
   upgradeNotice(t, coord) {
     const target = coord.refresh_target;
-    const box = card(t).child(body("Claudia masih memakai versi lama. Perbarui saat siaga untuk memuat plugin Codex, panduan PStack, verifikasi tugas dan pelepasan otomatis worker.", t.blocked));
+    if (coord.provider && coord.provider !== "codex") return card(t).child(body(
+      "Claudia memakai versi lama. Simpan draf, tunggu sampai siaga, lalu akhiri sesi dan jalankan ork start.", t.blocked));
+    const box = card(t).child(body("Claudia masih memakai versi lama. Perbarui saat siaga untuk memuat pilihan provider, panduan PStack dan verifikasi tugas. Jika berganti provider, mulai sesi baru.", t.blocked));
     if (!verified(coord) || !/^c[0-9a-f]{16}\/\d+$/.test(target ?? "")) {
       return box.child(body("Segarkan Board saat Claudia sudah siaga.", t.muted));
     }
@@ -518,6 +522,7 @@ export default class OrkCodex extends View {
       .child(row().child(button(t, "upgrade-cancel", "Batal", () => { this.upgrade = null; }))
         .child(button(t, "upgrade-resume", "Lanjutkan", ready && (cx => {
           if (this.upgrade !== target || this.data.coordinator?.refresh_target !== target ||
+              (this.data.coordinator.provider ?? "codex") !== "codex" ||
               this.tab !== "Board" || this.detail || this.folded?.has("board-lead") || this.closed || this.busy || this.error) return;
           this.upgrade = null;
           this.sync(cx, {args: ["start", "--refresh", "--refresh-target", target]});
@@ -525,6 +530,8 @@ export default class OrkCodex extends View {
   }
 
   workerUpgradeNotice(t, worker) {
+    if (worker.provider && worker.provider !== "codex") return body(
+      "Worker memakai versi lama. Selesaikan tugas ini sebelum memulai sesi baru.", t.blocked);
     const { session_id: id, refresh_target: target, task_id, terminal } = worker;
     const pending = worker.refresh_pending === true;
     const name = agentName(worker) || id;
@@ -581,6 +588,7 @@ export default class OrkCodex extends View {
     const count = this.data.projects.length;
     board.child(fold(this, t, "board-lead", "Koordinator global", count + " alias aktif", box => {
       if (coord) box.when(!!coordinatorName, el => el.child(agentLine(t, coordinatorName)))
+        .when(!!coord.provider, el => el.child(body(launchSummary(coord), t.muted)))
         .child(this.terminal(t, coord, true))
         .when(coord.runtime_current === false, el => el.child(this.upgradeNotice(t, coord)))
         .when(!!coord.root, el => el.child(line(coord.root, t.muted, 11).tooltip(coord.root)));
@@ -593,7 +601,7 @@ export default class OrkCodex extends View {
           .child(line("ork project add alias /path/repo", t.accent, 12))
           .child(folderHint(t))
           .child(body("Ganti alias dan lokasi contoh dengan nama dan lokasi proyek Anda.", t.muted)))
-        .when(!coord, el => el.child(body("Ketik permintaan di tab Codex.", t.muted))));
+        .when(!coord, el => el.child(body("Ketik permintaan di tab koordinator.", t.muted))));
       const capacity = this.data.limits;
       if (capacity) box.child(click(row().flex_none().py(6).px(8).rounded(7).bg(t.hover),
         t, "worker-slots", () => this.select("Monitor"))
@@ -765,6 +773,7 @@ export default class OrkCodex extends View {
         .child(body([task.id, task.phase, stamp(task.updated_at)].filter(Boolean).join("  ·  "), t.muted))
         .when(!!task.attempt_id, el => el.child(body("Percobaan · " + task.attempt_id, t.muted)))
         .when(!!task.profile, el => el.child(body("Profil · " + task.profile, t.accent)))
+        .when(task.state === "queued" && !d.workers.some(w => w.task_id === id), el => el.child(modelSettings(t, this, task)))
         .when(!!task.models?.length, el => el.child(modelHistory(t, task)))
         .when(task.state === "blocked" || !!task.handoff_from, el => el.child(handoffView(t,this,task,
           d.workers.some(w => w.task_id === id))))
@@ -789,6 +798,7 @@ export default class OrkCodex extends View {
         box.child(card(t)
           .when(!!name && name !== task?.agent, el => el.child(agentLine(t, name)))
           .child(row().child(line(w.project, t.muted, 11).flex_1().tooltip(w.project)).child(status(t, w.status)))
+          .when(!!w.provider, el => el.child(body(launchSummary(w), t.muted)))
           .child(this.terminal(t, w))
           .when(w.runtime_current === false || w.refresh_pending || w.awaiting_registration, el => el.child(this.workerUpgradeNotice(t, w))));
       }

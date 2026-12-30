@@ -17,6 +17,7 @@ def idea(s, text):
 
 
 def _session(s, a, live):
+    config = models.saved(s, a["id"])
     d = {}
     if live and a["terminal"]:
         try:
@@ -28,7 +29,10 @@ def _session(s, a, live):
         status = "blocked"
     return {
         "terminal": a["terminal"],
-        "verified": hc.verified(s, a, d),
+        "provider": config["provider"],
+        "requested": config["model"],
+        "effort": config["effort"],
+        "verified": hc.verified(s, dict(a, provider=config["provider"]), d),
         "session_id": a["id"],
         "status": status,
         "task_id": a["task_id"],
@@ -146,6 +150,7 @@ def _sessions(s, live):
             row["registered"] = bool(a["registered"])
             if (
                 valid
+                and row["provider"] == "codex"
                 and not row["runtime_current"]
                 and a["registered"]
                 and row["status"] in ("idle", "done")

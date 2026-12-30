@@ -42,6 +42,8 @@ def _verified(s, sessions):
         except (OSError, subprocess.SubprocessError, ValueError, AttributeError, RecursionError):
             return False
 
+    # Usage, rollout paths and process measurements are specific to Codex.
+    sessions = [dict(a, provider="codex") for a in sessions if hc.session_provider(s, a) == "codex"]
     with ThreadPoolExecutor(max_workers=6) as pool:
         for session, valid in zip(sessions, pool.map(probe, sessions), strict=True):
             if valid:

@@ -663,7 +663,7 @@ class Store:
         tid = task["id"]
         recurring.verify_project(self, tid)
         self._check_ready(task, revision)
-        models.validate_job(self, task["job"])
+        model = models.selection(self, tid)
         if task["mode"] == "write":
             from . import conflicts
 
@@ -687,6 +687,7 @@ class Store:
             "INSERT INTO sessions(id,task_id,root,base_sha,brief,display_name) VALUES(?,?,?,?,?,?)",
             (aid, tid, str(folder), sha, brief, display),
         )
+        models.pin(self, aid, model)
         if baseline:
             self.sql("INSERT INTO snapshots VALUES(?,?)", (aid, baseline))
         self.sql("UPDATE tasks SET attempt_id=? WHERE id=?", (aid, tid))

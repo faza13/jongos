@@ -37,7 +37,7 @@ Daftar pribadi dan cakupan eksplisit disimpan terpisah. Inbox menggabungkan refe
 
 ## Koneksi dan izin
 
-**GitHub, GitLab, dan ClickUp** memakai koneksi aplikasi yang sudah ada di Codex. Pastikan Codex CLI masuk dengan akun yang benar dan aplikasi yang diperlukan sudah terhubung. Tidak perlu menyalin token ke Ork. Jika koneksi MCP gagal, Ork mempertahankan data sebelumnya dan tidak otomatis memakai kredensial lain.
+**GitHub, GitLab, dan ClickUp** memakai koneksi aplikasi yang sudah ada di Codex. Pilihan [provider Claudia dan worker](model.md) terpisah dari sinkronisasi Inbox. Saat Claudia memakai Claude Code atau AGY, **Inbox → Referensi → Sinkronkan** tetap memakai Codex CLI. Pastikan Codex CLI masuk dengan akun yang benar dan aplikasi yang diperlukan sudah terhubung. Tidak perlu menyalin token ke Ork. Jika koneksi MCP gagal, Ork mempertahankan data sebelumnya dan tidak otomatis memakai kredensial lain.
 
 ### Kelola dari terminal kontrol
 
@@ -66,7 +66,7 @@ Koordinator dapat memakai `sync_mine` saat kamu meminta sinkronisasi. Contoh pes
 
 > Sinkronkan GitLab saja. Ringkas MR yang meminta review saya. Sebutkan kalau datanya masih dari cache. Jangan membuat tugas.
 
-Alat `references` membaca data lokal berdasarkan `source` dan `scope` (standar `@me`). Pembacaan awal berisi 20 baris. Gunakan `limit` hingga 50 dan naikkan `offset` untuk melanjutkan. Alat integrasi hanya diberikan kepada koordinator. Worker menerima alat tugasnya sendiri. Izin Codex tetap berlaku per sesi.
+Alat `references` membaca data lokal berdasarkan `source` dan `scope` (standar `@me`). Pembacaan awal berisi 20 baris. Gunakan `limit` hingga 50 dan naikkan `offset` untuk melanjutkan. Alat integrasi hanya diberikan kepada koordinator. Worker menerima alat tugasnya sendiri. Izin alat mengikuti konfigurasi CLI setiap sesi.
 
 ## Bila satu sumber bermasalah
 
@@ -100,6 +100,6 @@ Jangan menempelkan kredensial, header autentikasi, atau keluaran pribadi ke lapo
 
 ## Proses lokal
 
-Koordinator dan worker berkomunikasi lewat MCP `ork` dengan alat yang berbeda per peran. Proses lokal tetap memerlukan Codex CLI, Herdr Core (`hc`), Herdr App dan Git. Panel memakai launcher lokal untuk membaca SQLite dan menjalankan perintah atas klik pengguna. Gunakan terminal kontrol untuk memulai Ork, mendaftarkan proyek dan mengaktifkan atau menonaktifkan sumber. Koneksi aplikasi di Codex mengelola kredensial untuk sinkronisasi lewat MCP.
+Koordinator dan worker berkomunikasi lewat MCP `ork` dengan alat yang berbeda per peran. Untuk sinkronisasi, Ork menjalankan Codex CLI secara terpisah dari CLI yang menjalankan agen. Panel memakai launcher lokal untuk membaca SQLite dan menjalankan perintah atas klik pengguna. Gunakan terminal kontrol untuk memulai Ork, mendaftarkan proyek dan mengaktifkan atau menonaktifkan sumber. Koneksi aplikasi di Codex mengelola kredensial untuk sinkronisasi lewat MCP.
 
 Jika kamu meminta perubahan setelah membaca referensi, Claudia membuat tugas terpisah. Ork memberikan [izin tulis otomatis](local-write.md) sesuai daftar file tugas tersebut.

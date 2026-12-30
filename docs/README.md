@@ -1,6 +1,6 @@
 # Dokumentasi Ork
 
-Ork menjalankan beberapa agen Codex di Herdr. **Claudia** adalah koordinator yang menerima permintaanmu. Ia membagi pekerjaan kepada agen pelaksana (worker), memeriksa laporan mereka, lalu merangkum hasilnya. Satu permintaan bisa mencakup beberapa proyek.
+Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koordinator yang menerima permintaanmu. Ia membagi pekerjaan kepada agen pelaksana (worker), memeriksa laporan mereka, lalu merangkum hasilnya. Secara bawaan, worker mengikuti provider, model dan tingkat penalaran Claudia. Satu permintaan bisa mencakup beberapa proyek.
 
 | Saya ingin… | Buka |
 |---|---|
@@ -19,7 +19,7 @@ Ork menjalankan beberapa agen Codex di Herdr. **Claudia** adalah koordinator yan
 | Melanjutkan tugas terhambat dari salinan terakhir | [Serah terima tugas worker](serah-terima.md) |
 | Membuka tugas dari pemberitahuan di macOS | [Notifikasi tugas](notifikasi.md) |
 | Menjadwalkan audit dan laporan rutin | [Jadwal berkala](jadwal-berkala.md) |
-| Memilih model per peran dan memeriksa model yang terukur | [Model Codex](model.md) |
+| Mengatur provider, model dan tingkat penalaran per peran atau per tugas | [Model agen](model.md) |
 | Meninjau draf Claudia, memeriksa konflik file atau mengedit tahapan dan templat | [Workflow dari Board dan CLI](workflow.md) |
 | Menguji hasil gabungan dan meminta perbaikan terbatas | [Tes gabungan dan perbaikan](tes-gabungan.md) |
 | Menguji halaman dari perubahan DEV dan QA atau melanjutkan tugas QA terhambat | [Server uji sementara](qa-browser.md#menjalankan-server-untuk-salinan-gabungan) · [Lanjutkan sesi QA](recovery.md#melanjutkan-laporan-blocked-pada-sesi-qa-yang-sama) |
@@ -28,7 +28,7 @@ Ork menjalankan beberapa agen Codex di Herdr. **Claudia** adalah koordinator yan
 | Memeriksa perubahan, menerapkan, menolak atau memulihkan hasil | [Diff per tugas dan gabungan](diff.md) |
 | Memeriksa ruang dan menghapus salinan yang aman | [Pembersihan salinan](cleanup.md) |
 | Menjalankan BE lalu FE, mengatur prioritas atau menjeda jadwal | [Smart Queue dan review dependensi](smart-queue.md) |
-| Membebaskan slot worker secara otomatis setelah tugas selesai | [Lepas otomatis di Monitor dan CLI](monitor.md#melepas-sesi-secara-otomatis) · [Jika sesi masih aktif](recovery.md#saat-slot-worker-penuh) |
+| Membebaskan slot worker Codex secara otomatis setelah tugas selesai | [Lepas otomatis di Monitor dan CLI](monitor.md#melepas-sesi-secara-otomatis) · [Jika sesi masih aktif](recovery.md#saat-slot-worker-penuh) |
 | Mengatur jumlah worker dan peringatan, melihat kuota Codex dan token | [Monitor, kapasitas dan penggunaan](monitor.md) |
 | Menyimpan instruksi spesialis dan meninjau skill sebelum penugasan | [Profil worker](pstack.md#profil-worker) |
 | Melihat aktivitas worker lintas proyek untuk satu permintaan | [Linimasa permintaan](kolaborasi.md#linimasa-permintaan) |
@@ -40,7 +40,7 @@ Ork menjalankan beberapa agen Codex di Herdr. **Claudia** adalah koordinator yan
 | Memahami pemilihan skill untuk Claudia dan worker | [PStack melalui MCP Ork](pstack.md) |
 | Memahami izin per file, worktree Git, salinan folder dan tes gabungan | [Perubahan lokal](local-write.md) |
 | Mengambil daftar PR, MR atau tugas pribadi | [Sinkronisasi GitHub, GitLab dan ClickUp](connectors.md) |
-| Memperbarui satu worker tanpa kehilangan progres atau percakapan | [Perbarui worker](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) |
+| Memperbarui satu worker Codex tanpa kehilangan progres atau percakapan | [Perbarui worker](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) |
 | Meminta revisi pada worker yang sudah melapor | [Arahan saat tugas ditinjau](recovery.md#meminta-revisi-saat-tugas-ditinjau) |
 | Melanjutkan tugas macet, memperbarui Claudia atau memeriksa sesi yang hilang | [Pemulihan sesi](recovery.md) |
 | Menelusuri bukti uji dan alasan perubahan | [Regresi QA, pemasangan, Git dan Inbox](verification.md#regresi-qa-pemasangan-git-dan-inbox) · [Verifikasi per versi](verification.md) · [Log keputusan](decisions.tsv) |

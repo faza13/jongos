@@ -18,7 +18,7 @@ Untuk tugas tulis atau `qa_for`, gunakan [rencana verifikasi](verifikasi-tugas.m
 |---|---|
 | Menguji UI lokal dari Claudia atau worker | Minta [worker QA](#meminta-worker-qa) menjalankan `browser_qa`. Ork memakai Playwright pada profil baru. Hanya origin lokal yang diuji yang bisa diakses. |
 | Memakai `@Browser` bawaan atau `@Chrome` dengan profil yang sudah login | Mulai tugas di ChatGPT Desktop. Untuk Chrome, periksa **Settings → Computer Use → Chrome** dan pastikan ekstensi terhubung. |
-| Menjelajah atau menguji secara interaktif dengan sesi bersih | Minta Claudia atau worker memakai [`ork_browser`](#playwright-mcp-di-herdr). Setiap proses Codex mendapat sesi Chrome tanpa jendela dengan penyimpanan sementara tersendiri. |
+| Menjelajah atau menguji secara interaktif dengan sesi bersih | Minta Claudia atau worker memakai [`ork_browser`](#playwright-mcp-di-herdr). Setiap server `ork_browser` membuka sesi Chrome tanpa jendela dengan penyimpanan sementara tersendiri. |
 | Menggunakan akun yang sudah login di Google Chrome | Minta [`ork_chrome`](#playwright-mcp-di-herdr) secara eksplisit dan setujui koneksi di profil yang sesuai. Worker yang terhubung ke profil yang sama berbagi status login. |
 
 [Panduan Browser OpenAI](https://learn.chatgpt.com/docs/browser?surface=cli) menyatakan browser bawaan tidak tersedia di Codex CLI. [Ekstensi Chrome ChatGPT](https://learn.chatgpt.com/docs/chrome-extension) menggunakan aplikasi Desktop. Sesi Codex di terminal Herdr bisa memuat alat `cua_repl` tetapi gagal menemukan host peramban. Lihat [uji pembanding di Mac yang sama](verification.md#perbandingan-akses-browser-pada-30-desember-2026).
@@ -43,14 +43,14 @@ ork doctor
 
 Pada instalasi pertama, kamu bisa langsung menyertakan `--playwright-mcp`. Ork membuat direktori data `~/.local/share/ork` dengan izin `0700` sebelum memasang paket. Bila direktori sudah ada dengan akses grup atau pengguna lain, pemasang berhenti dan mempertahankan izin lama. Jika direktori tersebut memang milikmu dan khusus Ork, periksa dengan `ls -ld "$HOME/.local/share/ork"` lalu batasi akses dengan `chmod 700 "$HOME/.local/share/ork"` sebelum mengulang.
 
-Pemasang memakai `npm ci --ignore-scripts` dan [versi terkunci](../integrations/playwright-mcp/package-lock.json) di `~/.local/share/ork/playwright-mcp/0.0.88/`. Pemasangan biasa tetap bisa dilakukan tanpa npm. Ork menambahkan kedua server [Playwright MCP](https://playwright.dev/docs/getting-started-mcp) saat membuka sesi Codex dan tidak mengedit `~/.codex/config.toml`. Terminal yang sedang berjalan tetap memakai pengaturan awal.
+Pemasang memakai `npm ci --ignore-scripts` dan [versi terkunci](../integrations/playwright-mcp/package-lock.json) di `~/.local/share/ork/playwright-mcp/0.0.88/`. Pemasangan biasa tetap bisa dilakukan tanpa npm. Ork menambahkan kedua server [Playwright MCP](https://playwright.dev/docs/getting-started-mcp) pada konfigurasi peluncuran Codex dan Claude Code. Untuk AGY, gunakan `browser_qa` dari MCP Ork untuk QA lokal. Ork tidak mengedit `~/.codex/config.toml`. Terminal yang sedang berjalan tetap memakai pengaturan awal.
 
 1. Periksa `playwright_mcp.installed` pada `ork doctor`. Nilai `true` menunjukkan berkas server dan Node tersedia. Koneksi Chrome baru diuji saat membuka halaman.
-2. Mulai sesi baru atau tunggu agen siaga. Di **Ork → Board**, gunakan [Perbarui Claudia](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) atau [Agen → Perbarui worker](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan), lalu **Lanjutkan**. Ketik `/mcp` di tab Codex dan periksa `ork_browser` serta `ork_chrome`.
+2. Mulai sesi baru. Untuk memperbarui sesi Codex yang sudah berjalan, tunggu agen siaga. Di **Ork → Board**, gunakan [Perbarui Claudia](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) atau [Agen → Perbarui worker](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan), lalu **Lanjutkan**. Periksa daftar alat MCP di tab agen, misalnya dengan `/mcp` di Codex. Pastikan `ork`, `ork_browser` dan `ork_chrome` tersedia sebelum meminta pengujian. Periksa dialog kepercayaan dan akses di CLI yang dipilih.
 3. Untuk Browser, minta “Gunakan ork_browser untuk membuka http://127.0.0.1:8000/ dan laporkan judulnya.” Ganti URL dengan aplikasi uji yang berjalan. Profil `--isolated` mulai kosong dan dibuang ketika server berakhir. Navigasi di sesi yang sama mempertahankan data situs.
 4. Untuk Chrome, pasang [Playwright Extension dari Microsoft](https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm) pada profil yang sudah login. Ekstensi ChatGPT terpisah. Minta “Gunakan ork_chrome di tab baru untuk membuka http://127.0.0.1:8000/ dan laporkan judulnya.” Periksa permintaan [koneksi ekstensi](https://playwright.dev/mcp/configuration/browser-extension) dan setujui hanya sesi yang kamu minta. Pastikan judul cocok dan halaman terbuka di profil yang benar.
 
-Jika `profile` kosong, Playwright memakai `Default`. Untuk memilih profil lain, buka `chrome://version` di profil tujuan. Ambil hanya nama folder terakhir pada **Profile Path**, misalnya `Profile 1`. Jalankan perintah berikut lalu perbarui sesi saat siaga.
+Jika `profile` kosong, Playwright memakai `Default`. Untuk memilih profil lain, buka `chrome://version` di profil tujuan. Ambil hanya nama folder terakhir pada **Profile Path**, misalnya `Profile 1`. Jalankan perintah berikut lalu mulai sesi baru atau perbarui sesi Codex saat siaga.
 
 ```sh
 "$HOME/.local/share/ork/qa-venv/bin/python" -B install.py --playwright-mcp --chrome-profile "Profile 1"
@@ -159,7 +159,7 @@ PY
 cat > "$uji/rencana.json" <<'JSON'
 {
   "url": "http://127.0.0.1:8172/",
-  "steps": [{"action":"expect_text","selector":"h1","text":"Ork · Codex di Herdr"}]
+  "steps": [{"action":"expect_text","selector":"h1","text":"Ork · Codex, Claude Code dan AGY di Herdr"}]
 }
 JSON
 ork qa TASK "$uji/rencana.json" --server "$uji/server.json"

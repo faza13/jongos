@@ -46,9 +46,8 @@ def _wait(app, key, value, seconds):
 
 
 def prepare(folder):
-    for name, exe in (("Herdr Core", hc.HC), ("Codex", hc.CODEX)):
-        need(shutil.which(exe), f"{name} tidak ditemukan")
-        subprocess.run([exe, "--version"], cwd=folder, check=True, capture_output=True, timeout=10)
+    need(shutil.which(hc.HC), "Herdr Core tidak ditemukan")
+    subprocess.run([hc.HC, "--version"], cwd=folder, check=True, capture_output=True, timeout=10)
     app = shutil.which("herdr-app")
     need(app, "Herdr App tidak ditemukan")
     state = _app_status(app)
@@ -95,6 +94,7 @@ def _existing(s):
 
 
 def _focus(s, a, app):
+    provider = hc.session_provider(s, a)
     deadline = time.monotonic() + 12
     while True:
         data = hc.call("get", a["terminal"])
@@ -104,14 +104,15 @@ def _focus(s, a, app):
         )
         fg = data.get("foreground") or {}
         need(
-            fg.get("name") in (None, "codex") and fg.get("pid") in (None, a["pid"]),
+            (fg.get("name") is None or hc.foreground_matches(provider, data))
+            and fg.get("pid") in (None, a["pid"]),
             "Proses koordinator berubah. Terminal dikarantina.",
         )
         if hc.verified(s, a, data):
             break
         need(
             not a["registered"] and time.monotonic() < deadline,
-            f"Codex belum terverifikasi di {a['terminal']}. Periksa dialog lalu jalankan ork start lagi.",
+            f"{provider} belum terverifikasi di {a['terminal']}. Periksa dialog lalu jalankan ork start lagi.",
         )
         time.sleep(0.25)
     _action(app, "agent.focus", "--terminal", a["terminal"])
@@ -125,7 +126,7 @@ def start(s, override=None, brief="", *, refresh=False, target=None):
         fcntl.flock(lock, fcntl.LOCK_EX)
         app = prepare(folder)
         previous = _existing(s)
-        resumed = None
+        resumed = resume_from = None
         live = hc.active(s, previous) if previous and refresh else None
         turn = live.get("turn") if live else None
         if target is not None:
@@ -141,7 +142,8 @@ def start(s, override=None, brief="", *, refresh=False, target=None):
             )
             folder = Path(previous["root"])
             # Verify everything needed to relaunch before ending the stale process.
-            models.validate(s, "planner")
+            resume_from = previous["id"]
+            models.resume_config(s, resume_from)
             hc.flags(s, previous)
             hc.role_prompt("coordinator")
             resumed = hc.saved_thread(s, previous)
@@ -149,17 +151,18 @@ def start(s, override=None, brief="", *, refresh=False, target=None):
             # process but its response never reaches us.
             s.sql(
                 "INSERT OR REPLACE INTO metadata VALUES('resume_pending',?)",
-                (json.dumps([str(folder), resumed]),),
+                (json.dumps([str(folder), resumed, resume_from]),),
             )
             hc.release(s, previous["id"], expected_turn=turn)
             previous = None
         elif not previous:
             pending = s.one("SELECT value FROM metadata WHERE key='resume_pending'", optional=True)
             if pending:
-                root, resumed = json.loads(pending["value"])
+                root, resumed, *saved = json.loads(pending["value"])
+                resume_from = saved[0] if saved else None
                 need(override is None or str(folder) == root, "Lanjutkan dulu dengan ork start.")
                 folder = workspace(s, root)
-        a = previous or hc.start(s, folder, brief, resume=resumed)
+        a = previous or hc.start(s, folder, brief, resume=resumed, resume_from=resume_from)
         terminal = _focus(s, a, app)
         if hc.current_runtime(terminal, coordinator=True):
             s.sql("DELETE FROM metadata WHERE key='resume_pending'")
@@ -167,13 +170,21 @@ def start(s, override=None, brief="", *, refresh=False, target=None):
         result["action"] = "refreshed" if resumed else ("focused" if previous else "started")
         result["runtime_current"] = hc.current_runtime(terminal, coordinator=True)
         result["launch_access"] = hc.launch_access(terminal)
+        config = models.saved(s, a["id"])
+        result.update(
+            provider=config["provider"], requested=config["model"], effort=config["effort"]
+        )
         notices = []
-        if not result["runtime_current"]:
+        if not result["runtime_current"] and config["provider"] != "codex":
+            notices.append(
+                "Sesi lama. Setelah Claudia siaga, simpan draf, akhiri sesi lalu jalankan ork start."
+            )
+        elif not result["runtime_current"]:
             notices.append(
                 "Claudia memakai sesi lama. Perbarui untuk meminta revisi saat ditinjau, "
                 "memuat konteks keputusan Inbox, melanjutkan pekerjaan setelah konfirmasi, "
                 "verifikasi tugas, pengiriman PR/MR, pelepasan otomatis worker, "
-                "katalog proyek dan panduan PStack terbaru. "
+                "katalog proyek, pemilihan provider dan panduan PStack terbaru. "
                 "Simpan draf dan jalankan ork start --refresh saat idle untuk melanjutkan percakapan, "
                 "atau /exit lalu ork start untuk sesi baru."
             )

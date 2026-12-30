@@ -2,7 +2,6 @@ import { InputState } from "gpui-base";
 import { ideaProblem, label } from "./model.js";
 import { row, col, line, body, card, section, button, stamp } from "./ui.js";
 
-const roles = {planner:"Perencana", worker:"Pelaksana", reviewer:"Reviewer", qa:"QA"};
 const ready = view => !view.busy && !view.error;
 
 export function automationFields(view) {
@@ -79,51 +78,6 @@ export function handoffView(t, view, task, active) {
       }),true));
   }
   return box.child(form);
-}
-
-export function modelHistory(t, task) {
-  const box = col(5).child(section(t, "Model per peran"));
-  for (const item of task.models) {
-    const actual = item.actual || "Belum terverifikasi";
-    const selected = item.requested || "Bawaan Codex";
-    box.child(col(2)
-      .child(body(roles[item.role] + " · " + actual,item.actual ? t.foreground : t.muted).font_medium())
-      .child(body("Pilihan · " + selected + " · " + item.session_id, t.muted)));
-  }
-  return box;
-}
-
-function models(t, view) {
-  const settings = view.modelSettings;
-  const box = card(t).child(row().child(line("Model Codex", t.foreground,13).font_semibold().flex_1())
-    .child(button(t,"edit-models",settings ? "Tutup" : "Atur model",ready(view) && (cx => {
-      if (settings) {view.modelSettings = view.modelRole = null; return;}
-      view.sync(cx,{args:["models"],result:data => {view.modelSettings = data;}});
-    }))));
-  if (!settings) return box;
-  box.child(body("Pilihan berlaku mulai sesi baru. Sesi aktif tetap memakai model sebelumnya.",t.muted));
-  if (!settings.available.length) box.child(body("Katalog lokal kosong. Buka Codex lalu muat ulang.",t.blocked));
-  for (const [role, name] of Object.entries(roles)) {
-    const chosen = settings.roles[role];
-    const editing = view.modelRole === role;
-    box.child(row().child(body(name + " · " + (chosen || "Bawaan Codex"),t.foreground).flex_1())
-      .child(button(t,"role-" + role,editing ? "Tutup pilihan" : "Pilih",ready(view) && (() => {
-        view.modelRole = editing ? null : role;
-      }))));
-    if (!editing) continue;
-    const choose = model => ready(view) && model !== chosen && (cx => {
-      if (view.modelSettings !== settings || view.modelRole !== role || view.tab !== "Monitor") return;
-      const args = model ? ["models","set",role,model] : ["models","reset",role];
-      view.sync(cx,{args:[...args,"--expected",chosen || "default"],result:data => {
-        view.modelSettings = data;
-        view.message = "Pilihan " + name + " disimpan untuk sesi berikutnya.";
-      }});
-    });
-    const group = row(4).flex_wrap().child(button(t,"default-" + role,"Bawaan",choose(null),!chosen));
-    for (const model of settings.available) group.child(button(t,"model-" + role + "-" + model,model,choose(model),model === chosen));
-    box.child(group);
-  }
-  return box;
 }
 
 function createSchedule(t, view) {
@@ -219,5 +173,5 @@ export function automationView(t, view) {
     box.child(cardView);
   }
   if (view.data.recurring) box.child(schedules(t,view));
-  return box.child(models(t,view));
+  return box;
 }

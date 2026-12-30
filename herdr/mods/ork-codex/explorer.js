@@ -11,6 +11,7 @@ const entries = list => Array.isArray(list) && list.every(record);
 const id = v => typeof v === "string" && !!v && !/[\x00-\x1f]/.test(v);
 const session = a => record(a) && id(a.session_id) && typeof a.verified === "boolean";
 const phaseLabels = {verification:"Verifikasi", implementation:"Implementasi", testing:"Pengujian"};
+const agentApps = {codex:["codex"], claude:["claude-code","claude"], agy:["antigravity","agy"]};
 const oneLine = v => String(v || "").replace(/\s+/g, " ").trim();
 
 export function explorerSnapshot(json, revision = 0) {
@@ -61,7 +62,8 @@ export function roster(data, live, focus) {
   let inputs = 0;
   function describe(a, task) {
     const agent = terminals.get(a.terminal);
-    const linked = verified(a) && agent?.app === "codex" &&
+    const provider = a.provider ?? "codex";
+    const linked = verified(a) && Object.hasOwn(agentApps,provider) && agentApps[provider].includes(agent?.app) &&
       (!task || (a.session_id === task.attempt_id && a.project === task.project));
     const isOpen = linked && (focus ? focus === a.terminal : agent.focused);
     const discussing = replies.has(task?.id ?? null);
@@ -69,7 +71,7 @@ export function roster(data, live, focus) {
     if (linked && agent.status === "blocked") inputs++;
     const [badge, tone] = badgeState(task?.state, agent?.status, decision, linked, discussing);
     const name = agentName(a, task) || (task ? "Worker" : "Claudia");
-    const title = task ? oneLine(task.title) || task.id : "Koordinator Codex";
+    const title = task ? oneLine(task.title) || task.id : "Koordinator · " + ({claude:"Claude Code", agy:"AGY"}[provider] || "Codex");
     const phase = oneLine(task?.phase);
     const stage = Object.hasOwn(phaseLabels, phase) ? phaseLabels[phase] : phase;
     let progress = oneLine(task?.summary).replace(/^Worker menerima tugas$/, "");

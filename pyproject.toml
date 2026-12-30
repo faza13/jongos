@@ -1,7 +1,7 @@
 [project]
 name = "ork-herdr"
 version = "1.7.0"
-description = "Orkestrator Codex lokal untuk Herdr"
+description = "Orkestrator Codex, Claude Code dan AGY untuk Herdr"
 requires-python = ">=3.12"
 dependencies = []
 

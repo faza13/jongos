@@ -28,11 +28,13 @@ Semua sesi baru menerima bagian **Principles** dari `poteto-mode` dan isi `princ
 | DATA | `principle-model-the-domain` |
 | DEV | `architect` |
 
-Panduan awal tidak membatasi pilihan selanjutnya. Misalnya, worker FE dapat membaca `playbooks/investigation` untuk menelusuri masalah dan `principle-fix-root-causes` untuk mencari penyebabnya. Pemilihan tambahan dilakukan oleh Codex berdasarkan konteks.
+Panduan awal tidak membatasi pilihan selanjutnya. Misalnya, worker FE dapat membaca `playbooks/investigation` untuk menelusuri masalah dan `principle-fix-root-causes` untuk mencari penyebabnya. Setiap agen memilih panduan tambahan sesuai konteks tugas.
 
 ## Aplikasi, plugin dan server MCP Codex
 
-Saat memulai atau memperbarui Claudia dan worker, Ork menambahkan server MCP `ork` untuk sesi itu dan hanya menonaktifkan fitur `multi_agent`. Aplikasi, plugin, skill dan server MCP lain mengikuti konfigurasi Codex CLI di folder kerja masing-masing. Ork tidak memasang plugin atau mengaktifkan layanan yang dinonaktifkan. Daftar alat dapat berbeda antaragen dan bergantung pada dukungan CLI, izin serta koneksi akun.
+Ork menyiapkan server MCP `ork` saat meluncurkan Codex, Claude Code dan AGY. Periksa di tab agen bahwa server sudah terhubung. Panduan PStack tersedia lewat server itu. Saat memilih [provider lain](model.md), periksa alat yang tersedia pada CLI tujuan. Aplikasi dan plugin Codex tidak ikut berpindah.
+
+Untuk sesi Codex, Ork hanya menonaktifkan fitur `multi_agent`. Aplikasi, plugin, skill dan server MCP lain mengikuti konfigurasi Codex CLI di folder kerja masing-masing. Ork tidak memasang plugin atau mengaktifkan layanan yang dinonaktifkan. Daftar alat dapat berbeda antaragen dan bergantung pada dukungan CLI, izin serta koneksi akun.
 
 Untuk melihat alat yang dimuat, ketik `/mcp` di tab Codex saat agen siaga. Cari server `ork` dan periksa layanan yang kamu perlukan. Ketik `/plugins` untuk memeriksa plugin Codex. Perintah `ork tools` di terminal kontrol hanya menampilkan sumber sinkronisasi Inbox.
 
@@ -51,7 +53,7 @@ Worker melaporkan hasil atau kendala akses. Agen hanya boleh membaca sumber ekst
 3. Kedua peran dapat memanggil `pstack_read` di server `ork` dengan argumen seperti `{"name":"playbooks/investigation"}` atau `{"name":"architect"}`. Alat ini hanya membaca Markdown dari katalog lokal. Nama file bebas, symlink, file dengan tautan keras tambahan dan dokumen di atas 48 KiB ditolak. Panduan yang gagal dibaca tidak memberikan izin tambahan.
 4. Ork mengambil aturan pemilihan prinsip dari Poteto Mode. Untuk `swarm`, Ork memakai langkah perencanaan dan pelaporan serta menyesuaikan pelaksanaan dengan `create_task`, `schedule`, `report`, `review_dependency` dan `review`. Panduan lain dapat memuat perintah untuk lingkungan lain. Agen harus mengikuti aturan Ork dan proyek, termasuk batas mode, daftar file, Inbox dan tes gabungan.
 
-Dari sisi agen, hanya Claudia dapat menugaskan worker. Pengguna juga dapat menjadwalkan [workflow](workflow.md). Ork menjadwalkan reviewer independen untuk tugas yang mengaktifkan [review kode otomatis](review.md). Semua penugasan agen tetap melalui MCP `ork`. Instruksi Ork melarang penggunaan launcher PStack, MCP `pstack_herdr`, subagent Codex atau alat lain untuk mendelegasikan pekerjaan, sekalipun alatnya tersedia. Sinkronisasi Inbox tetap berjalan melalui [proses konektor terpisah](connectors.md). Setelah review akhir, hanya Claudia yang mendapat alat MCP untuk [membuat branch dan commit, melakukan push serta membuka PR atau MR](pengiriman-git.md). Penerapan ke sumber, persetujuan PR atau MR, merge dan deploy tetap di luar alur ini. Proses Codex tetap memakai [Full Access](../README.md#full-access).
+Dari sisi agen, hanya Claudia dapat menugaskan worker. Pengguna juga dapat menjadwalkan [workflow](workflow.md). Ork menjadwalkan reviewer independen untuk tugas yang mengaktifkan [review kode otomatis](review.md). Semua penugasan agen tetap melalui MCP `ork`. Instruksi Ork melarang penggunaan launcher PStack, MCP `pstack_herdr`, subagen bawaan provider atau alat lain untuk mendelegasikan pekerjaan, sekalipun alatnya tersedia. Sinkronisasi Inbox tetap berjalan melalui [proses konektor terpisah](connectors.md). Setelah review akhir, hanya Claudia yang mendapat alat MCP untuk [membuat branch dan commit, melakukan push serta membuka PR atau MR](pengiriman-git.md). Penerapan ke sumber, persetujuan PR atau MR, merge dan deploy tetap di luar alur ini. Setiap agen tetap memakai [Full Access](../README.md#full-access).
 
 ## Periksa instalasi dan sesi
 
@@ -61,11 +63,11 @@ Jalankan `ork doctor`. Pada bagian `pstack`, periksa `available`, direktori `roo
 |---|---|
 | `pstack.available=false` | Baca `reason`. Pastikan instalasi lokal PStack tepercaya tersedia di `~/.local/share/pstack-herdr/upstream/skills` dan `poteto-mode/SKILL.md` memiliki bagian `## Principles`. Ork tetap berjalan tanpa panduan PStack. |
 | Panduan tertentu hilang atau tidak terbaca | Periksa file skill atau playbook di instalasi PStack. Agen melanjutkan pekerjaan dalam batas tugas dan menyebutkan keterbatasan yang relevan. Katalog dibaca kembali saat permintaan MCP berikutnya. |
-| `coordinator.runtime_current=false` | Simpan draf dan tunggu Claudia siaga. Pilih **Board → Perbarui Claudia → Lanjutkan** atau jalankan `ork start --refresh` untuk melanjutkan percakapan dengan alat terbaru. |
-| `workers[].runtime_current=false` | Worker lama mempertahankan instruksi dan alat sebelumnya. Saat worker siaga, pilih [Perbarui worker → Lanjutkan](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) untuk memuat alat terbaru. |
+| `coordinator.runtime_current=false` | Pada sesi Codex, simpan draf dan tunggu Claudia siaga. Pilih **Board → Perbarui Claudia → Lanjutkan** atau jalankan `ork start --refresh` untuk melanjutkan percakapan dengan alat terbaru. |
+| `workers[].runtime_current=false` | Worker lama mempertahankan instruksi dan alat sebelumnya. Saat worker Codex siaga, pilih [Perbarui worker → Lanjutkan](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) untuk memuat alat terbaru. |
 | `runtime_current=null` | Identitas sesi belum terverifikasi. Ikuti [panduan pemulihan](recovery.md). |
 
-`pstack --doctor` memeriksa instalasi PStack mandiri. Ork memakai file panduannya secara langsung. Tidak ada perubahan pada konfigurasi PStack atau MCP global.
+`pstack --doctor` memeriksa instalasi PStack mandiri. Ork memakai file panduannya secara langsung. Ork tidak mengubah konfigurasi PStack. Pendaftaran global [MCP AGY](model.md#menghubungkan-agy-sekali) hanya dilakukan saat kamu memilih **Hubungkan MCP AGY**.
 
 ## Profil worker
 

@@ -1,5 +1,26 @@
 # Verifikasi Ork di Herdr · 29–30 Desember 2026
 
+## Provider dan model agen
+
+**Uji langsung di lingkungan terpisah.** CLI terpasang mendeteksi Codex 0.180.0, Claude Code 2.1.352 dan AGY 1.6.5. Katalog `agy models` mengembalikan 23 ID pada saat pengujian. Di lokasi data sementara, `ork models connect agy` mendaftarkan server pada HOME uji. Entri akun harian tetap sama. Claudia yang diatur memakai `sonnet` dan `high` mewariskan pilihan ke tiga peran. QA dapat diganti ke `gemini-4-neon-high` dengan `high`, lalu kembali mengikuti Claudia.
+
+Herdr Core 0.1.23 dijalankan dengan sesi dan direktori XDG sementara. Terminal Claude Code dan AGY memakai direktori uji serta tidak menerima prompt inferensi. Pengujian memeriksa kecocokan terminal, aplikasi `claude-code` dan `antigravity`, PID, folder kerja serta proses MCP Ork per sesi. Claude diuji dengan `--bare` dan alamat lokal tanpa layanan model. AGY diuji pada layar login. Konfigurasi MCP di direktori kerja saja tidak memuat server pada percobaan AGY ini. Karena itu integrasi menggunakan [pendaftaran eksplisit](model.md#menghubungkan-agy-sekali) dan `--no-server`.
+
+**Pemasangan harian.** Sebanyak 18 berkas Herdr terpasang cocok dengan sumber dan Herdr App tidak melaporkan galat layout. Pembaruan Claudia Codex saat siaga melalui `ork start --refresh --refresh-target` berhasil melanjutkan ID percakapan yang sama. Status sesi baru menunjukkan `verified=true`, `registered=true` dan `runtime_current=true`. Konfigurasi peluncurannya `gpt-6.3-astra` dengan `ultra`. ID dan terminal worker lama serta revisi dan status tugas tetap sama. Akun harian tidak dipakai untuk mendaftarkan MCP AGY.
+
+**Regresi dan simulasi.** Seluruh 582 tes Python lulus dalam empat kelompok modul dengan lingkungan QA Playwright. Sebanyak 89 tes Node lulus. Pemeriksaan Ruff, format, `git diff --check` dan `herdr-app check` pada sumber dan instalasi lokal lulus. Ulangi dari root proyek dengan lingkungan QA aktif.
+
+```sh
+python -B -m unittest discover -s tests -v
+node --test tests/panel.mjs
+herdr-app check herdr/mods/ork-codex
+herdr-app check "$HOME/.config/herdr-app/mods/ork-codex"
+```
+
+- [Pilihan dan terminal](../tests/test_providers.py) memeriksa pewarisan, pengaturan tugas, peran, kompatibilitas lama, revisi dan penolakan terminal yang berubah. [Peluncuran](../tests/test_provider_launch.py) dan [MCP AGY](../tests/test_agy.py) mencakup pemeriksaan protokol stdio lokal tanpa akses akun.
+- [Tes panel](../tests/panel.mjs) menyimulasikan pilihan provider, penyimpanan, pengembalian ke bawaan, koneksi AGY, perpindahan halaman dan penolakan aksi usang. Pengujian tambahan dengan penangan tombol simulasi dan CLI nyata di lokasi data sementara memeriksa penyimpanan pilihan dan reset.
+- Pengujian ini belum mencakup klik langsung di editor Herdr, inferensi Claude atau AGY, percakapan lintas provider sampai laporan akhir, maupun konfirmasi tingkat penalaran dari layanan. Pengaturan peluncuran dan bukti model aktual ditampilkan terpisah.
+
 ## Pelepasan otomatis sesi worker
 
 **Uji terminal langsung dengan data simulasi.** Dua proses Codex dalam mode baca-saja berjalan di Herdr Core 0.1.23 dengan lokasi data Ork sementara. Kebijakan persetujuan sesi uji menolak panggilan MCP dari Codex. Skrip uji menyiapkan registrasi, ACK, laporan dan review di basis data sementara. Setelah `ork limits --auto-release on`, proses MCP koordinator yang berjalan memeriksa worker, menutup terminalnya dan mencatat satu event `closed` dengan keterangan *dilepas otomatis*. Core melaporkan `finished`. Koordinator tetap aktif sampai ditutup secara manual setelah pengujian. Alur dari penugasan hingga laporan mandiri oleh agen belum diuji penuh pada percobaan ini.

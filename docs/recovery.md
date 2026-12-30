@@ -20,17 +20,27 @@ Jalankan `ork verify status ID_TUGAS`. Jika arahan, salinan atau worker berubah,
 - Jika nama branch sudah ada di remote, periksa `ork delivery show R1 api`. Minta Claudia memakai `change_pr_branch` atau ambil alih dari terminal dengan [`ork delivery rebranch`](pengiriman-git.md#jika-nama-branch-berbenturan). Pada status `committed`, SHA tetap sama dan branch lokal lama dipertahankan.
 - Jika pengiriman Git terputus, minta Claudia membaca `pr_status` atau jalankan `ork delivery show R1 api` dengan ID permintaan dan alias proyek yang benar. Pada status `pushing`, `publishing` atau `uncertain`, [periksa keadaan remote](pengiriman-git.md#jika-pengiriman-terputus) untuk mencegah pengiriman ganda.
 
+## Mengganti provider atau model
+
+Periksa `ork models` dan **Monitor → Pengaturan tugas → Model agen → Atur model**. Pengaturan Claudia berlaku untuk sesi baru. Worker yang memilih **Ikuti Claudia** menggunakan konfigurasi peluncuran Claudia yang aktif bila tersedia. Mengubah pilihan untuk sesi berikutnya tidak memindahkan percakapan yang sudah berjalan.
+
+- Untuk mengganti Claudia, simpan draf, tunggu sampai siaga dan catat pekerjaan yang perlu dilanjutkan. Akhiri sesi Claudia di tabnya, lalu jalankan `ork start` dari terminal kontrol. Pilihan **Perbarui Claudia** khusus untuk melanjutkan percakapan Codex. Riwayat percakapan tidak berpindah antarprovider.
+- Jika hanya satu tugas yang perlu model lain, pilih **Board → Detail tugas → Model tugas → Atur model** saat tugas masih mengantre. Klik **Simpan** sebelum worker mulai. Selesaikan sesi yang sudah aktif sesuai alur tugasnya. Jika proses terhenti, periksa status sebelum mempertimbangkan [serah terima](serah-terima.md).
+- Jika CLI tidak ditemukan, periksa instalasi dan `PATH`. Masuk ke akun di CLI provider yang dituju. Untuk memperbarui daftar AGY, pilih **Muat model AGY** atau **Segarkan model AGY**, atau jalankan `ork models discover agy`. Pilih model dan tingkat penalaran yang tersedia di [pengaturan agen](model.md).
+- Jika AGY belum menerima tugas, periksa [Hubungkan MCP AGY](model.md#menghubungkan-agy-sekali), status login dan dialog pada terminal. Koneksi AGY tidak menggunakan server bersama.
+- Jika MCP lama mencoba meluncurkan worker dengan pengaturan baru, Ork menahan tugas agar tidak dikirim ke provider yang salah. Jika `queue_error` berisi `IntegrityError` setelah pembaruan, periksa dahulu sesi lama, ID tugas, revisi, alias dan cakupan file. [Perbarui sesi Codex](#memperbarui-claudia-tanpa-kehilangan-percakapan) saat siaga. Jika tugas masih `queued`, tidak memiliki percobaan aktif dan penyebabnya sudah teratasi, jalankan `ork schedule ID_TUGAS REVISI --priority PRIORITAS` dengan nilai terbaru.
+
 ## Saat pekerjaan tampak berhenti
 
-1. Buka Board dan tekan **Segarkan**. Periksa tab dengan status terhambat. Jawab dialog Codex di tab aslinya hanya bila kamu menyetujuinya. Gunakan Inbox untuk pertanyaan bisnis.
-2. Jalankan `ork status`, `ork inbox` dan `ork recover --preview`. Status tugas dan proses berbeda. Selesainya satu turn Codex tidak mengesahkan laporan.
+1. Buka Board dan tekan **Segarkan**. Periksa tab dengan status terhambat. Periksa dialog login, kepercayaan folder dan izin di tab masing-masing agen. Setujui hanya jika sesuai. Gunakan Inbox untuk pertanyaan bisnis.
+2. Jalankan `ork status`, `ork inbox` dan `ork recover --preview`. Status tugas dan proses berbeda. Selesainya satu giliran agen tidak mengesahkan laporan.
 3. Setelah yakin data cocok, jalankan `ork recover --apply`. Perintah ini mencocokkan sesi. Jika Ork melepas reservasi worker yang prosesnya berakhir, Smart Queue dapat mengisi slot itu dengan tugas terjadwal yang siap. Pratinjau tidak mengubah sesi.
 
 | Hasil | Arti dan tindakan |
 |---|---|
-| `keep` | Identitas dan proses Codex cocok. Lanjutkan lewat tab yang sama. |
+| `keep` | Identitas terminal dan proses provider cocok. Lanjutkan lewat tab yang sama. |
 | `refresh_pending` | Proses worker sedang diganti atau pembaruan terputus. Jika pembaruan sudah berhenti, pilih **Lanjutkan pembaruan**. `recover --apply` mempertahankan slot dan penugasan. |
-| `starting` | Program sedang mulai. Tunggu Codex aktif dan ulangi pemeriksaan. |
+| `starting` | Program sedang mulai. Tunggu CLI provider aktif dan ulangi pemeriksaan. |
 | `attach` | Ada satu terminal berlabel yang cocok dengan reservasi. Pulihkan ikatan itu. Pengiriman tetap membutuhkan proses dan MCP yang terverifikasi. |
 | `retire` | Core mencatat proses sudah berakhir. Lepas reservasi. Tugas yang belum melapor akan terhambat. |
 | `quarantine` | Ada ketidakcocokan identitas, beberapa kandidat, atau proses menghilang. Hentikan penanganan otomatis dan periksa secara manual. |
@@ -41,7 +51,9 @@ Tutup dan buka kembali tampilan dengan `herdr-app do layout.switch --name main` 
 
 Lihat **Ork → Monitor** atau `ork limits` untuk memeriksa kapasitas. Jika `active_workers` lebih besar dari `max_workers` setelah batas diturunkan, sesi lama tetap berjalan. Tunggu sampai jumlah sesi aktif di bawah batas, atau lepaskan sesi yang sudah selesai dan sudah ditinjau saat tidak diperlukan lagi. Untuk satu slot dan beberapa tugas tulis, kamu juga bisa melepas worker yang sudah siaga setelah **Review dependensi**. Slot yang dilepas dapat langsung dipakai [Smart Queue](smart-queue.md). Tugas manual tetap menunggu instruksi. [Panduan Monitor](monitor.md).
 
-Jika [Lepas otomatis](monitor.md#melepas-sesi-secara-otomatis) belum membebaskan slot, periksa `auto_release` melalui `ork limits`. Jalankan `ork status` dan periksa `coordinator.verified` serta `coordinator.runtime_current`. Jalankan `ork start` bila Claudia belum aktif. Jika versinya lama, [perbarui Claudia saat siaga](#memperbarui-claudia-tanpa-kehilangan-percakapan). Minta Claudia membaca status melalui MCP Ork agar sesi terdaftar.
+Untuk worker Claude Code atau AGY yang sudah selesai, simpan draf dan periksa terminal sebelum memilih **Lepas sesi → Ya, lepas**. Semua provider memakai slot yang sama.
+
+Jika [Lepas otomatis](monitor.md#melepas-sesi-secara-otomatis) belum membebaskan slot worker Codex, periksa `auto_release` melalui `ork limits`. Jalankan `ork status` dan periksa `coordinator.verified` serta `coordinator.runtime_current`. Jalankan `ork start` bila Claudia belum aktif. Jika versinya lama, [perbarui Claudia saat siaga](#memperbarui-claudia-tanpa-kehilangan-percakapan). Minta Claudia membaca status melalui MCP Ork agar sesi terdaftar.
 
 Periksa status tugas di Board. Worker dengan tugas `review` atau `blocked` tetap dipertahankan. Untuk tugas `done`, `failed` atau `cancelled`, selesaikan pesan, dialog dan pembaruan yang masih tertunda. Simpan draf dan kosongkan kotak input. Jika versi atau tata letak Codex tidak menampilkan penanda kosong yang dikenali, periksa terminal sendiri sebelum memilih **Lepas sesi → Ya, lepas**. Bila terminal sudah berhenti tetapi slot masih terpakai, periksa `ork recover --preview` sebelum [menerapkan pemulihan](#saat-pekerjaan-tampak-berhenti).
 
@@ -55,7 +67,7 @@ Untuk tugas terjadwal tanpa percobaan, pastikan dependensi siap dan ada slot. `o
 
 ## Memperbarui Claudia tanpa kehilangan percakapan
 
-Sesudah [memasang ulang panel](../README.md#instalasi-ulang-dan-data), periksa `ork doctor` dan `ork status`. Herdr App memuat ulang mod Ork di tempat. Sesi yang sudah berjalan tetap memakai alat MCP saat peluncuran. Sesi sebelum [verifikasi tugas](verifikasi-tugas.md) dan [katalog proyek](katalog-proyek.md) dapat menampilkan `runtime_current=false` meskipun panel sudah diperbarui.
+Bagian ini khusus sesi Codex. Sesudah [memasang ulang panel](../README.md#instalasi-ulang-dan-data), periksa `ork doctor` dan `ork status`. Herdr App memuat ulang mod Ork di tempat. Sesi yang sudah berjalan tetap memakai alat MCP saat peluncuran. Untuk memuat dukungan beberapa provider ke proses MCP, perbarui Claudia dan worker Codex versi lama saat masing-masing siaga. Sesi sebelum [verifikasi tugas](verifikasi-tugas.md) dan [katalog proyek](katalog-proyek.md) dapat menampilkan `runtime_current=false` meskipun panel sudah diperbarui.
 
 Jika ingin mempertahankan semua proses, biarkan sesi tersebut berjalan. `ork start` biasa hanya memfokuskan Claudia yang aktif. Gunakan pembaruan Claudia saat siaga bila perlu memuat alat baru ke percakapan tersebut. Tindakan ini mengganti proses Claudia dan mempertahankan worker. Worker baru langsung memakai alat terbaru.
 
@@ -67,7 +79,7 @@ Ork menyimpan acuan percakapan sebelum menutup proses lama. Jika peluncuran peng
 
 ## Memperbarui worker tanpa kehilangan percakapan
 
-Setelah memasang Ork terbaru, buka **Herdr → Ork → Board → Agen** atau **Monitor → Worker aktif**. Pilih worker bertanda **Versi lama**, simpan draf yang belum dikirim, lalu pilih **Perbarui worker → Lanjutkan**. Tombol juga tersedia di **Board → Detail tugas → Agen**. Pilih **Batal** untuk membiarkan proses lama berjalan. Sesi pengganti memakai Full Access sesuai pengaturan peluncuran Ork.
+Langkah ini khusus worker Codex dan mempertahankan konfigurasi peluncurannya. Setelah memasang Ork terbaru, buka **Herdr → Ork → Board → Agen** atau **Monitor → Worker aktif**. Pilih worker bertanda **Versi lama**, simpan draf yang belum dikirim, lalu pilih **Perbarui worker → Lanjutkan**. Tombol juga tersedia di **Board → Detail tugas → Agen**. Pilih **Batal** untuk membiarkan proses lama berjalan. Sesi pengganti memakai Full Access sesuai pengaturan peluncuran Ork.
 
 Dari terminal kontrol, gunakan `workers[].session_id` pada hasil perintah pertama untuk mengganti `ID_SESI`.
 
@@ -107,7 +119,7 @@ Hanya Claudia memiliki alat `steer`. Untuk tugas `running` yang sudah menerima p
 }
 ```
 
-Ork memeriksa identitas sesi dan membuat revisi instruksi dalam transaksi SQLite. Isi pesan disimpan dalam basis data lokal. Jangan sertakan rahasia. Teks pengguna tidak ditempel ke terminal. Herdr hanya mengirim notifikasi untuk membaca `assignment` melalui MCP. Saat Codex bekerja, notifikasi ini menggunakan `hc send --if working`, termasuk pada giliran pertama. Untuk terminal siaga, Ork memeriksa ulang status dan memakai `--if idle`. Ork tidak mengirim Escape, Ctrl+C atau `--force`.
+Ork memeriksa identitas sesi dan membuat revisi instruksi dalam transaksi SQLite. Isi pesan disimpan dalam basis data lokal. Jangan sertakan rahasia. Teks pengguna tidak ditempel ke terminal. Herdr hanya mengirim notifikasi untuk membaca `assignment` melalui MCP. Saat agen bekerja, notifikasi ini menggunakan `hc send --if working`, termasuk pada giliran pertama. Untuk terminal siaga, Ork memeriksa ulang status dan memakai `--if idle`. Ork tidak mengirim Escape, Ctrl+C atau `--force`.
 
 Periksa `workers[].steering`, `brief_revision` dan `acknowledged_revision` pada status. Jika pengiriman tidak pasti, jangan mengganti ID untuk mencoba lagi. Panggil `steer` dengan argumen yang sama untuk membaca bukti tersimpan tanpa mengirim pesan kedua. ID yang sama dengan isi berbeda ditolak. Ork menunggu konfirmasi sebelum menerima arahan lain untuk worker yang sama.
 
@@ -147,17 +159,15 @@ Tugas kembali ke `running` dengan ID tugas, sesi, folder dan izin yang sama. Ula
 
 ## Pesan dan pembatalan
 
-Worker baru dan worker yang diperbarui memakai `worker-tools-v9-qa2` atau `worker-tools-v10-…-qa2` bila [Playwright MCP](qa-browser.md#playwright-mcp-di-herdr) terpasang. Bagian tengah label v10 mengikuti konfigurasi, termasuk profil Chrome. Bagian `-qa2` menandai pemeriksaan bukti gabungan dan kesiapan server saat [cek ulang QA](verifikasi-tugas.md#memeriksa-qa-dengan-hasil-prasyarat).
+Periksa `runtime_current` di `ork status` untuk memastikan sesi memakai alat terbaru. Pembaruan panel tidak memulai ulang agen. Sesi lama tetap memakai kode MCP saat prosesnya diluncurkan. Untuk versi yang mendahului dukungan beberapa provider, [perbarui sesi Codex Claudia](#memperbarui-claudia-tanpa-kehilangan-percakapan) dan [worker Codex](#memperbarui-worker-tanpa-kehilangan-percakapan) saat masing-masing siaga.
 
-Khusus Claudia, akhiran `-pr2-release` mencakup [koreksi nama branch](pengiriman-git.md#jika-nama-branch-berbenturan) dan [pelepasan otomatis worker](monitor.md#melepas-sesi-secara-otomatis). Sesi Claudia yang masih berakhiran `-pr2` perlu diperbarui untuk menjalankan pelepasan otomatis. Worker tidak perlu diperbarui untuk fitur ini.
+Label sesi lama memuat riwayat dukungan fitur. Bagian `-qa2` menandai pemeriksaan bukti gabungan dan kesiapan server saat [cek ulang QA](verifikasi-tugas.md#memeriksa-qa-dengan-hasil-prasyarat). Bagian `-pr2-release` pada Claudia mencakup [koreksi nama branch](pengiriman-git.md#jika-nama-branch-berbenturan) dan [pelepasan otomatis worker Codex](monitor.md#melepas-sesi-secara-otomatis). Sesi Full Access v8, v9 dan v10 tetap dapat bertukar pesan Inbox meski `runtime_current=false`.
 
-Bila masih memakai `-qa` atau `-qa-pr`, perbarui [worker](#memperbarui-worker-tanpa-kehilangan-percakapan) dan [Claudia](#memperbarui-claudia-tanpa-kehilangan-percakapan) saat masing-masing siaga sebelum mengulang QA atau mengirim hasil. Jika hanya Claudia yang belum mendukung pengiriman, simpan draf lalu pilih **Board → Perbarui Claudia → Lanjutkan** saat Claudia siaga. Worker tetap berjalan. Sesi dengan konfigurasi sebelumnya dapat diperbarui saat siaga. Sesi Full Access v8, v9 dan v10 tetap dapat bertukar pesan Inbox meski `runtime_current=false`. Pembaruan panel tidak memulai ulang Codex.
-
-Peluncur Claudia dan worker hanya menonaktifkan `multi_agent`. [Periksa aplikasi dan plugin di terminal masing-masing](pstack.md#aplikasi-plugin-dan-server-mcp-codex). Jika alat bawaan melaporkan `The browser access host is unavailable`, coba `ork_browser` pada halaman uji. Untuk `ork_chrome`, periksa profil dan izin Playwright Extension secara terpisah. Jika Node berpindah atau paket MCP kehilangan berkas, jalankan kembali [`install.py --playwright-mcp`](qa-browser.md#memulihkan-paket-playwright-mcp) dengan Python instalasi Ork. Periksa kembali profil dan hasil `ork doctor`.
+Peluncur Codex hanya menonaktifkan `multi_agent`. [Periksa aplikasi dan plugin di terminal masing-masing](pstack.md#aplikasi-plugin-dan-server-mcp-codex). Jika alat bawaan melaporkan `The browser access host is unavailable`, coba `ork_browser` pada halaman uji. Untuk `ork_chrome`, periksa profil dan izin Playwright Extension secara terpisah. Jika Node berpindah atau paket MCP kehilangan berkas, jalankan kembali [`install.py --playwright-mcp`](qa-browser.md#memulihkan-paket-playwright-mcp) dengan Python instalasi Ork. Periksa kembali profil dan hasil `ork doctor`.
 
 Jika hanya akses browser yang gagal, [pilih jalur browser sesuai kebutuhan](qa-browser.md#memilih-browser-di-herdr). Untuk aplikasi lokal, minta worker QA menjalankan `browser_qa`. Bila `@Chrome` sudah bekerja di Desktop, tidak perlu memasang ulang ekstensi hanya karena Codex CLI gagal menemukan host.
 
-Untuk memuat alat terbaru, [perbarui Claudia](#memperbarui-claudia-tanpa-kehilangan-percakapan) dan [worker versi lama](#memperbarui-worker-tanpa-kehilangan-percakapan) ketika masing-masing siaga. Pertanyaan lanjutan disimpan sampai sesi mendukung alat diskusi. Ork memeriksa ulang sesi dan menunggu terminal yang siap. Sesi yang sibuk, sedang berganti proses atau menampilkan dialog tetap dipertahankan. Jika Claudia belum aktif, jalankan `ork start`. Percakapan global yang belum selesai tersedia bagi Claudia pengganti.
+Pertanyaan lanjutan disimpan sampai sesi mendukung alat diskusi. Ork memeriksa ulang sesi dan menunggu terminal yang siap. Sesi yang sibuk, sedang berganti proses atau menampilkan dialog tetap dipertahankan. Jika Claudia belum aktif, jalankan `ork start`. Percakapan global yang belum selesai tersedia bagi Claudia pengganti.
 
 1. Klik **Segarkan** atau jalankan `ork inbox` dan `ork status`. Periksa ID pertanyaan, agen, tugas dan [status percakapan](panduan-penggunaan.md#memeriksa-status-percakapan). Jika keputusan sudah tersimpan, jangan mengonfirmasi ulang.
 2. Jika pengiriman belum pasti, periksa tab agen yang sesuai. Untuk `waiting_agent`, minta agen membaca `decision_thread` dengan ID pertanyaan dan menjawab lewat `reply_decision` hanya jika pertanyaan masih menunggu. Worker juga bisa melihat `inbox_decision_id` di `assignment` selama pertanyaan terbuka.
@@ -170,4 +180,4 @@ Untuk memuat alat terbaru, [perbarui Claudia](#memperbarui-claudia-tanpa-kehilan
 
 ## Kembali ke Herdr biasa
 
-Jalankan `herdr-app do layout.switch --name main`. PStack tetap dapat dipakai secara mandiri. Periksa `pstack --doctor` bila diperlukan. Ork tidak menambahkan daemon atau konfigurasi MCP global. Riwayat disimpan di `~/.local/share/ork`. Hindari menghapus database atau checkout saat ada proses aktif.
+Jalankan `herdr-app do layout.switch --name main`. PStack tetap dapat dipakai secara mandiri. Periksa `pstack --doctor` bila diperlukan. Ork tidak menambahkan daemon. Jika kamu pernah memilih **Hubungkan MCP AGY**, [pendaftaran global AGY](model.md#menghubungkan-agy-sekali) tetap tersimpan saat berpindah layout. Riwayat disimpan di `~/.local/share/ork`. Hindari menghapus database atau checkout saat ada proses aktif.

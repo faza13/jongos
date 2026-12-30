@@ -11,6 +11,7 @@ from tests.test_store import Base
 class WorkerRefresh(Base):
     def setUp(self):
         super().setUp()
+        self.enterContext(patch.dict(os.environ, CODEX_HOME=str(self.home)))
         self.tid = self.task(mode="write", paths=["states.json"])["id"]
         a = self.s.reserve(self.tid, 1)
         self.sid = a["id"]
@@ -37,7 +38,6 @@ class WorkerRefresh(Base):
         )
         self.original = self.s.binding(self.sid)
         self.task_before = self.s.task(self.tid)
-        self.enterContext(patch.dict(os.environ, CODEX_HOME=str(self.home)))
         self.thread = "12345678-1234-1234-1234-123456789abc"
         self.log = self.home / "sessions" / f"rollout-date-{self.thread}.jsonl"
         self.log.parent.mkdir()
@@ -163,8 +163,10 @@ class WorkerRefresh(Base):
 
     def test_resume_preserves_review_checkout_conversation_and_attempt(self):
         self.s.sql("INSERT INTO model_launches VALUES(?,?)", (self.sid, "my-model"))
-        with patch("ork.models.available", return_value=["my-model"]):
-            self.assertEqual(self.refresh()["action"], "refreshed")
+        (self.home / "models_cache.json").write_text(
+            json.dumps({"models": [{"slug": "my-model", "visibility": "list"}]})
+        )
+        self.assertEqual(self.refresh()["action"], "refreshed")
         self.assertIn("my-model", self.terminals[-1]["argv"])
         self.assertEqual(self.calls.count("kill"), 1)
         self.assertEqual(self.calls.count("send"), 1)
@@ -175,6 +177,28 @@ class WorkerRefresh(Base):
         with self.assertRaises(ValueError):
             self.refresh()
         self.assertEqual(self.calls.count("run"), 1)
+        self.preserved()
+
+    def test_missing_reasoning_does_not_end_worker(self):
+        self.s.sql(
+            "UPDATE agent_launches SET model='alpha',effort='ultra' WHERE session_id=?", (self.sid,)
+        )
+        (self.home / "models_cache.json").write_text(
+            json.dumps(
+                {
+                    "models": [
+                        {
+                            "slug": "alpha",
+                            "visibility": "list",
+                            "supported_reasoning_levels": [{"effort": "low"}],
+                        }
+                    ]
+                }
+            )
+        )
+        with self.assertRaisesRegex(ValueError, "Reasoning"):
+            self.refresh()
+        self.assertNotIn("kill", self.calls)
         self.preserved()
 
     def test_stale_busy_unregistered_or_foreign_sessions_are_preserved(self):

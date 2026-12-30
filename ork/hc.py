@@ -9,12 +9,12 @@ import time
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
-from . import browser_mcp, limits, models
+from . import browser_mcp, limits, models, providers
 from .identity import COORDINATOR
 from .store import need, uid
 
 BROWSERS = browser_mcp.diagnostics()
-RUNTIME = browser_mcp.runtime(BROWSERS) + "-qa2"
+RUNTIME = browser_mcp.runtime(BROWSERS) + "-qa2-mp"
 COORDINATOR_RUNTIME = RUNTIME + "-pr2-release"
 ROOT = Path(__file__).resolve().parents[1]
 HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
@@ -41,12 +41,37 @@ def terminals(*filters):
     return result["terminals"] if isinstance(result, dict) else result
 
 
+APPS = {"codex": "codex", "claude": "claude-code", "agy": "antigravity"}
+
+
+def session_provider(s, a):
+    if "provider" in a:  # Preloaded before parallel probes (the SQLite handle is thread-local).
+        return a["provider"]
+    return models.saved(s, a["id"])["provider"]
+
+
+def foreground_matches(provider, data):
+    fg = data.get("foreground") or {}
+    name = fg.get("name")
+    if name == provider:
+        return True
+    # macOS reports the versioned target of the Claude CLI symlink.
+    if provider != "claude" or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", str(name)):
+        return False
+    argv, active_argv = data.get("argv"), fg.get("argv")
+    return bool(
+        argv and active_argv and argv[0] == active_argv[0] and Path(argv[0]).name == "claude"
+    )
+
+
 def owned(s, a, data):
     labels = (data or {}).get("labels") or {}
+    provider = session_provider(s, a)
     return bool(
         data
         and labels.get("ork") == s.instance
         and labels.get("ork.session") == a["id"]
+        and labels.get("ork.provider", "codex") == provider
         and data.get("cwd") == a["root"]
         and data.get("address")
         and data.get("pid")
@@ -64,13 +89,14 @@ def same_terminal(s, a, data):
 
 def verified(s, a, data):
     fg = (data or {}).get("foreground") or {}
+    provider = session_provider(s, a)
     return bool(
         same_terminal(s, a, data)
         and data.get("state") == "live"
-        and fg.get("name") == "codex"
+        and foreground_matches(provider, data)
         and fg.get("pid") == a["pid"]
-        and fg.get("cwd") == a["root"]
-        and (data.get("status") or {}).get("app") == "codex"
+        and fg.get("cwd") == data["cwd"]
+        and (data.get("status") or {}).get("app") == APPS[provider]
     )
 
 
@@ -98,6 +124,17 @@ def active(s, a):
     return d
 
 
+def _mcp_args(s, a):
+    return ["-I", str(ROOT / "bin/ork.py"), "--home", str(s.home), "mcp", a["id"]]
+
+
+def mcp_servers(s, a):
+    return {
+        "ork": {"command": sys.executable, "args": _mcp_args(s, a)},
+        **browser_mcp.servers(s.home, a, BROWSERS),
+    }
+
+
 def flags(s, a):
     env = [
         "HERDR_APP_HOME",
@@ -112,7 +149,7 @@ def flags(s, a):
         "XDG_DATA_HOME",
         "XDG_CACHE_HOME",
     ]
-    args = ["-I", str(ROOT / "bin/ork.py"), "--home", str(s.home), "mcp", a["id"]]
+    args = _mcp_args(s, a)
     # Publication can include multiple remote Git checks plus a provider API call.
     timeout = 100
     if not a.get("task_id"):
@@ -183,7 +220,7 @@ def supports_decision_threads(data):
     compatible = (
         runtime == "worker-tools-v8"
         or re.fullmatch(
-            r"worker-tools-v(?:9|10-[0-9a-f]{12})(?:-qa(?:-pr)?|-qa2(?:-pr2(?:-release)?)?)?",
+            r"worker-tools-v(?:9|10-[0-9a-f]{12})(?:-qa(?:-pr)?|-qa2(?:-mp)?(?:-pr2(?:-release)?)?)?",
             str(runtime),
         )
         is not None
@@ -265,23 +302,58 @@ def launch(s, a, *, resume=None):
                     "yang belum ditangani lewat decision_thread sesuai panduan. Jangan mengulang "
                     "pekerjaan lama atau menganggap pertanyaan sebagai persetujuan."
                 )
-        options = flags(s, a) + models.launch_options(s, a)
-    except models.Unavailable:
+        config = models.launch_config(s, a)
+        provider = config["provider"]
+        if provider == "codex":
+            options = flags(s, a) + providers.codex_options(config)
+        else:
+            from . import provider_launch
+
+            need(not resume, "Percakapan Codex tidak bisa dipindahkan ke provider lain.")
+            options = provider_launch.options(s, a, config)
+        args = launch_args(s, a, options, prompt, resume=resume, provider=provider)
+    except providers.Unavailable:
         retire(s, a)
         raise
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         # Only release reservations when the Core launch request has not been made.
         # A lost response after sending must remain recoverable by session label.
         retire(s, a)
-        raise ValueError("Gagal menyiapkan Codex. Periksa instalasi dan konfigurasi MCP.") from None
-    result = call(*launch_args(s, a, options, prompt, resume=resume))
+        raise ValueError("Gagal menyiapkan agen. Periksa instalasi dan konfigurasi MCP.") from None
+    result = call(*args)
     terminal = call("get", result["address"])
     session = attach(s, a, terminal)
     _name_tab(s, session, terminal)
     return session
 
 
-def launch_args(s, a, options, prompt, *, resume=None, refresh_id=None):
+def launch_args(s, a, options, prompt, *, resume=None, refresh_id=None, provider="codex"):
+    if provider == "codex":
+        command = [
+            CODEX,
+            *options,
+            "--sandbox",
+            "danger-full-access",
+            "--ask-for-approval",
+            "never",
+            *(["resume", resume] if resume else []),
+            *([prompt] if prompt else []),
+        ]
+    else:
+        need(not resume and prompt, "Buka sesi baru untuk provider ini.")
+        command = [
+            providers.executable(provider),
+            *options,
+            *(["--prompt-interactive"] if provider == "agy" else []),
+            prompt,
+        ]
+        if provider == "agy":
+            command = [
+                "/usr/bin/env",
+                "ORK_AGY_HOME=" + str(s.home),
+                "ORK_AGY_SESSION=" + a["id"],
+                *command,
+            ]
     return [
         "run",
         "--bg",
@@ -292,6 +364,8 @@ def launch_args(s, a, options, prompt, *, resume=None, refresh_id=None):
         "ork-" + a["id"],
         "--cwd",
         a["root"],
+        "--label",
+        "ork.provider=" + provider,
         "--label",
         "ork=" + s.instance,
         "--label",
@@ -308,14 +382,7 @@ def launch_args(s, a, options, prompt, *, resume=None, refresh_id=None):
         "herdr.tab=" + a["id"],
         *(["--label", "ork.refresh=" + refresh_id] if refresh_id else []),
         "--",
-        CODEX,
-        *options,
-        "--sandbox",
-        "danger-full-access",
-        "--ask-for-approval",
-        "never",
-        *(["resume", resume] if resume else []),
-        *([prompt] if prompt else []),
+        *command,
     ]
 
 
@@ -324,14 +391,20 @@ def pending_refresh(s, sid):
     return json.loads(row["value"]) if row else None
 
 
-def start(s, folder, brief, *, resume=None):
+def start(s, folder, brief, *, resume=None, resume_from=None):
     with s.tx():
         need(s.lead() is None, "Koordinator sudah terdaftar. Cek status atau recover.")
+        model = (
+            {"effective": models.resume_config(s, resume_from), "source": "planner"}
+            if resume
+            else models.selection(s)
+        )
         sid = uid("c")
         s.sql(
             "INSERT INTO sessions(id,root,brief,display_name) VALUES(?,?,?,?)",
             (sid, str(Path(folder).resolve(strict=True)), brief, COORDINATOR),
         )
+        models.pin(s, sid, model)
         # A coordinator thread can outlive a terminal or an interrupted refresh.
         s.sql(
             """UPDATE decisions SET attempt_id=?
@@ -419,6 +492,7 @@ def auto_release_candidates(s, sid=None):
         """SELECT a.id,a.task_id,a.terminal,a.created_ms,a.pid,a.root,t.revision
            FROM sessions a JOIN tasks t ON t.id=a.task_id AND t.attempt_id=a.id
            WHERE a.active AND a.registered AND a.terminal IS NOT NULL AND a.ack=a.brief_rev
+             AND NOT EXISTS (SELECT 1 FROM agent_launches g WHERE g.session_id=a.id AND g.provider!='codex')
              AND t.state IN (?,?,?) AND (? IS NULL OR a.id=?)
              AND NOT EXISTS (SELECT 1 FROM metadata WHERE key='worker_refresh:'||a.id)
              AND NOT EXISTS (SELECT 1 FROM decisions WHERE attempt_id=a.id
@@ -611,7 +685,7 @@ def _recovery_action(s, session, pool, apply):
         and not terminal.get("status")
         and terminal.get("state") == "live"
         and terminal.get("pid") == session["pid"]
-        and (terminal.get("foreground") or {}).get("name") == "codex"
+        and foreground_matches(session_provider(s, session), terminal)
     ):
         return "starting", session
     return "quarantine", session

@@ -1,3 +1,4 @@
+import { modelSettings } from "./providers.js";
 import { automationView } from "./automation.js";
 import { cleanupView } from "./changes.js";
 import { div } from "gpui-kit";
@@ -280,10 +281,10 @@ export function monitorView(t, view) {
         .child(meter(t, "CPU keseluruhan", system?.cpu_percent,
           "Batas " + limits.cpu_percent + "% selama sekitar 20 detik", system?.alerts.includes("cpu"))))))
     .child(fold(view, t, "monitor-settings", "Pengaturan tugas", null,
-      el => el.child(automationView(t, view)).child(cleanupView(t, view)), () => {
+      el => el.child(modelSettings(t, view)).child(automationView(t, view)).child(cleanupView(t, view)), () => {
         if (view.typing && Object.values(view.automation || {}).includes(view.typing)) view.typing.blur();
         if (view.cleanup) view.cleanup.confirm = false;
-        view.modelRole = null;
+        view.modelEditor = null;
       }))
     .child(fold(view, t, "monitor-usage", "Penggunaan Codex", null, el => el.child(usageCard(t, view))));
   return panel;

@@ -5,7 +5,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import hc, models, tracker
+from . import hc, models, providers, tracker
 from .store import encode, need, uid
 
 _CHANGED = "Sesi atau giliran worker berubah. Segarkan Board."
@@ -31,6 +31,7 @@ def _target(s, a, d):
     if not (
         a["task_id"]
         and a["registered"]
+        and hc.session_provider(s, a) == "codex"
         and hc.verified(s, a, d)
         and not hc.current_runtime(d)
         and d.get("turn")
@@ -80,12 +81,8 @@ def _check_log(a, pending):
 
 def _options(s, a):
     # Reuse the model selected for this attempt. A new dispatch would also replace its brief.
-    saved = s.one("SELECT requested FROM model_launches WHERE session_id=?", a["id"], optional=True)
-    options = hc.flags(s, a)
-    if saved and saved["requested"]:
-        models._check(saved["requested"])
-        options.extend(["--model", saved["requested"]])
-    return options
+    config = models.resume_config(s, a["id"])
+    return hc.flags(s, a) + providers.codex_options(config)
 
 
 def _prepare(s, a, target):

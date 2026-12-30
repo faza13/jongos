@@ -6,6 +6,14 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Provider, model dan penalaran Claudia serta worker
+
+Sebelumnya setiap peran memakai bawaan Codex secara terpisah. Kini [Model agen](model.md) di **Monitor** dan **Model tugas** di **Board** mendukung Codex, Claude Code dan AGY. Worker mengikuti pilihan peluncuran Claudia kecuali ada pengaturan peran atau tugas. Ork memeriksa revisi, status antrean dan pilihan sebelumnya, lalu menyimpan kombinasi saat reservasi. Mengganti pilihan tidak menutup terminal, mengganti percakapan atau mengubah jadwal.
+
+Identitas terminal tetap diperiksa terhadap sesi, label, PID, waktu pembuatan, folder, proses dan aplikasi Herdr. Claude Code menerima MCP melalui opsi sesi. Untuk AGY, tombol **Hubungkan MCP AGY** mendaftarkan penghubung yang menyajikan alat hanya pada sesi Ork terkait. Sesi lama dan pilihan Codex yang sudah tersimpan tetap terbaca. [Perbarui sesi Codex](recovery.md#mengganti-provider-atau-model) saat siaga agar MCP lama tidak menjalankan tugas dengan pilihan yang salah.
+
+[Verifikasi beberapa provider](verification.md#provider-dan-model-agen) membedakan uji CLI dan terminal, simulasi panel serta bagian yang belum diuji. Pengukuran token dan model aktual, pelepasan otomatis dan pembaruan percakapan tetap khusus Codex.
+
 ### Pelepasan otomatis sesi worker
 
 Worker yang sudah selesai bisa menahan seluruh slot hingga pengguna menutup terminal satu per satu. [Lepas otomatis](monitor.md#melepas-sesi-secara-otomatis) di Monitor dan `ork limits --auto-release on` kini memberi izin untuk menutup sesi siaga pada tugas `done`, `failed` dan `cancelled`. Pilihan awalnya nonaktif. Setelah pelepasan, Smart Queue memeriksa ulang tugas yang siap. Riwayat, laporan dan salinan kerja tetap tersedia.

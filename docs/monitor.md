@@ -16,11 +16,11 @@ Melipat **Worker aktif** membatalkan pilihan **Perbarui worker** atau **Lepas se
 
 - **Notifikasi macOS → Aktifkan** meminta izin menampilkan [notifikasi tugas](notifikasi.md). Klik pemberitahuan untuk memeriksa tugas terkait di Board.
 - **Jadwal berkala → Tambah jadwal** membuat [tugas baca rutin](jadwal-berkala.md). Pilih **Riwayat** untuk memeriksa hasil atau **Jeda** untuk menghentikan pembuatan tugas baru.
-- **Model Codex → Atur model** menampilkan pilihan per peran untuk sesi berikut. Bandingkan pilihan dan [model yang terukur](model.md) di **Board → Detail tugas → Model per peran**.
+- **Model agen → Atur model** menampilkan pilihan untuk Claudia, Pelaksana, Reviewer dan QA. Klik **Pilih** pada peran yang ingin diubah. Atur **Provider**, **Model** dan **Reasoning** lalu klik **Simpan**. **Ikuti Claudia** mewariskan ketiga pilihan ke worker saat peluncuran. Untuk satu tugas yang masih mengantre, gunakan **Board → Detail tugas → Model tugas → Atur model**. [Panduan model agen](model.md).
 
 ## Memeriksa satu worker
 
-Di **Worker aktif**, cari worker bertanda **Versi lama**. Simpan draf yang belum dikirim, tunggu worker siaga dan pilih **Perbarui worker → Lanjutkan**. Slot tetap terpakai oleh worker yang sama. Bila sesi berganti, konfirmasi **Lepas sesi** yang lama tidak berlaku lagi. [Cara melanjutkan pembaruan yang terputus](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan).
+Di **Worker aktif**, cari worker Codex bertanda **Versi lama**. Simpan draf yang belum dikirim, tunggu worker siaga dan pilih **Perbarui worker → Lanjutkan**. Slot tetap terpakai oleh worker yang sama. Bila sesi berganti, konfirmasi **Lepas sesi** yang lama tidak berlaku lagi. [Cara melanjutkan pembaruan yang terputus](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan).
 
 Jika worker sedang menunggu keputusan, buka [Inbox → Perlu dijawab](panduan-penggunaan.md#membandingkan-pilihan-jawaban). **Tanya lagi** membuka diskusi di percakapan yang sama. Setelah kamu memilih jawaban dan menekan **Konfirmasi & lanjutkan**, periksa **Inbox → Sudah dijawab**. Status **Dilanjutkan** berarti agen sudah mengakui keputusan. Worker tetap memakai slot selama diskusi.
 
@@ -46,7 +46,7 @@ Pilih **Worker aktif → Atur batas**, gunakan **−** dan **+**, lalu pilih **S
 | Maksimum worker | 4 | 1–32 | Tugas berikutnya tetap antre selama slot penuh. |
 | Peringatan disk | 90% | 1–100% | Muncul saat ruang yang terpakai atau dicadangkan mencapai ambang pada volume data Ork. |
 | Peringatan CPU | 90% | 1–100% | Muncul saat rata-rata beban CPU seluruh komputer mencapai ambang secara berkelanjutan selama sekitar 20 detik. |
-| Lepas otomatis | Nonaktif | Aktif atau Nonaktif | Menutup sesi siaga yang tugasnya sudah berakhir. |
+| Lepas otomatis | Nonaktif | Aktif atau Nonaktif | Menutup sesi worker Codex siaga yang tugasnya sudah berakhir. |
 
 Ketiga batas angka memakai bilangan bulat. Perubahan disimpan di SQLite untuk lokasi data Ork yang dipilih. `--home` dan `ORK_HOME` dapat memilih lokasi yang berbeda. Panel harian memakai lokasi bawaan.
 
@@ -62,9 +62,9 @@ Dengan satu worker aktif dan tanpa tugas terjadwal yang siap, kamu akan melihat 
 
 ### Melepas sesi secara otomatis
 
-**Lepas otomatis** awalnya nonaktif. Saat aktif, Ork dapat menutup terminal worker lama maupun baru tanpa konfirmasi per sesi, meski masih ada slot kosong. Simpan draf yang ingin dipertahankan sebelum mengaktifkannya. Pengaturan berlaku untuk semua proyek di lokasi data yang sama.
+**Lepas otomatis** awalnya nonaktif. Saat aktif, Ork dapat menutup terminal worker Codex lama maupun baru tanpa konfirmasi per sesi, meski masih ada slot kosong. Simpan draf yang ingin dipertahankan sebelum mengaktifkannya. Gunakan **Lepas sesi → Ya, lepas** untuk worker Claude Code atau AGY yang sudah selesai dan siaga setelah memeriksa terminalnya. Pengaturan berlaku untuk semua proyek di lokasi data yang sama.
 
-1. Periksa Claudia di **Board**. Jalankan `ork start` jika belum aktif. Untuk sesi lama, simpan draf dan [perbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan).
+1. Periksa Claudia di **Board**. Jalankan `ork start` jika belum aktif. Untuk sesi Codex lama, simpan draf dan [perbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan).
 2. Buka **Monitor → Worker aktif → Atur batas**.
 3. Pada **Lepas otomatis**, pilih **Aktifkan** lalu **Simpan**. **Batal** membuang draf pengaturan.
 4. Periksa **Worker aktif** atau `ork status`. Setelah sesi dilepas, namanya hilang dari daftar aktif. **Board → Detail tugas → Linimasa** mencatat ID sesi dan tulisan *dilepas otomatis*. Laporan dan salinan kerja tetap tersedia.
@@ -117,7 +117,7 @@ Selama layout `ork-codex` aktif, bilah atas Herdr memeriksa komputer setiap 10 d
 
 ## Penggunaan Codex
 
-Buka **Monitor → Penggunaan Codex** atau jalankan `ork usage`. Panel kanan memeriksa penggunaan setiap 30 detik selama dimuat. **Segarkan** di Monitor meminta pembacaan ulang. Pemeriksaan ini memakai riwayat lokal, tanpa mengirim permintaan model atau memakai API penagihan.
+Buka **Monitor → Penggunaan Codex** atau jalankan `ork usage`. Token, model yang terukur, statistik proses dan peringatan anggaran hanya mencakup sesi Codex. Untuk Claude Code dan AGY, periksa pilihan saat peluncuran di **Board → Detail tugas → Model per peran**. **Belum terverifikasi** berarti Ork belum memiliki bukti model yang dipakai. Panel kanan memeriksa penggunaan setiap 30 detik selama dimuat. **Segarkan** di Monitor meminta pembacaan ulang. Pemeriksaan ini memakai riwayat lokal, tanpa mengirim permintaan model atau memakai API penagihan.
 
 | Bagian | Cara membaca |
 |---|---|

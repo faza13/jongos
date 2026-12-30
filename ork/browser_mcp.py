@@ -145,17 +145,17 @@ def runtime(config):
     return "worker-tools-v10-" + fingerprint
 
 
-def flags(home, session, config):
+def servers(home, session, config):
     if not config["installed"]:
-        return []
+        return {}
     sid = slug(session["id"])
-    # Each stdio server belongs to one Codex process. Never share a user-data directory.
+    # Each stdio server belongs to one agent process. Never share a user-data directory.
     chrome = ["--extension", "--session-name", "Ork " + sid, "--cdp-timeout", "90000"]
     if config.get("chrome_executable"):
         chrome.extend(["--executable-path", config["chrome_executable"]])
     if config["profile"]:
         chrome.extend(["--profile-dir-name", config["profile"]])
-    flags = []
+    result = {}
     for name, options in (("ork_browser", ["--headless", "--isolated"]), ("ork_chrome", chrome)):
         output = Path(home) / "playwright" / sid / name
         args = [
@@ -168,6 +168,14 @@ def flags(home, session, config):
             "absolute",
             *options,
         ]
+        result[name] = {"command": config["node"], "args": args}
+    return result
+
+
+def flags(home, session, config):
+    flags = []
+    for name, server in servers(home, session, config).items():
+        args = server["args"]
         # Codex accepts legacy -c overrides as TOML inline tables.
         cfg = (
             f"mcp_servers.{name}={{command={json.dumps(config['node'])},"

@@ -1,18 +1,36 @@
-"""Pilihan model lokal dan bukti pemakaian per sesi Codex."""
+"""Pilihan agen per peran dan tugas, serta bukti pemakaian per sesi."""
 
+import argparse
+import hashlib
 import json
-import os
-import stat
 from datetime import UTC, datetime
-from pathlib import Path
 
-from .store import clean, encode, need, slug
+from . import agy, providers
+from .providers import valid as _valid
+from .store import encode, need
 
 ROLES = ("planner", "worker", "reviewer", "qa")
-_MAX_CACHE = 8 * 1024 * 1024
 
 
 def install(s):
+    # Keep the two-column legacy launch table readable by existing MCP processes.
+    s.sql("""CREATE TABLE IF NOT EXISTS agent_launches(
+        session_id TEXT PRIMARY KEY REFERENCES sessions, provider TEXT NOT NULL,
+        model TEXT, effort TEXT, source TEXT NOT NULL)""")
+    # An MCP server already running during an upgrade still dispatches Codex only.
+    # Prevent it from reserving the wrong provider before it is refreshed.
+    s.sql("""CREATE TRIGGER IF NOT EXISTS require_agent_selection
+        BEFORE UPDATE OF attempt_id ON tasks
+        WHEN NEW.attempt_id IS NOT NULL AND NEW.attempt_id IS NOT OLD.attempt_id
+        AND NOT EXISTS(SELECT 1 FROM agent_launches WHERE session_id=NEW.attempt_id)
+        AND (EXISTS(SELECT 1 FROM metadata WHERE key IN (
+                'agent:'||NEW.id, 'agent:planner', 'model:planner',
+                CASE NEW.job WHEN 'QA' THEN 'agent:qa' WHEN 'REVIEW' THEN 'agent:reviewer'
+                ELSE 'agent:worker' END))
+             OR EXISTS(SELECT 1 FROM sessions a LEFT JOIN agent_launches l ON l.session_id=a.id
+                       LEFT JOIN model_launches ml ON ml.session_id=a.id
+                       WHERE a.active AND a.task_id IS NULL AND (l.session_id IS NOT NULL OR ml.requested IS NOT NULL)))
+        BEGIN SELECT RAISE(ABORT,'Perbarui sesi Ork untuk memilih provider worker.'); END""")
     s.sql("""CREATE TABLE IF NOT EXISTS model_launches(
         session_id TEXT PRIMARY KEY REFERENCES sessions, requested TEXT)""")
     s.sql("""CREATE TABLE IF NOT EXISTS model_samples(
@@ -26,92 +44,186 @@ def install(s):
     s.sql("CREATE INDEX IF NOT EXISTS sessions_by_task ON sessions(task_id)")
 
 
-def _valid(name):
-    try:
-        return slug(name) == clean(name)
-    except ValueError:
-        return False
-
-
 def available():
-    home = Path(os.getenv("CODEX_HOME") or Path.home() / ".codex")
-    try:
-        fd = os.open(home / "models_cache.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as stream:
-            info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_size > _MAX_CACHE:
-                return []
-            data = json.loads(stream.read(_MAX_CACHE + 1))
-        if not isinstance(data, dict) or not isinstance(data.get("models"), list):
-            return []
-        return sorted(
-            {
-                m["slug"]
-                for m in data["models"]
-                if isinstance(m, dict) and m.get("visibility") == "list" and _valid(m.get("slug"))
-            }
-        )
-    except (ValueError, OSError, RecursionError):
-        return []
-
-
-def status(s):
-    settings = dict(s.sql("SELECT key,value FROM metadata WHERE key LIKE 'model:%'"))
-    return {"available": available(), "roles": {r: settings.get("model:" + r) for r in ROLES}}
-
-
-class Unavailable(ValueError):
-    pass
-
-
-def _check(model):
-    if model not in available():
-        raise Unavailable(
-            "Model tidak tersedia. Periksa katalog lewat ork models atau reset peran."
-        )
-
-
-def configure(s, role, model, *, expected=None):
-    need(role in ROLES, "Pilih planner, worker, reviewer atau qa.")
-    if model is not None:
-        _check(model)
-    with s.tx():
-        key = "model:" + role
-        if expected is not None:
-            current = s.one("SELECT value FROM metadata WHERE key=?", key, optional=True)
-            need(
-                (current["value"] if current else "default") == expected,
-                "Pilihan model berubah. Segarkan daftar model.",
-            )
-        if model is None:
-            s.sql("DELETE FROM metadata WHERE key=?", (key,))
-        else:
-            s.sql("INSERT OR REPLACE INTO metadata VALUES(?,?)", (key, model))
-        s.event(None, "model", f"Model {role} · {model or 'bawaan Codex'}")
-    return status(s)
-
-
-def validate(s, role):
-    row = s.one("SELECT value FROM metadata WHERE key=?", "model:" + role, optional=True)
-    if row:
-        _check(row["value"])
-        return row["value"]
-    return None
+    return [m["id"] for m in providers.codex_catalog()]
 
 
 def _role(job):
     return {None: "planner", "QA": "qa", "REVIEW": "reviewer"}.get(job, "worker")
 
 
-def validate_job(s, job):
-    return validate(s, _role(job))
+def _override(s, key):
+    row = s.one("SELECT value FROM metadata WHERE key=?", "agent:" + key, optional=True)
+    if row:
+        return json.loads(row["value"])
+    if key in ROLES:
+        old = s.one("SELECT value FROM metadata WHERE key=?", "model:" + key, optional=True)
+        if old:
+            return providers.choice(model=old["value"])
+    return None
+
+
+def _setting(key, override, effective, source, parent=None):
+    data = {"override": override, "effective": effective, "source": source}
+    data["token"] = hashlib.sha256(encode([key, data, parent]).encode()).hexdigest()[:24]
+    return data
+
+
+def status(s, task_id=None):
+    catalogs = providers.catalog(s)
+    planner = _override(s, "planner")
+    selected = providers.resolve(planner or providers.choice(), catalogs)
+    settings = {
+        "planner": _setting("planner", planner, selected, "planner" if planner else "default")
+    }
+    # A change to the next planner must not silently move the current team's work.
+    live = s.one(
+        """SELECT l.provider,coalesce(l.model,old.requested) model,l.effort
+           FROM sessions a LEFT JOIN agent_launches l ON l.session_id=a.id
+           LEFT JOIN model_launches old ON old.session_id=a.id
+           WHERE a.active AND a.task_id IS NULL AND a.terminal IS NOT NULL""",
+        optional=True,
+    )
+    if live and not live["provider"]:
+        live = providers.resolve(providers.choice(model=live["model"]), catalogs)
+    inherited = live or selected
+    for role in ROLES[1:]:
+        override = _override(s, role)
+        effective = providers.resolve(override, catalogs) if override else inherited
+        settings[role] = _setting(
+            role, override, effective, role if override else "planner", inherited
+        )
+    result = {
+        "providers": catalogs,
+        "settings": settings,
+        "available": [m["id"] for m in catalogs["codex"]["models"]],
+        "roles": {key: (item["override"] or {}).get("model") for key, item in settings.items()},
+    }
+    if task_id is not None:
+        task = s.task(task_id)
+        role = _role(task["job"])
+        parent = settings[role]
+        override = _override(s, task_id)
+        effective = providers.resolve(override, catalogs) if override else parent["effective"]
+        result["task"] = {
+            **{k: task[k] for k in ("id", "revision", "state", "job")},
+            "role": role,
+            **_setting(
+                task_id,
+                override,
+                effective,
+                "task" if override else parent["source"],
+                parent["token"],
+            ),
+        }
+    return result
+
+
+def configure(
+    s,
+    role,
+    model,
+    *,
+    expected=None,
+    provider="codex",
+    effort=None,
+    task_id=None,
+    revision=None,
+    token=None,
+    reset=None,
+):
+    need(role in ROLES, "Pilih planner, worker, reviewer atau qa.")
+    need(task_id is not None or revision is None, "Revisi hanya berlaku untuk tugas.")
+    if reset is None:
+        reset = model is None and provider == "codex" and effort is None
+    with s.tx():
+        before = status(s, task_id)
+        if task_id is not None:
+            task = before["task"]
+            need(task["role"] == role, "Peran tugas tidak cocok. Segarkan Board.")
+            need(
+                task["revision"] == revision
+                and task["state"] == "queued"
+                and not s.one(
+                    "SELECT id FROM sessions WHERE task_id=? AND active", task_id, optional=True
+                ),
+                "Tugas sudah diambil atau revisi berubah. Segarkan Board.",
+            )
+            current = task
+        else:
+            current = before["settings"][role]
+        old = current["override"]
+        if token is not None:
+            need(token == current["token"], "Pilihan berubah. Segarkan daftar model.")
+        if expected is not None:
+            need(
+                (old["model"] if old else "default") == expected,
+                "Pilihan berubah. Segarkan daftar model.",
+            )
+        key = "agent:" + (task_id or role)
+        if not task_id:
+            s.sql("DELETE FROM metadata WHERE key=?", ("model:" + role,))
+        if reset:
+            s.sql("DELETE FROM metadata WHERE key=?", (key,))
+            summary = (
+                "ikuti peran"
+                if task_id
+                else ("bawaan Codex" if role == "planner" else "ikuti Claudia")
+            )
+        else:
+            config = providers.choice(provider, model, effort)
+            providers.check(config, before["providers"])
+            s.sql("INSERT OR REPLACE INTO metadata VALUES(?,?)", (key, encode(config)))
+            summary = " · ".join((provider, model or "bawaan", effort or "bawaan"))
+        s.event(task_id, "model", f"Model {role} · {summary}")
+    return status(s, task_id)
+
+
+def selection(s, task_id=None):
+    data = status(s, task_id)
+    item = data["task"] if task_id else data["settings"]["planner"]
+    providers.check(item["effective"], data["providers"])
+    return item
+
+
+def pin(s, sid, item):
+    cfg = item["effective"]
+    s.sql(
+        "INSERT INTO agent_launches VALUES(?,?,?,?,?)",
+        (sid, cfg["provider"], cfg["model"], cfg["effort"], item["source"]),
+    )
+
+
+def saved(s, sid):
+    return s.one(
+        """SELECT coalesce(p.provider,'codex') provider,coalesce(l.requested,p.model) model,p.effort
+           FROM sessions a LEFT JOIN agent_launches p ON p.session_id=a.id
+           LEFT JOIN model_launches l ON l.session_id=a.id WHERE a.id=?""",
+        sid,
+    )
+
+
+def resume_config(s, sid):
+    config = saved(s, sid) if sid else providers.choice()
+    need(
+        config["provider"] == "codex", "Pembaruan percakapan hanya untuk Codex. Sesi dipertahankan."
+    )
+    catalogs = providers.catalog(s)
+    if not sid or not s.one("SELECT 1 FROM agent_launches WHERE session_id=?", sid, optional=True):
+        config = providers.resolve(config, catalogs)
+    providers.check(config, catalogs)
+    return config
+
+
+def launch_config(s, session):
+    config = saved(s, session["id"])
+    providers.check(config, providers.catalog(s))
+    s.sql("INSERT INTO model_launches VALUES(?,?)", (session["id"], config["model"]))
+    return config
 
 
 def launch_options(s, session):
-    task_id = session["task_id"]
-    requested = validate_job(s, s.task(task_id)["job"] if task_id else None)
-    s.sql("INSERT INTO model_launches VALUES(?,?)", (session["id"], requested))
-    return ["--model", requested] if requested else []
+    return providers.codex_options(launch_config(s, session))
 
 
 def drafted(s, request_id, sid):
@@ -209,7 +321,8 @@ def enrich(s, tasks):
                     SELECT max(observed_at) FROM model_samples
                     WHERE session_id=p.session_id AND observed_at<=p.at)
         )
-        SELECT p.*,l.requested FROM participants p
+        SELECT p.*,l.requested,coalesce(g.provider,'codex') provider,g.effort,g.source FROM participants p
+        LEFT JOIN agent_launches g ON g.session_id=p.session_id
         LEFT JOIN model_launches l ON l.session_id=p.session_id
         ORDER BY p.job IS NOT NULL,p.observed_at,p.session_id""",
         encode(list(by_id)),
@@ -226,20 +339,48 @@ def history(s, task_id):
 
 
 def add_commands(commands):
-    actions = commands.add_parser("models").add_subparsers(dest="action")
-    actions.add_parser("list")
+    models = commands.add_parser("models")
+    models.add_argument("--task", help="Tampilkan pilihan satu tugas")
+    actions = models.add_subparsers(dest="action")
+    actions.add_parser("list").add_argument("--task", default=argparse.SUPPRESS)
+    for action in ("discover", "connect"):
+        cmd = actions.add_parser(action)
+        cmd.add_argument("provider", choices=["agy"])
+        cmd.add_argument("--task", default=argparse.SUPPRESS)
     for action in ("set", "reset"):
         command = actions.add_parser(action)
         command.add_argument("role", choices=ROLES)
         command.add_argument("--expected", help="Model sebelum perubahan, atau default")
+        command.add_argument("--token", help="Token pilihan dari ork models")
+        command.add_argument("--task", default=argparse.SUPPRESS, help="ID tugas dalam antrean")
+        command.add_argument("--revision", type=int)
         if action == "set":
-            command.add_argument("model")
+            command.add_argument("model", help="ID model atau default")
+            command.add_argument("--provider", choices=providers.NAMES, default="codex")
+            command.add_argument("--effort", default="default", help="Reasoning atau default")
     actions.add_parser("history").add_argument("task_id")
 
 
 def handle(s, a):
     if a.action == "history":
         return history(s, a.task_id)
+    if a.action == "connect":
+        agy.connect(s, providers.executable("agy"))
+    if a.action == "discover":
+        providers.discover_agy(s)
     if a.action in ("set", "reset"):
-        return configure(s, a.role, getattr(a, "model", None), expected=a.expected)
-    return status(s)
+        model = getattr(a, "model", "default")
+        effort = getattr(a, "effort", "default")
+        return configure(
+            s,
+            a.role,
+            None if model == "default" else model,
+            provider=getattr(a, "provider", "codex"),
+            effort=None if effort == "default" else effort,
+            expected=a.expected,
+            token=a.token,
+            task_id=a.task,
+            revision=a.revision,
+            reset=a.action == "reset",
+        )
+    return status(s, a.task)

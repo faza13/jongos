@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,7 @@ class Explorer(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name).resolve()
+        self.enterContext(patch.dict(os.environ, CODEX_HOME=str(self.root)))
         self.s = Store(self.root / "data")
         self.addCleanup(self.s.close)
         project = self.root / "academic"
@@ -105,6 +107,9 @@ class Explorer(unittest.TestCase):
                 "session_id": worker["id"],
                 "task_id": task["id"],
                 "terminal": "t2",
+                "provider": "codex",
+                "requested": None,
+                "effort": None,
                 "status": "working",
                 "verified": True,
                 "display_name": worker["display_name"],

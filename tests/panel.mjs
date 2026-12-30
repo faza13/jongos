@@ -867,6 +867,24 @@ const workerBoard = {projects, workers:[oldWorker], decisions:[],
   tasks:[{...named.tasks[0], state:'review', attempt_id:oldWorker.session_id}],
   limits:{active_workers:1,available_workers:1,max_workers:2,version:0}}
 
+test('A Claude or AGY session never exposes a Codex resume action, including a stale confirmation', async () => {
+  const coordinator = {...named.coordinator, runtime_current:false, refresh_target:'c0123456789abcdef/3'}
+  const {view,render} = await createPanel('Board',{...workerBoard,coordinator})
+  const id = oldWorker.session_id, cx = {notify(){}}
+  view.sync = assert.fail
+  render()
+  clicks.get('upgrade')(null,cx)
+  clicks.get('upgrade-' + id)(null,cx)
+  render()
+  const lead = clicks.get('upgrade-resume'), worker = clicks.get('upgrade-resume-' + id)
+  view.data.coordinator.provider='claude'
+  view.data.workers[0].provider='agy'
+  render()
+  lead(null,cx)
+  worker(null,cx)
+  assert.ok(!clicks.has('upgrade-resume') && !clicks.has('upgrade-resume-' + id))
+})
+
 test('Board and worker details resume only the selected worker and show its new terminal', async t => {
   const {view, render} = await createPanel('Board', workerBoard)
   const id = oldWorker.session_id
@@ -1790,34 +1808,267 @@ test('Monitor creates a read schedule explicitly, pauses and reads history witho
   assert.equal(view.pinnedTask,'old')
 })
 
-test('Model settings guard old choices and task details separate observed from requested', async ()=>{
-  const {view,render}=await createPanel('Monitor',{limits,tasks:[{id:'job',title:'Tes',project:'ui',state:'done',
-    models:[{session_id:'a1',role:'qa',requested:'alpha',actual:'beta'},{session_id:'c1',role:'planner',requested:'alpha',actual:null}]}]})
-  const calls=[]
-  view.sync=(_,action)=>calls.push(action)
-  const click=id=>{clicks.get(id)(null,{notify(){}});render()}
+function providerSettings(task) {
+  const effective = {provider:'codex',model:'alpha',effort:'ultra'}
+  const setting = {override:null,effective,source:'planner',token:'current'}
+  const providers = {
+    codex:{installed:true,models:[{id:'alpha',efforts:['high','ultra']},{id:'beta',efforts:['low']}]},
+    claude:{installed:true,models:[{id:'opus',efforts:['high','max']}]},
+    agy:{installed:true,connected:true,models:[]}
+  }
+  const settings = {planner:{...setting,override:effective},worker:setting,reviewer:setting,qa:setting}
+  return {providers,settings,task:task && {...setting,...task,role:'qa',token:'task-choice'}}
+}
+
+async function modelPanel(tab, options) {
+  const {view,render} = await createPanel(tab,{limits,workers:[],...options})
+  const calls = [], cx = {notify(){}}
+  view.sync = (_,action) => calls.push(action)
+  function click(id) {
+    assert.ok(clicks.has(id), id)
+    clicks.get(id)(null,cx)
+    render()
+  }
+  function result(data) { calls.at(-1).result(data); render() }
   render()
+  return {view,render,calls,click,result,cx}
+}
+
+test('Monitor stages model and reasoning independently of launch history, guards stale choices and resets', async ()=>{
+  const coordinator = {provider:'claude',requested:'opus',effort:'max',terminal:'t1'}
+  const tasks = [{id:'job',title:'Tes',project:'ui',state:'done',
+    models:[{session_id:'a1',role:'qa',provider:'codex',requested:'alpha',effort:'ultra',actual:'beta'},
+      {session_id:'c1',role:'planner',provider:'claude',requested:'opus',effort:'max',actual:null}]}]
+  const {view,render,calls,click,result,cx} = await modelPanel('Monitor',{tasks,coordinator})
   click('edit-models')
   assert.deepEqual(calls[0].args,['models'])
-  const data={roles:{qa:null,worker:null,planner:null,reviewer:null},available:['alpha','beta']}
-  calls[0].result(data)
-  render()
-  assert.ok(!clicks.has('model-qa-alpha'))
+  const data=providerSettings()
+  result(data)
+  assert.ok(texts.includes('Claudia · Saat diluncurkan · Claude Code · opus · max'))
+  assert.equal(texts.filter(s=>s==='Ikuti Claudia').length,3)
+  assert.ok(!clicks.has('model-alpha'))
   click('role-qa')
-  const stale=clicks.get('model-qa-alpha')
-  click('model-qa-alpha')
-  assert.deepEqual(calls[1].args,['models','set','qa','alpha','--expected','default'])
-  calls[1].result({...data,roles:{...data.roles,qa:'alpha'}})
-  stale(null,{notify(){}})
+  assert.ok(!clicks.has('save-model'))
+  click('model-beta')
+  assert.ok(!clicks.has('effort-ultra'))
+  click('effort-low')
+  const stale = clicks.get('save-model')
+  click('provider-claude')
+  assert.ok(!clicks.has('model-beta') && !clicks.has('effort-low'))
+  click('model-opus')
+  click('effort-high')
+  stale(null,cx)
+  assert.equal(calls.length,1)
+  click('save-model')
+  assert.deepEqual(calls[1].args,['models','set','qa','opus','--provider','claude','--effort','high','--token','current'])
+  const chosen = {provider:'claude',model:'opus',effort:'high'}
+  data.settings.qa={override:chosen,effective:chosen,source:'qa',token:'new'}
+  result(data)
+  click('role-qa')
+  click('reset-model')
   assert.equal(calls.length,2)
-  render()
-  click('default-qa')
-  assert.deepEqual(calls[2].args,['models','reset','qa','--expected','alpha'])
+  click('save-model')
+  assert.deepEqual(calls[2].args,['models','reset','qa','--token','new'])
   view.select('Board',{id:'job'})
+  result(data)
   render()
+  assert.ok(!view.modelEditor && !clicks.has('edit-models'))
   assert.ok(texts.includes('QA · beta'))
-  assert.ok(texts.includes('Perencana · Belum terverifikasi'))
-  assert.ok(texts.includes('Pilihan · alpha · a1'))
+  assert.ok(texts.includes('Claudia · Belum terverifikasi'))
+  assert.ok(texts.includes('Saat diluncurkan · Codex · alpha · ultra'))
+  assert.ok(texts.includes('Saat diluncurkan · Claude Code · opus · max'))
+})
+
+test('Model catalog is loaded explicitly and folding discards the previous draft', async ()=>{
+  const {calls,click,result,cx} = await modelPanel('Monitor')
+  const data=providerSettings()
+  data.providers.claude.installed=false
+  click('edit-models')
+  result(data)
+  click('role-planner')
+  click('provider-claude')
+  assert.ok(!clicks.has('save-model') && texts.some(t => t.includes('tidak ditemukan')))
+  click('provider-agy')
+  assert.equal(calls.length,1)
+  click('discover-agy')
+  assert.deepEqual(calls.at(-1).args,['models','discover','agy'])
+  data.providers.agy.models = [{id:'neon-high',efforts:['high']}]
+  result(data)
+  click('model-neon-high')
+  click('effort-high')
+  const stale = clicks.get('save-model')
+  click('fold-monitor-settings')
+  click('fold-monitor-settings')
+  stale(null,cx)
+  assert.equal(calls.length,2)
+  click('edit-models')
+  result(data)
+  click('role-planner')
+  click('provider-agy')
+  click('save-model')
+  assert.deepEqual(calls.at(-1).args,['models','set','planner','default','--provider','agy','--effort','default','--token','current'])
+})
+
+test('AGY global MCP registration is explicit and preserves the model draft without saving it',async ()=>{
+  const {calls,click,result,cx}=await modelPanel('Monitor')
+  const data=providerSettings()
+  data.providers.agy.connected=false
+  data.providers.agy.models=[{id:'neon-high',efforts:['high']}]
+  click('edit-models')
+  result(data)
+  click('role-qa')
+  assert.ok(!clicks.has('connect-agy'))
+  click('provider-agy')
+  assert.ok(texts.includes('~/.gemini/config/mcp_config.json'))
+  assert.ok(texts.some(text=>text.includes('hanya melayani sesi Ork')))
+  const stale = clicks.get('connect-agy')
+  click('provider-claude')
+  stale(null,cx)
+  assert.ok(!clicks.has('connect-agy') && clicks.has('save-model'))
+  click('provider-agy')
+  click('model-neon-high')
+  click('effort-high')
+  assert.ok(!clicks.has('save-model'))
+  assert.equal(calls.length,1)
+  click('connect-agy')
+  assert.deepEqual(calls[1].args,['models','connect','agy'])
+  const connected=structuredClone(data)
+  connected.providers.agy.connected=true
+  result(connected)
+  assert.ok(texts.includes('MCP AGY terhubung') && !clicks.has('connect-agy'))
+  assert.equal(calls.length,2)
+  click('save-model')
+  assert.deepEqual(calls[2].args,['models','set','qa','neon-high','--provider','agy','--effort','high','--token','current'])
+})
+
+test('AGY connection on a task guards changed settings and reset remains available while disconnected',async ()=>{
+  const task={id:'job',title:'Tes',project:'ui',job:'QA',state:'queued',revision:4}
+  const {view,calls,click,result}=await modelPanel('Board',{tasks:[task]})
+  const data=providerSettings(task)
+  data.providers.agy.connected=false
+  click('task-job')
+  click('edit-models')
+  result(data)
+  click('provider-agy')
+  click('connect-agy')
+  assert.deepEqual(calls[1].args,['models','connect','agy','--task','job'])
+  const updated=structuredClone(data)
+  updated.task.token='different'
+  updated.task.override=updated.task.effective={provider:'agy',model:null,effort:null}
+  result(updated)
+  assert.ok(view.message.includes('berubah') && !clicks.has('save-model'))
+  click('reset-model')
+  assert.ok(!clicks.has('connect-agy'))
+  click('save-model')
+  assert.deepEqual(calls[2].args,['models','reset','qa','--token','different','--task','job','--revision','4'])
+})
+
+test('A queued task config uses its own token, role and revision, including discovery and reset', async ()=>{
+  const task={id:'job',title:'Tes',project:'ui',job:'QA',state:'queued',revision:4,attempt_id:'old'}
+  const {view,render,calls,click,result,cx} = await modelPanel('Board',{tasks:[task]})
+  click('task-job')
+  click('edit-models')
+  assert.deepEqual(calls[0].args,['models','list','--task','job'])
+  const data=providerSettings(task)
+  result(data)
+  assert.ok(texts.includes('Ikuti peran QA'))
+  click('provider-agy')
+  click('discover-agy')
+  assert.deepEqual(calls[1].args,['models','discover','agy','--task','job'])
+  data.providers.agy.models = [{id:'neon-high',efforts:['high']}]
+  result(data)
+  click('model-neon-high')
+  click('effort-high')
+  click('save-model')
+  assert.deepEqual(calls[2].args,['models','set','qa','neon-high','--provider','agy','--effort','high',
+    '--token','task-choice','--task','job','--revision','4'])
+  const choice={provider:'agy',model:'neon-high',effort:'high'}
+  result({...data,task:{...data.task,override:choice,effective:choice,token:'next'}})
+  click('reset-model')
+  const stale = clicks.get('save-model')
+  click('save-model')
+  assert.deepEqual(calls[3].args,['models','reset','qa','--token','next','--task','job','--revision','4'])
+  result(data)
+  stale(null,cx)
+  click('model-beta')
+  const outdated = clicks.get('save-model')
+  view.data.byId.get('job').revision++
+  outdated(null,cx)
+  render()
+  assert.ok(!clicks.has('save-model'))
+  view.data.byId.get('job').state='running'
+  render()
+  assert.ok(!clicks.has('edit-models'))
+  assert.equal(calls.length,4)
+})
+
+test('Paging the AGY catalog keeps the selected model and never applies a choice by itself',async ()=>{
+  const {calls,click,result} = await modelPanel('Monitor')
+  const data=providerSettings()
+  data.providers.agy.models=Array.from({length:25},(_,i)=>({id:'gemini-'+i,efforts:['high']}))
+  const chosen={provider:'agy',model:'gemini-23',effort:'high'}
+  data.settings.reviewer={override:chosen,effective:chosen,token:'review'}
+  click('edit-models')
+  result(data)
+  click('role-reviewer')
+  assert.ok(clicks.has('model-gemini-23') && !clicks.has('models-next'))
+  click('models-prev')
+  assert.ok(!clicks.has('save-model') && !clicks.has('model-gemini-23'))
+  click('model-gemini-11')
+  click('effort-high')
+  click('models-next')
+  assert.ok(texts.includes('Pilihan baru · AGY · gemini-11 · high'))
+  assert.equal(calls.length,1)
+  click('save-model')
+  assert.deepEqual(calls.at(-1).args,['models','set','reviewer','gemini-11','--provider','agy','--effort','high','--token','review'])
+})
+
+test('A task model editor ignores mismatched responses, late dispatch, and obsolete discovery tokens',async ()=>{
+  const task={id:'job',title:'Tes',project:'ui',job:'QA',state:'queued',revision:4}
+  const {view,render,calls,click,result,cx} = await modelPanel('Board',{tasks:[task]})
+  click('task-job')
+  click('edit-models')
+  result(providerSettings({...task,id:'other'}))
+  assert.ok(!view.modelEditor && !clicks.has('save-model'))
+  click('edit-models')
+  result(providerSettings(task))
+  click('provider-agy')
+  click('discover-agy')
+  const changed=providerSettings(task)
+  changed.task.token='changed'
+  result(changed)
+  assert.ok(!clicks.has('save-model') && view.message.includes('berubah'))
+  click('provider-claude')
+  const stale=clicks.get('save-model')
+  view.data.workers.push({...worker})
+  render()
+  stale(null,cx)
+  assert.ok(!clicks.has('edit-models'))
+  assert.equal(calls.length,3)
+})
+
+test('Explorer follows verified provider identities and rejects app or provider changes',async t=>{
+  const {render,actions,press,data,view,native}=await leftPanel(t)
+  data.coordinator.provider = 'claude'
+  data.workers[0].provider = 'agy'
+  native[0].app = 'claude-code'
+  native[1].app = 'antigravity'
+  render()
+  assert.ok(!clicks.has('agent-a2') && !clicks.has('agent-c1'))
+  await press('refresh-agents')
+  render()
+  await press('agent-c1')
+  render()
+  await press('agent-a2')
+  assert.deepEqual(actions,[['agent.focus',{terminal:'t1'}],['agent.focus',{terminal:'t2'}]])
+  render()
+  data.workers[0].provider='codex'
+  await press('agent-a2')
+  assert.match(view.message,/Terminal berubah/)
+  assert.equal(actions.length,2)
+  native[0].app='agy'
+  render()
+  assert.ok(!clicks.has('agent-c1') && !clicks.has('agent-a2'))
 })
 
 test('Task detail opens verification history on demand and compares two runs', async () => {

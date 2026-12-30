@@ -15,7 +15,7 @@ const states = {
 };
 const tags = {
   auto_grant: "Izin tulis otomatis", grant: "Izin tulis manual", registry: "Daftar proyek",
-  handoff:"Serah terima", recurring:"Jadwal berkala", recurring_skipped:"Periode dilewati", model:"Model Codex",
+  handoff:"Serah terima", recurring:"Jadwal berkala", recurring_skipped:"Periode dilewati", model:"Model agen",
   scheduled: "Dijadwalkan", unscheduled: "Jadwal dilepas", queue_error: "Kendala antrean",
   dependency_review: "Review dependensi", browser_qa:"QA browser", message:"Pesan",
   decision_ask: "Pertanyaan lanjutan", decision_reply: "Balasan agen",
@@ -135,7 +135,7 @@ export function dashboard(json, minimumRevision = 0) {
 export function verifiedTarget(d, target) {
   if (!verified(target)) return false;
   const matches = w => verified(w) && w.terminal === target.terminal &&
-    w.session_id === target.session_id;
+    w.session_id === target.session_id && (w.provider ?? "codex") === (target.provider ?? "codex");
   if (target.coordinator) return matches(d.coordinator);
   return d.workers.some(w => matches(w) &&
     w.task_id === target.task_id && w.project === target.project) &&
@@ -145,6 +145,7 @@ export function verifiedTarget(d, target) {
 // A pending replacement can be between terminals. Only the backend can issue
 // a recovery target for that state. Never reuse an earlier confirmation.
 export function workerRefreshKey(d, w) {
+  if (w.provider && w.provider !== "codex") return null;
   const {session_id, task_id, project, terminal, refresh_target} = w;
   const pending = w.refresh_pending === true;
   const task = d.byId.get(task_id);

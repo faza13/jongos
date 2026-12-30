@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from ork import dashboard, hc, startup
+from ork import dashboard, hc, models, startup
 from ork.operations import approve_scope
 from ork.store import Store
 from tests.test_store import Base
@@ -15,6 +15,7 @@ from tests.test_store import Base
 class GlobalStart(Base):
     def setUp(self):
         super().setUp()
+        self.enterContext(patch.dict(os.environ, CODEX_HOME=str(self.home)))
         self.pool = []
         self.calls = []
         self.launches = []
@@ -211,6 +212,16 @@ class GlobalStart(Base):
         self.assertEqual(self.calls.count("kill"), 1)
         self.assertEqual(len(self.launches), 2)
         self.assertTrue(set(self.calls).isdisjoint({"send", "keys"}))
+
+    def test_refresh_preserves_current_provider_when_next_planner_changes(self):
+        self.stale_session()
+        models.configure(self.s, "planner", "opus", provider="claude", effort="high")
+        row = startup.start(self.s, refresh=True)
+        self.assertEqual(row["provider"], "codex")
+        self.assertEqual(
+            models.status(self.s)["settings"]["planner"]["effective"]["provider"], "claude"
+        )
+        self.assertEqual(models.status(self.s)["settings"]["qa"]["effective"]["provider"], "codex")
 
     def test_refresh_rechecks_panel_target_and_turn_before_closing(self):
         first, probe, _, _ = self.stale_session()

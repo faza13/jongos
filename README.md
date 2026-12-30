@@ -1,16 +1,18 @@
-# Ork · Codex di Herdr
+# Ork · Codex, Claude Code dan AGY di Herdr
 
-**Claudia** membagi pekerjaan ke worker Codex di Herdr. Proyek bisa berupa repo Git atau folder biasa. Kamu menulis permintaan di tab koordinator, menjawab pertanyaan di **Inbox**, lalu memeriksa laporan beserta bukti dan hasil tes.
+**Claudia** membagi pekerjaan ke worker di Herdr. Secara bawaan, worker mengikuti provider, model dan tingkat penalaran Claudia. Proyek bisa berupa repo Git atau folder biasa. Kamu menulis permintaan di tab koordinator, menjawab pertanyaan di **Inbox**, lalu memeriksa laporan beserta bukti dan hasil tes.
 
 [Indeks dokumentasi](docs/README.md) · [Yang sudah dikerjakan](docs/riwayat-pengembangan.md) · [Backlog pengembangan](docs/backlog.md) · [Panduan penggunaan](docs/panduan-penggunaan.md)
 
 [Hasil dan batas pengujian](docs/verification.md) · [Claudia dan dua worker di Herdr](docs/team-checks.json) · [Panduan pemulihan](docs/recovery.md) · [Sumber pekerjaan](docs/connectors.md)
 
-Untuk merencanakan pekerjaan, minta Claudia membuat draf. Buka **Board → Alur kerja dan templat → Draf Claudia** untuk [mengedit tahap, memeriksa konflik dan memperkirakan slot](docs/workflow.md#merencanakan-pekerjaan-dengan-claudia). [Smart Queue](docs/smart-queue.md#kapasitas-reviewer) menyisakan kapasitas reviewer. **Monitor** menyediakan pelepasan manual dan [Lepas otomatis](docs/monitor.md#melepas-sesi-secara-otomatis) untuk worker yang tugasnya sudah berakhir.
+Untuk merencanakan pekerjaan, minta Claudia membuat draf. Buka **Board → Alur kerja dan templat → Draf Claudia** untuk [mengedit tahap, memeriksa konflik dan memperkirakan slot](docs/workflow.md#merencanakan-pekerjaan-dengan-claudia). [Smart Queue](docs/smart-queue.md#kapasitas-reviewer) menyisakan kapasitas reviewer. Setelah tugas selesai, kamu bisa melepas worker melalui **Monitor**. Worker Codex juga mendukung [Lepas otomatis](docs/monitor.md#melepas-sesi-secara-otomatis).
 
 Sebelum penugasan, tinjau [profil worker](docs/pstack.md#profil-worker) dan [pemanggil endpoint](docs/peta-proyek.md). Ikuti **Board → Detail tugas → Linimasa** untuk melihat [aktivitas satu permintaan](docs/kolaborasi.md#linimasa-permintaan). Pantau [anggaran token](docs/monitor.md#anggaran-token) di **Monitor**. Untuk menguji tampilan, gunakan [QA browser lokal](docs/qa-browser.md). Untuk perubahan di GitHub.com dan GitLab.com, setelah review akhir Claudia mengirim [tautan PR atau MR](docs/pengiriman-git.md) untuk kamu tinjau.
 
-Untuk melanjutkan tugas terhambat, buka **Board → Detail tugas → [Serah terima](docs/serah-terima.md)**. Di **Monitor** kamu bisa mengaktifkan [notifikasi macOS](docs/notifikasi.md), membuat [jadwal berkala](docs/jadwal-berkala.md) dan memilih [model Codex per peran](docs/model.md). Semua pengaturan ini berlaku di lokasi data Ork yang dipakai.
+Untuk melanjutkan tugas terhambat, buka **Board → Detail tugas → [Serah terima](docs/serah-terima.md)**. Di **Monitor** kamu bisa mengaktifkan [notifikasi macOS](docs/notifikasi.md), membuat [jadwal berkala](docs/jadwal-berkala.md) dan memilih [provider, model dan tingkat penalaran per peran](docs/model.md) lewat **Pengaturan tugas → Model agen → Atur model**. Pengaturan Monitor berlaku untuk semua proyek di lokasi data Ork yang sama. Untuk satu tugas yang masih mengantre, buka **Board → Detail tugas → Model tugas → Atur model** lalu **Simpan** sebelum worker mulai.
+
+Sebelum memakai AGY untuk pertama kali, pilih [Hubungkan MCP AGY](docs/model.md#menghubungkan-agy-sekali) lalu **Muat model AGY**. Tombol koneksi mendaftarkan server `ork` di konfigurasi global AGY. Server hanya menawarkan alat pada sesi AGY Ork yang sesuai.
 
 ## Mulai dari terminal mana pun
 
@@ -18,7 +20,7 @@ Untuk melanjutkan tugas terhambat, buka **Board → Detail tugas → [Serah teri
 ork start
 ```
 
-Ork memeriksa Herdr dan Codex, membuka Herdr App bila perlu, mengaktifkan layout `ork-codex`, dan memfokuskan koordinator. Ketik permintaan di tab Codex yang terbuka. Periksa dialog kepercayaan folder atau izin alat di tab tersebut.
+Ork membuka Herdr App bila perlu, mengaktifkan layout `ork-codex` dan memfokuskan koordinator. Ketik permintaan di tab **Claudia**. Periksa dialog kepercayaan folder atau izin alat di tab tersebut.
 
 Claudia dan semua worker baru mendapat [panduan PStack otomatis](docs/pstack.md) saat katalog lokal tersedia. Cukup jelaskan tujuan pekerjaan. Ork memuat panduan awal sesuai peran, lalu agen memilih skill tambahan melalui MCP `ork`. Periksa `pstack.available` lewat `ork doctor`. Jika PStack tidak tersedia, Ork tetap berjalan tanpa panduan itu.
 
@@ -27,18 +29,18 @@ Koordinator baru memakai `~/.local/share/ork/workspace/`, terpisah dari repo. Di
 - Bila koordinator masih terverifikasi, hasilnya `focused`. Perintah berulang tidak mengirim ulang brief atau memindahkan sesi yang sedang berjalan. Jika memasukkan brief ketika sesi lama aktif, ketik permintaan di tab itu.
 - Bila Herdr mengonfirmasi koordinator sebelumnya berhenti, Ork mencatat penutupan dan membuka sesi baru dengan hasil `started`. Riwayat, alias dan event yang belum dikonfirmasi tetap ada.
 - Bila identitas terminal meragukan, periksa `ork recover --preview`. [Panduan pemulihan](docs/recovery.md) menjelaskan cara menangani sesi hilang.
-- Jika **Board** menandai sesi Claudia versi lama, simpan draf dan tunggu sampai Claudia siaga. Klik **Perbarui Claudia → Lanjutkan** atau jalankan `ork start --refresh`. Ork menutup tab lama, meneruskan percakapan yang tersimpan dengan MCP terbaru, dan membiarkan worker tetap berjalan. Jika tab sudah memakai versi terbaru, perintah itu hanya memfokuskannya.
+- Jika **Board** menandai sesi Codex Claudia versi lama, simpan draf dan tunggu sampai Claudia siaga. Klik **Perbarui Claudia → Lanjutkan** atau jalankan `ork start --refresh`. Ork menutup tab lama, meneruskan percakapan yang tersimpan dengan MCP terbaru, dan membiarkan worker tetap berjalan. Jika tab sudah memakai versi terbaru, perintah itu hanya memfokuskannya.
 
 ## Full Access
 
-Ork menjalankan Claudia dan semua worker baru dengan **Full Access**. Ini berlaku untuk tugas baca dan tulis. Codex mendapat akses file dan jaringan sesuai hak akun sistem tanpa meminta izin per perintah. Gunakan hanya proyek tepercaya. Lihat [penjelasan akses Codex](https://developers.openai.com/codex/agent-approvals-security).
+Ork menjalankan Claudia dan semua worker baru dengan **Full Access**. Ini berlaku untuk tugas baca dan tulis. Agen mendapat akses file dan jaringan sesuai hak akun sistem tanpa meminta izin per perintah. Gunakan hanya proyek tepercaya. Lihat [penjelasan akses Codex](https://developers.openai.com/codex/agent-approvals-security).
 
-- Opsi `--sandbox danger-full-access --ask-for-approval never` diterapkan pada proses Codex yang diluncurkan Ork. Ork hanya meneruskan model pilihan pada peluncuran sesi terkait. Konfigurasi global Codex, status kepercayaan folder dan konfigurasi PStack tetap sama.
+- Ork meluncurkan Codex dengan `--sandbox danger-full-access --ask-for-approval never`. Claude Code dan AGY memakai `--dangerously-skip-permissions`. Pilihan provider, model dan tingkat penalaran berlaku saat peluncuran sesi baru. Periksa dialog awal masing-masing CLI.
 - `ork start` dan `ork status` menampilkan `launch_access`. Nilai `full` mencatat pengaturan saat peluncuran. Perubahan manual sesudah itu bisa dilihat lewat `/status` di Codex. Nilai `unknown` berarti informasi belum tersedia atau sesi berasal dari versi lama.
-- Pada `ork status`, nilai `coordinator.runtime_current=false` atau `workers[].runtime_current=false` menandakan sesi masih memakai konfigurasi atau alat lama. Simpan draf dan tunggu sesi siaga. Untuk satu worker, pilih **Ork → Board → Agen → Perbarui worker → Lanjutkan** atau jalankan `ork refresh-worker ID_SESI`. Ork melanjutkan percakapan, penugasan dan folder kerja yang sama. [Cara memperbarui worker dan memulihkan pembaruan yang terputus](docs/recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan).
+- Pada `ork status`, nilai `coordinator.runtime_current=false` atau `workers[].runtime_current=false` menandakan sesi masih memakai konfigurasi atau alat lama. Simpan draf dan tunggu sesi siaga. Untuk satu worker Codex, pilih **Ork → Board → Agen → Perbarui worker → Lanjutkan** atau jalankan `ork refresh-worker ID_SESI`. Ork melanjutkan percakapan, penugasan dan folder kerja yang sama. [Cara memperbarui worker dan memulihkan pembaruan yang terputus](docs/recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan).
 - Mode tugas `read` meminta worker hanya membaca. Ork memeriksa perubahan saat review. Untuk tugas perubahan, Claudia menentukan file yang perlu diubah lalu Ork memberikan izin otomatis pada file tersebut. Worktree dan salinan folder memisahkan hasil pekerjaan. Dengan Full Access proses secara teknis dapat menulis ke luar direktori itu. Pemeriksaan Ork tidak mencegah akses tersebut.
-- Untuk sesi baru dan sesi yang diperbarui, Ork hanya menonaktifkan `multi_agent`. Claudia mengatur worker melalui MCP `ork`. [Aplikasi, plugin dan server MCP lain](docs/pstack.md#aplikasi-plugin-dan-server-mcp-codex) mengikuti konfigurasi dan ketersediaan Codex CLI. Proses sinkronisasi metadata Inbox berjalan terpisah dalam mode baca.
-- [Playwright MCP di Herdr](docs/qa-browser.md#playwright-mcp-di-herdr) menyediakan `ork_browser` dengan sesi sementara per worker dan `ork_chrome` dengan profil Chrome yang sudah login melalui Playwright Extension. Jalankan `python3.12 install.py --playwright-mcp` dengan Python instalasi Ork. Pemasang memeriksa versi paket dan dapat memulihkan berkas yang hilang sambil mempertahankan pilihan profil. Mulai sesi baru atau perbarui agen saat siaga.
+- Claudia mengatur worker melalui MCP `ork` pada setiap provider. Pada sesi Codex, Ork menonaktifkan `multi_agent`. [Aplikasi dan plugin Codex](docs/pstack.md#aplikasi-plugin-dan-server-mcp-codex) mengikuti konfigurasi Codex CLI. Sinkronisasi metadata Inbox tetap memakai proses Codex terpisah dalam mode baca.
+- [Playwright MCP di Herdr](docs/qa-browser.md#playwright-mcp-di-herdr) untuk Codex dan Claude Code menyediakan `ork_browser` dengan sesi sementara per worker dan `ork_chrome` dengan profil Chrome yang sudah login melalui Playwright Extension. Jalankan `python3.12 install.py --playwright-mcp` dengan Python instalasi Ork. Pemasang memeriksa versi paket dan dapat memulihkan berkas yang hilang sambil mempertahankan pilihan profil. Mulai sesi baru atau perbarui sesi Codex saat siaga.
 
 ## Nama worker dan tugas
 
@@ -57,7 +59,7 @@ Setiap tab worker menampilkan nama dan kode pekerjaan. Contoh pesan untuk Claudi
 | Data | Marta Ortega [DATA] |
 | Pengembangan umum | Gemma Triay [DEV] |
 
-Nama panggilan terinspirasi [pemain padel putri di daftar FIP](https://www.padelfip.com/fip-race-rankings/). Semua agen dijalankan oleh Codex. Jika nama sudah dipakai, Ork memilih nama lain dan mempertahankan kode pekerjaannya. Nama dapat dicari di Board. Perintah teknis tetap memakai ID sesi atau tugas. Claudia menggunakan parameter `job` saat membuat tugas. Operator yang menggunakan `ork queue` bisa menambahkan `--job QA` atau kode singkat lain. Tanpa kode, Ork membaca jenis tugas dari `slice_id` dan memakai `DEV` bila tidak mengenalinya.
+Nama panggilan terinspirasi [pemain padel putri di daftar FIP](https://www.padelfip.com/fip-race-rankings/). Jika nama sudah dipakai, Ork memilih nama lain dan mempertahankan kode pekerjaannya. Nama dapat dicari di Board. Perintah teknis tetap memakai ID sesi atau tugas. Claudia menggunakan parameter `job` saat membuat tugas. Operator yang menggunakan `ork queue` bisa menambahkan `--job QA` atau kode singkat lain. Tanpa kode, Ork membaca jenis tugas dari `slice_id` dan memakai `DEV` bila tidak mengenalinya.
 
 ## Daftarkan proyek satu kali
 
@@ -100,7 +102,7 @@ Buka **Herdr → sidebar kiri → Explorer**, tepat di bawah **Spaces**. Claudia
 - [Klik judul bertanda panah](docs/panduan-penggunaan.md#melipat-bagian-sidebar) untuk melipat atau membuka **Explorer**, **Koordinator**, **Proyek** dan setiap alias. Bagian di panel Ork kanan juga bisa dilipat. Pilihanmu bertahan selama panel dimuat, termasuk saat berpindah tab dan menyegarkan data.
 - Klik nama agen untuk berpindah ke terminalnya. Sorotan hijau dan **DIBUKA** mengikuti tab yang sedang kamu lihat. Ork memeriksa ulang identitas sesi sebelum berpindah. Klik tidak mengirim perintah atau pesan.
 - Baca judul tugas, tahap dan progres terakhir di bawah nama worker. Arahkan kursor ke baris untuk melihat keterangan lebih panjang. Durasi di samping nama memakai `m` untuk menit, `j` untuk jam dan `h` untuk hari.
-- **KERJA** dan **SIAGA** menunjukkan aktivitas Codex. **TINJAU** dan **SELESAI** mengikuti status tugas Ork. **INPUT** menghitung terminal yang menunggu masukan. **PUTUSAN** menghitung pertanyaan Claudia dan worker yang menunggu jawabanmu di Inbox.
+- **KERJA** dan **SIAGA** menunjukkan aktivitas agen. **TINJAU** dan **SELESAI** mengikuti status tugas Ork. **INPUT** menghitung terminal yang menunggu masukan. **PUTUSAN** menghitung pertanyaan Claudia dan worker yang menunggu jawabanmu di Inbox.
 
 Explorer diperbarui saat data Ork berubah. Klik **↻** untuk memeriksa ulang. Saat sidebar sangat sempit, agen tampil sebagai ikon. Geser pembatas di bawah Spaces untuk mengatur ruang daftar. Sesi yang telah dilepas hilang dari Explorer dan riwayat tugasnya tetap ada di **History**. Gunakan `ork explorer --json` untuk memeriksa data daftar di terminal.
 
@@ -115,9 +117,9 @@ Ikon **↻** dengan keterangan **Segarkan** membaca ulang data lokal. Untuk meng
 - **Board** menampilkan agen, tugas, dan pesan yang belum dikonfirmasi. Klik kartu untuk melihat izin tulis otomatis, daftar file, lokasi salinan, hasil tes dan bukti. Status proses bisa siaga sementara tugas masih menunggu keputusan.
 - Dari **Board**, buka [Alur kerja dan templat](docs/workflow.md) untuk menyusun tahap paralel dan dependensi. Gunakan [Memori proyek](docs/kolaborasi.md) untuk menyetujui catatan. Worker dalam satu permintaan dapat bertukar pesan teknis yang juga terlihat oleh Claudia.
 - Di **Detail tugas**, [aktifkan review kode](docs/review.md) sebelum laporan pertama. Untuk meninjau penerapan lokal, pilih [Lihat diff](docs/diff.md) setelah review akhir.
-- **Inbox → Perlu dijawab** menampilkan konfirmasi pekerjaan dari Claudia dan worker secara otomatis. [Baca konteks, contoh dan dampak](docs/panduan-penggunaan.md#membandingkan-pilihan-jawaban). Gunakan **Tanya lagi → Kirim pertanyaan** untuk berdiskusi dalam percakapan yang sama. Untuk pertanyaan cek ulang QA, cocokkan ID pada **Cek ulang QA** dengan tugas yang dimaksud atau cari ID itu. Untuk memutuskan, pilih opsi atau isi **Jawaban sendiri**, lalu klik **Konfirmasi & lanjutkan**. Agen asal menerima keputusan dan melanjutkan pekerjaan. Periksa **Menunggu agen** untuk diskusi aktif dan **Sudah dijawab** untuk riwayat. Buka **Ide** untuk usulan dan **Referensi** untuk daftar konektor. Dialog kepercayaan folder dan izin alat tetap muncul di tab Codex terkait.
+- **Inbox → Perlu dijawab** menampilkan konfirmasi pekerjaan dari Claudia dan worker secara otomatis. [Baca konteks, contoh dan dampak](docs/panduan-penggunaan.md#membandingkan-pilihan-jawaban). Gunakan **Tanya lagi → Kirim pertanyaan** untuk berdiskusi dalam percakapan yang sama. Untuk pertanyaan cek ulang QA, cocokkan ID pada **Cek ulang QA** dengan tugas yang dimaksud atau cari ID itu. Untuk memutuskan, pilih opsi atau isi **Jawaban sendiri**, lalu klik **Konfirmasi & lanjutkan**. Agen asal menerima keputusan dan melanjutkan pekerjaan. Periksa **Menunggu agen** untuk diskusi aktif dan **Sudah dijawab** untuk riwayat. Buka **Ide** untuk usulan dan **Referensi** untuk daftar konektor. Dialog kepercayaan folder dan izin alat tetap muncul di tab agen terkait.
 - **Kanban** menampilkan **Antrean → Perlu dijawab → Dikerjakan → Selesai**. **Ork → History** menampilkan durasi rata-rata, waktu tunggu keputusan, token Ork yang tercatat dan riwayat.
-- **Monitor** menampilkan slot worker, ruang disk data Ork, beban CPU komputer, kuota Codex lokal, token per sesi serta durasi, CPU dan RAM tiap worker yang terukur. Pilih [Salinan kerja → Periksa ruang](docs/cleanup.md) untuk melihat salinan yang bisa dihapus. Klik **Atur batas** untuk mengubah kapasitas dan ambang peringatan. Bawaan disk 90% terpakai dan CPU 90% selama sekitar 20 detik. [Panduan Monitor](docs/monitor.md).
+- **Monitor** menampilkan slot worker, ruang disk data Ork, beban CPU komputer, kuota dan token Codex serta durasi, CPU dan RAM tiap worker Codex yang terukur. Pilih [Salinan kerja → Periksa ruang](docs/cleanup.md) untuk melihat salinan yang bisa dihapus. Klik **Atur batas** untuk mengubah kapasitas dan ambang peringatan. Bawaan disk 90% terpakai dan CPU 90% selama sekitar 20 detik. [Panduan Monitor](docs/monitor.md).
 - Gunakan **Segarkan** untuk memperbarui kondisi proses yang berubah di luar Ork. Tombol **Intip** dan **Fokus** memeriksa ulang identitas terminal. Jika ragu, periksa `ork recover --preview`.
 
 ## Memeriksa bukti satu tugas
@@ -138,11 +140,11 @@ Misalnya, jika daftar alias berisi `proyek` dan `repository`, tulis di tab koord
 
 > Analisis alias `proyek` dan `repository` secara paralel. Untuk setiap proyek jalankan dua worker baca. Worker pertama periksa alur utama. Worker kedua periksa tes dan risiko regresi. Sertakan SHA, bukti dan hasil tes. Tinjau empat laporan itu dan rangkum per proyek.
 
-Batas awal empat worker aktif per basis data. Ubah ke 1–32 lewat **Ork → Monitor → Atur batas → Maksimum worker → Simpan** atau jalankan `ork limits --max-workers 6` untuk enam slot. Claudia tidak memakai slot. Sesi yang menunggu dan yang belum dilepas masih memakai slot. Gunakan `ork status` untuk melihat `session_id`. Untuk satu sesi yang sudah selesai, jalankan `ork release ID_SESI` dari terminal kontrol. Pilihan **Monitor → Worker aktif → Atur batas → Lepas otomatis** awalnya nonaktif. Aktifkan dengan **Aktifkan → Simpan** atau `ork limits --auto-release on`. Selama MCP Claudia terbaru berjalan, pilihan ini juga berlaku untuk sesi lama yang memenuhi syarat. Riwayat dan salinan kerja tetap tersedia.
+Batas awal empat worker aktif per basis data. Ubah ke 1–32 lewat **Ork → Monitor → Atur batas → Maksimum worker → Simpan** atau jalankan `ork limits --max-workers 6` untuk enam slot. Claudia tidak memakai slot. Sesi yang menunggu dan yang belum dilepas masih memakai slot. Gunakan `ork status` untuk melihat `session_id`. Untuk satu sesi yang sudah selesai, jalankan `ork release ID_SESI` dari terminal kontrol. Pilihan **Monitor → Worker aktif → Atur batas → Lepas otomatis** awalnya nonaktif. Aktifkan dengan **Aktifkan → Simpan** atau `ork limits --auto-release on`. Selama MCP Claudia terbaru berjalan, pilihan ini berlaku untuk worker Codex yang memenuhi syarat, termasuk sesi lama. Lepaskan worker Claude Code dan AGY secara manual setelah memeriksa terminalnya. Riwayat dan salinan kerja tetap tersedia.
 
 **[Smart Queue](docs/smart-queue.md)** menjalankan tugas yang dijadwalkan Claudia ketika dependensi siap dan ada slot. Lihat **Ork → Board → Detail tugas** untuk prioritas dan dependensi. Tugas manual tetap menunggu instruksi. Untuk alur BE lalu FE, Claudia memeriksa hasil BE lewat `review_dependency` agar FE dapat membacanya di salinan kerja. Review akhir kedua tugas tetap menunggu bukti tes gabungan dari pengguna.
 
-Untuk melihat pengaturan, jalankan `ork limits`. Gunakan `ork monitor` untuk membaca CPU dan disk, serta `ork usage` untuk mengukur token Ork dan melihat informasi kuota terakhir dari riwayat lokal Codex. Biaya tidak dihitung. Saat layout `ork-codex` aktif, Herdr tetap memeriksa CPU dan disk meski sidebar kanan ditutup.
+Untuk melihat pengaturan, jalankan `ork limits`. Gunakan `ork monitor` untuk membaca CPU dan disk, serta `ork usage` untuk mengukur token sesi Codex di Ork dan melihat informasi kuota terakhir dari riwayat lokal Codex. Biaya tidak dihitung. Saat layout `ork-codex` aktif, Herdr tetap memeriksa CPU dan disk meski sidebar kanan ditutup.
 
 ## Menyisipkan arahan saat worker bekerja
 
@@ -193,7 +195,7 @@ Koordinator juga bisa menerima pesan seperti “Sinkronkan GitLab dan ringkas pe
 
 ## Instalasi ulang dan data
 
-Untuk instalasi baru, siapkan Git, Python 3.12+, Codex CLI yang sudah masuk, Herdr Core dan Herdr App. Buka App setidaknya sekali untuk menyiapkan konfigurasi. Jalankan dari folder ini
+Untuk instalasi baru, siapkan Git, Python 3.12+, Herdr Core, Herdr App dan CLI pilihan. Codex dipakai secara bawaan dan diperlukan untuk sinkronisasi Inbox. Jika ingin memilih Claude Code atau AGY, pasang `claude` atau `agy` lalu masuk ke akun masing-masing. Jalankan `ork models` untuk memeriksa CLI yang terdeteksi. Buka Herdr App setidaknya sekali untuk menyiapkan konfigurasi. Jalankan dari folder ini
 
 ```sh
 python3 install.py
@@ -205,7 +207,7 @@ Untuk [QA browser](docs/qa-browser.md#menyiapkan-lingkungan-uji), gunakan Python
 
 Launcher di `~/.local/bin/ork` merujuk folder sumber ini. Jika dipindahkan, jalankan ulang instalasi dari lokasi baru. Installer melindungi salinan yang diubah secara manual. CLI menyimpan data di `~/.local/share/ork` dengan SQLite dan WAL. Gunakan lokasi standar untuk panel harian. Direktori uji CLI dan panel harian memiliki registrasi terpisah. Gunakan `ork --home /path/khusus ...` atau `ORK_HOME` untuk uji CLI terpisah. Pilih direktori privat dengan izin 0700.
 
-Data lokal mencakup brief, laporan, keputusan, path, judul dan tautan. Jangan menyertakan kredensial. Gunakan repo tepercaya. Codex CLI tetap memerlukan akses ke layanan model. Pemisahan peran MCP berlaku untuk alat yang disediakan Ork dan tidak menggantikan kontrol akses sistem.
+Data lokal mencakup brief, laporan, keputusan, path, judul dan tautan. Jangan menyertakan kredensial. Gunakan repo tepercaya. Setiap CLI memerlukan akses ke layanan model yang dipilih. Pastikan konten proyek boleh diproses oleh provider tersebut. Pemisahan peran MCP berlaku untuk alat yang disediakan Ork dan tidak menggantikan kontrol akses sistem.
 
 ## Verifikasi
 
