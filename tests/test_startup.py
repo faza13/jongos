@@ -49,6 +49,10 @@ class GlobalStart(Base):
         name = args[args.index("--name") + 1]
         cwd = args[args.index("--cwd") + 1]
         codex = args[args.index("--") + 1 :]
+        argv = codex
+        if codex[0] == "/usr/bin/env":
+            self.assertEqual(codex[:2], ("/usr/bin/env", "PYTHONDONTWRITEBYTECODE=1"))
+            codex = codex[2:]
         self.launches.append(codex)
         self.assertEqual(codex[0], hc.CODEX)
         self.assertEqual(
@@ -61,6 +65,7 @@ class GlobalStart(Base):
         d = {
             "address": f"t{n}",
             "name": name,
+            "argv": list(argv),
             "pid": n,
             "created_ms": n + 1,
             "cwd": cwd,
@@ -100,6 +105,11 @@ class GlobalStart(Base):
         grant = approve_scope(self.s, tid, 1, self.s.project_base("api"), ["states.json"])
         hc.dispatch(self.s, tid, 1)
         self.assertEqual([d["cwd"] for d in self.pool[1:]], [str(self.ui), grant["checkout"]])
+        self.assertEqual(self.pool[0]["argv"][0], hc.CODEX)
+        self.assertEqual(
+            self.pool[1]["argv"][:3], ["/usr/bin/env", "PYTHONDONTWRITEBYTECODE=1", hc.CODEX]
+        )
+        self.assertEqual(self.pool[2]["argv"][0], hc.CODEX)
         for terminal in self.pool:
             self.register(terminal)
         status = dashboard.status(self.s, True)

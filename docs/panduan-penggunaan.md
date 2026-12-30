@@ -351,6 +351,20 @@ Jika satu gambar belum diperiksa, agen melengkapi bukti dalam cakupan tugas. Jik
 3. Pada **Board → Detail tugas → Riwayat verifikasi**, pilih dua percobaan. Bandingkan harapan, hasil aktual dan jumlah kasus. Jalankan `ork verify status TASK` dengan ID tugas untuk melihat `blockers` dan `retry`. Ulangi tes jika isi berubah. Catatan manual tidak meluluskan cek otomatis wajib.
 4. Untuk satu tugas tulis, perintah `ork verify allow TASK 1` mengizinkan satu putaran perbaikan. Batas awal nol. Setelah lulus, selesaikan review seperti biasa.
 
+### Tes Python pada tugas baca
+
+Worker `read` yang diluncurkan oleh Ork terbaru mewariskan
+`PYTHONDONTWRITEBYTECODE=1` ke proses anak. Untuk menjalankan tes, pakai
+`python3 -B -m unittest discover -s tests`. Jika perintah memakai mode
+terisolasi, sertakan kedua opsi seperti pada `python3 -I -B skrip.py`.
+Opsi `-I` sendiri mengabaikan pengaturan lingkungan Python.
+
+Sidik checkout harus tetap sama sampai review selesai. Jika tes atau proses
+anak masih bisa menulis cache atau keluaran lain, jalankan pada salinan
+sementara di luar checkout dan cocokkan sumbernya. Jangan hapus cache dari
+proyek. Bila review menampilkan `Checkout baca berubah selama pemeriksaan`,
+periksa berkas yang berubah lebih dulu.
+
 ### Menguji halaman dari hasil beberapa worker
 
 Jika tugas QA memperbarui acuan visual setelah perubahan DEV, tunggu **Review dependensi** pada hasil DEV. Dari terminal kontrol, gunakan [server uji sementara](qa-browser.md#menjalankan-server-untuk-salinan-gabungan) agar browser memeriksa hasil kedua tugas pada proyek yang sama. Siapkan file rencana dan perintah server di luar sumber. Ganti `TASK` dengan ID tugas QA yang sedang berjalan.

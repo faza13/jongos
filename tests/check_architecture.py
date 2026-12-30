@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = {
-    "structure": ("tests.test_structure", "tests.test_store"),
+    "structure": ("tests.test_structure", "tests.test_store", "tests.test_read_bytecode"),
     "p0": ("tests.test_diff_recovery", "tests.test_checkout_recovery"),
     "p1": (
         "tests.test_report_queue.ReportAndQueue",
@@ -41,7 +41,7 @@ def main():
             if priority in (key, "all"):
                 print(f"Ork {key.upper()}", flush=True)
                 cmd = [sys.executable, "-B", "-m", "unittest", "-v", *names]
-                code = subprocess.run(cmd, cwd=ROOT, env=env).returncode
+                code = subprocess.run(cmd, cwd=ROOT, env=env, check=False).returncode
                 if code:
                     return code
     return 0

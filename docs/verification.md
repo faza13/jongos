@@ -112,6 +112,7 @@ Tambahkan `structure`, `p0`, `p1` atau `p2` untuk memilih satu tahap. Tanpa argu
 
 | Skenario | Sebelum perbaikan | Hasil yang diperiksa |
 |---|---|---|
+| Struktur · Tes Python pada checkout baca | Impor Ork dengan `-I` membuat cache dan menahan review | CLI terisolasi dan proses Python anak tidak menulis cache. Perubahan sengaja pada `.pyc` tetap ditolak di Git maupun folder biasa. |
 | P0 · Proses berhenti sebelum `chmod` file kedua | File pertama tertahan di cadangan saat izin sementara berbeda dari tujuan | Sumber tetap utuh. Pemulihan menerima catatan lama yang cocok dan menolak perubahan lokal. |
 | P0 · Proses mati setelah file dipindahkan | Sumber kehilangan satu jalur dan tidak ada titik pemulihan | Pratinjau tersedia. Konfirmasi memulihkan isi awal. Suntingan lokal menahan pemulihan. Setelah keputusan tersimpan, isi hasil keputusan tetap sama. |
 | P0 · Tahap kedua gagal dua kali | Dua salinan tak terdaftar dan penulis SQLite lain tertahan | Satu salinan terlindungi di pratinjau untuk folder maupun Git. Koneksi kedua dapat menulis saat penyalinan. Sesudah perbaikan, seluruh tahap terbit bersama. |
@@ -227,6 +228,36 @@ Untuk mengulang suite yang menghasilkan cache, jalankan proses tes pada
 salinan sementara terpisah dari folder yang dipakai Ork sebagai acuan
 baca. Perintah Python dengan `-I` dapat mengabaikan pengaturan lingkungan
 `PYTHONDONTWRITEBYTECODE`. Pertahankan pemeriksaan sidik folder saat review.
+
+### Regresi cache Python pada tugas baca
+
+**Simulasi lokal.** Empat tugas `read` berbagi satu folder tanpa Git.
+Setiap kelompok menjalankan bagian berbeda dari suite Python. Ork
+mencatat sidik awal saat reservasi. Setelah semua proses selesai,
+pengujian membandingkan sidik akhir dan mengirim empat laporan untuk
+diperiksa dengan `jobs.review`. Tidak ada cache yang dihapus atau dipindahkan
+di antara tes dan review.
+
+| Kode yang diuji | Tes lulus | Berkas `.pyc` baru | Sidik sebelum dan sesudah | Laporan `done` |
+|---|---:|---:|---|---:|
+| `ef02416` | 658 | 83 | Berubah | 0 dari 4 |
+| Setelah perbaikan | 663 | 0 | Sama | 4 dari 4 |
+
+Lima [tes tambahan](../tests/test_read_bytecode.py) mencakup CLI yang
+memakai `-I`, impor oleh proses anak, peluncuran dan pelanjutan worker,
+identitas terminal serta pemisahan lingkungan Claudia dan worker tulis.
+Perubahan sengaja pada cache yang masuk dalam sidik checkout tetap
+menahan review. Jalankan `python3 -B tests/check_architecture.py structure`
+untuk mengulang regresi ini pada repo Git dan folder sementara.
+
+**Uji peluncur di Herdr.** Empat terminal pada Core uji terpisah
+menjalankan program lokal pengganti agen lewat peluncur worker `read`.
+Percobaan awal memilih Python 3.9 dari sistem untuk beberapa perintah CLI.
+Setelah direktori Python 3.12.13 didahulukan di `PATH` lab, setiap terminal
+menerima `PYTHONDONTWRITEBYTECODE=1` dari peluncur. Keempat proses tes
+berjalan bersamaan tanpa opsi `-B` pada perintah utama. Seluruh 663 tes
+lulus, sidik folder tetap sama dan empat laporan selesai. Pengujian ini
+tidak mengirim pesan kepada Claudia atau menjalankan model AI.
 
 ### Uji ulang P0 dan P2 pada 30 Desember 2026
 

@@ -331,13 +331,13 @@ def launch_args(s, a, options, prompt, *, resume=None, refresh_id=None, provider
             *(["--prompt-interactive"] if provider == "agy" else []),
             prompt,
         ]
-        if provider == "agy":
-            command = [
-                "/usr/bin/env",
-                "ORK_AGY_HOME=" + str(s.home),
-                "ORK_AGY_SESSION=" + a["id"],
-                *command,
-            ]
+    env = []
+    if a["task_id"] and s.task(a["task_id"])["mode"] == "read":
+        env.append(terminal_identity.READ_PYTHON_ENV)
+    if provider == "agy":
+        env.extend(("ORK_AGY_HOME=" + str(s.home), "ORK_AGY_SESSION=" + a["id"]))
+    if env:
+        command = ["/usr/bin/env", *env, *command]
     return [
         "run",
         "--bg",

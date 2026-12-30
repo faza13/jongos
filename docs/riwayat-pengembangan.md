@@ -6,6 +6,26 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Tes Python pada tugas baca
+
+Pada uji paralel sebelumnya, proses Python terisolasi mengabaikan
+`PYTHONDONTWRITEBYTECODE`. Impor Ork menghasilkan 83 berkas `.pyc` sehingga
+sidik folder berubah dan empat laporan tertahan saat review.
+
+[Peluncur worker](../ork/hc.py) kini menetapkan `PYTHONDONTWRITEBYTECODE=1`
+saat membuka atau melanjutkan tugas `read`. [CLI dan MCP](../bin/ork.py)
+menonaktifkan penulisan bytecode sebelum mengimpor Ork, termasuk saat
+dijalankan dengan `-I`. Lingkungan Claudia dan worker tulis tetap seperti
+semula. Sesi aktif tidak dimulai ulang. Pemeriksaan identitas Claude Code
+tetap mencocokkan jalur program ketika macOS menampilkan nomor versi.
+
+Jalankan `python3 -B -m unittest -v tests.test_read_bytecode` untuk memeriksa
+[regresi](../tests/test_read_bytecode.py). Review harus menerima hasil tes
+yang menjaga sidik awal dan tetap menolak perubahan pada cache yang masuk
+dalam sidik checkout.
+Lihat [cara menjalankan tes baca](panduan-penggunaan.md#tes-python-pada-tugas-baca)
+dan [hasil perbandingan](verification.md#regresi-cache-python-pada-tugas-baca).
+
 ### Pemisahan tanggung jawab Store
 
 Validasi masukan, ID, waktu dan serialisasi JSON memakai [common.py](../ork/common.py).

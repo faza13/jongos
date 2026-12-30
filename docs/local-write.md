@@ -103,8 +103,11 @@ Pass the same approved commit and paths to `verify_changes`. Both calls raise
 | `violations` | Sorted names outside the grant, unsafe file paths or indexed symlinks, and `HEAD changed or attached` if the checkout left the detached base. |
 | `ok` | True when there are no violations. A clean checkout also passes. |
 
-Keep generated test artifacts outside the checkout. For example, run
-`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests`.
+Simpan keluaran tes di luar checkout. Untuk Python, jalankan
+`PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests`.
+Tambahkan `-B` juga pada proses anak dengan `-I` karena proses itu mengabaikan
+variabel lingkungan Python. Jika alat tetap menulis berkas, gunakan salinan
+uji terpisah. Lihat juga [tes pada tugas baca](panduan-penggunaan.md#tes-python-pada-tugas-baca).
 
 Verification checks the current Git and filesystem state. It cannot detect
 reverted edits or prevent concurrent writes. Use a trusted local repository
