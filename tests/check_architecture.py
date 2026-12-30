@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = {
+    "structure": ("tests.test_structure", "tests.test_store"),
     "p0": ("tests.test_diff_recovery", "tests.test_checkout_recovery"),
     "p1": (
         "tests.test_report_queue.ReportAndQueue",

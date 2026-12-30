@@ -95,13 +95,25 @@ Core harian tetap berjalan.
 
 ## Regresi arsitektur lokal
 
-Dari root sumber Ork, gunakan Python 3.12 atau lebih baru dan Git lokal. Jalankan ketiga tahap dengan satu perintah.
+Untuk menghitung dependensi, jalankan `python3 -B tests/test_structure.py`.
+Berikan jalur root salinan Ork sebagai argumen untuk membandingkan versi.
+Pengukuran memakai AST, menghitung satu sisi per pasangan modul Python
+di `ork/` termasuk impor di dalam fungsi, dan mengabaikan `__init__.py`
+yang kosong. `transactions` menghitung lokasi pemanggilan `.tx()` di sumber.
+Satu lokasi bisa dijalankan berulang kali atau tidak dijalankan sama sekali.
+
+Pada `8cf6f4f` terdapat 64 modul, 318 hubungan impor, 49 modul pengimpor
+`store` dan satu kelompok siklik berisi 41 modul. Ada 92 lokasi pemanggilan
+`.tx()` pada 38 modul. Tes juga memicu kegagalan saat mencatat izin dan
+reservasi, lalu menguji pengulangan tugas dan notifikasi setelah rollback.
+
+Dari root sumber Ork, gunakan Python 3.12 atau lebih baru dan Git lokal. Jalankan pemeriksaan struktur dan ketiga kelompok regresi dengan satu perintah.
 
 ```sh
 python3 -B tests/check_architecture.py
 ```
 
-Tambahkan `p0`, `p1` atau `p2` untuk memilih satu tahap. Tanpa argumen, skrip menjalankan setiap tahap secara berurutan dan berhenti saat ada kegagalan. Setiap tahap yang berhasil berakhir dengan `OK`. [Skrip](../tests/check_architecture.py) membuat direktori pengguna, proyek dan SQLite sementara. Tes menghentikan proses anak milik pengujian dan menyimulasikan terminal. Tidak perlu menjalankan Claudia atau menutup sesi.
+Tambahkan `structure`, `p0`, `p1` atau `p2` untuk memilih satu tahap. Tanpa argumen, skrip menjalankan setiap tahap secara berurutan dan berhenti saat ada kegagalan. Setiap tahap yang berhasil berakhir dengan `OK`. [Skrip](../tests/check_architecture.py) membuat direktori pengguna, proyek dan SQLite sementara. Tes menghentikan proses anak milik pengujian dan menyimulasikan terminal. Tidak perlu menjalankan Claudia atau menutup sesi.
 
 | Skenario | Sebelum perbaikan | Hasil yang diperiksa |
 |---|---|---|

@@ -74,3 +74,35 @@ class Storage(Base):
         self.assertEqual(new.sql("PRAGMA user_version").fetchone()[0], 4)
         self.assertEqual(new.sql("PRAGMA quick_check").fetchone()[0], "ok")
         self.assertEqual((self.home / "state.sqlite3").stat().st_mode & 0o777, 0o600)
+
+    def test_failed_grant_rolls_back_task_and_can_be_retried(self):
+        import sqlite3
+
+        before = self.s.revision()
+        self.s.sql("""CREATE TEMP TRIGGER fail_grant BEFORE INSERT ON events
+                      WHEN NEW.kind='auto_grant' BEGIN SELECT RAISE(ABORT, 'stop'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.task(mode="write", paths=["states.json"])
+        self.assertEqual(self.s.revision(), before)
+        self.assertEqual(self.s.rows("SELECT * FROM tasks"), [])
+        self.assertEqual(self.s.rows("SELECT * FROM grants"), [])
+        self.s.sql("DROP TRIGGER fail_grant")
+        granted = self.task(mode="write", paths=["states.json"])
+        self.assertTrue(Path(granted["checkout"]).is_dir())
+        self.assertEqual(self.task(mode="write", paths=["states.json"])["id"], granted["id"])
+
+    def test_failed_reservation_leaves_no_slot_or_notification(self):
+        import sqlite3
+
+        task = self.task()
+        revision = (self.home / "notify/revision").read_bytes()
+        self.s.sql("""CREATE TEMP TRIGGER fail_start BEFORE INSERT ON events
+                      WHEN NEW.kind='starting' BEGIN SELECT RAISE(ABORT, 'stop'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.s.reserve(task["id"], task["revision"])
+        self.assertEqual(self.s.task(task["id"]), task)
+        self.assertEqual(self.s.rows("SELECT * FROM sessions"), [])
+        self.assertEqual((self.home / "notify/revision").read_bytes(), revision)
+        self.s.sql("DROP TRIGGER fail_start")
+        attempt = self.s.reserve(task["id"], task["revision"])
+        self.assertEqual(self.s.task(task["id"])["attempt_id"], attempt["id"])
