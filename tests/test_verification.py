@@ -87,7 +87,7 @@ class Verification(Base):
             self.writer.ack(1)
         return self.tid
 
-    def report(self, outcome="PASS"):
+    def report(self, outcome="PASS", *, gap=True):
         return self.writer.submit_report(
             "edit",
             outcome,
@@ -95,7 +95,7 @@ class Verification(Base):
             self.t["base_sha"],
             [],
             [{"name": "unit", "result": "PASS"}],
-            ["QA terlewat"],
+            ["QA terlewat"] if gap else [],
             ["states.json"],
         )
 
@@ -269,7 +269,10 @@ class Verification(Base):
         current = verify.status(self.s, tid)
         self.assertFalse(current["blockers"])
         self.assertEqual(current["runs"][0]["mode"], "manual")
+        lead = self.lead_tools()
+        self.assertEqual(self.ask_recheck(lead, tid)["status"], "not_required")
         Path(current["runs"][0]["report_path"]).unlink()
+        self.assertEqual(self.ask_recheck(lead, tid)["status"], "open")
         with self.assertRaises(ValueError):
             self.report()
         self.report("ISSUES")
@@ -341,7 +344,7 @@ class Verification(Base):
         self.assertEqual(repaired["paths"], ["states.json"])
         self.assertEqual(repaired["plan_hash"], bad["plan_hash"])
         with patch("ork.scheduler.hc.launch_worker", side_effect=lambda s, a: a):
-            self.report()
+            self.report(gap=False)
         self.assertEqual(self.s.task(tid)["state"], "review")
         peer = reviews.status(self.s, tid)["rounds"][0]["review_attempt_id"]
         inspector = mcp.tools(self.s, peer)
@@ -351,6 +354,8 @@ class Verification(Base):
         self.assertEqual(inspector["verification_status"][1]()["task_id"], tid)
         repeat = inspector["run_scenario"][1]("states")
         self.assertEqual((repeat["state"], repeat["reviewer_attempt_id"]), ("PASS", peer))
+        review_id = self.s.binding(peer)["task_id"]
+        self.assertEqual(self.ask_recheck(inspector, review_id)["status"], "not_required")
         with self.assertRaises(ValueError):
             jobs.review(self.s, tid, "edit", "ok")
         self.assertEqual((self.folder / "states.json").read_text(), "lama")
@@ -438,7 +443,7 @@ class Verification(Base):
 
     def test_unplanned_qa_failure_cannot_hide_behind_declared_pass(self):
         tid = self.start()
-        with patch.dict(sys.modules, {"playwright": None}):
+        with patch("ork.qa.preflight"), patch.dict(sys.modules, {"playwright": None}):
             check = qa.run(self.s, tid, browser_rule("http://127.0.0.1:8000/")["plan"])
         self.assertEqual(check["state"], "FAIL")
         with self.assertRaises(ValueError):
@@ -524,6 +529,8 @@ class Verification(Base):
             (good["state"], good["actual"], good["qa_attempt_id"]), ("PASS", "Tersimpan", aid)
         )
         self.assertEqual(good["task_id"], tid)
+        self.assertEqual(self.ask_recheck(agent, peer["id"])["status"], "not_required")
+        self.assertEqual(self.s.task(peer["id"])["state"], "running")
         self.report()
         jobs.review_dependency(self.s, tid, "edit", "Sesuai")
         self.s.reserve(reader["id"], 1)
@@ -683,3 +690,101 @@ verify.run(Store(sys.argv[1]), sys.argv[2], "states")
         self.assertEqual(verify.run(self.s, tid, "none")["state"], "FAIL")
         with self.assertRaises(ValueError):
             self.report()
+        self.assertEqual(self.ask_recheck(self.lead_tools(), tid)["status"], "open")
+
+    def lead_tools(self):
+        with patch.object(hc, "launch", side_effect=lambda s, a: a):
+            return mcp.tools(self.s, hc.start(self.s, self.home, "")["id"])
+
+    def ask_recheck(self, tools, tid):
+        spec, ask = tools["request_decision"]
+        self.assertIn("qa_recheck_task_id", spec["inputSchema"]["properties"])
+        return ask(
+            qa_recheck_task_id=tid,
+            context="Laporan pengujian sudah tersedia.",
+            question="Perlukah mengulang pemeriksaan tugas ini?",
+            options=[
+                {"label": "Ulangi", "explanation": "Uji lagi.", "example": "Ada laporan baru."},
+                {"label": "Tunda", "explanation": "Tunggu.", "example": "Laporan tetap sama."},
+            ],
+            recommendation="1",
+            recommendation_reason="Periksa konsistensi hasil.",
+            impact="Pengujian ulang perlu waktu.",
+        )
+
+    def test_complete_checks_skip_only_qa_confirmation_for_worker_and_claudia(self):
+        from tests.test_inbox import DECISION
+
+        lead = self.lead_tools()
+        self.approve(command(), command("extra", required=False))
+        tid = self.start()
+        worker = mcp.tools(self.s, self.writer.sid)
+        (self.root / "states.json").write_text("ok")
+        for scenario in ("states", "extra"):
+            self.assertEqual(verify.run(self.s, tid, scenario)["state"], "PASS")
+        with self.assertRaises(ValueError):
+            self.ask_recheck(worker, self.task("other")["id"])
+        revision = self.s.revision()
+        self.assertEqual(self.ask_recheck(worker, tid)["status"], "not_required")
+        self.assertEqual(self.s.revision(), revision)
+        self.assertEqual(self.writer.assignment()["state"], "running")
+        self.report(gap=False)
+        self.assertEqual(self.ask_recheck(lead, tid)["status"], "not_required")
+        self.assertFalse(self.s.rows("SELECT * FROM decisions"))
+        self.assertEqual(self.s.task(tid)["state"], "review")
+        self.assertEqual(lead["request_decision"][1](**DECISION)["status"], "open")
+        jobs.review(self.s, tid, "edit", "Sesuai")
+        self.assertEqual((self.folder / "states.json").read_text(), "lama")
+
+    def test_claudia_retries_only_match_the_same_qa_target(self):
+        lead = self.lead_tools()
+        first, second = (self.task(key)["id"] for key in ("a", "b"))
+        question = self.ask_recheck(lead, first)
+        self.assertEqual(question, self.ask_recheck(lead, first))
+        self.assertNotEqual(question, self.ask_recheck(lead, second))
+        thread = lead["decision_thread"][1](decision_id=question["id"])
+        self.assertEqual(thread["qa_recheck_task_id"], first)
+        self.assertIsNone(thread["task_id"])
+        self.approve(command())
+        tid = self.start()
+        (self.root / "states.json").write_text("ok")
+        verify.run(self.s, tid, "states")
+        self.assertEqual(self.ask_recheck(lead, tid)["status"], "not_required")
+
+    def test_qa_recheck_keeps_inbox_for_unmeasured_or_incomplete_results(self):
+        tid = self.start()
+        worker = mcp.tools(self.s, self.writer.sid)
+        self.assertEqual(self.ask_recheck(worker, tid)["status"], "open")
+        self.assertEqual(self.writer.assignment()["state"], "needs_decision")
+
+    def test_qa_recheck_does_not_treat_empty_blockers_as_all_passed(self):
+        self.approve(command(), command("extra", required=False))
+        tid = self.start()
+        (self.root / "states.json").write_text("ok")
+        verify.run(self.s, tid, "states")
+        self.assertFalse(verify.status(self.s, tid)["blockers"])
+        self.assertEqual(self.ask_recheck(self.lead_tools(), tid)["status"], "open")
+
+    def test_qa_recheck_does_not_ignore_stale_results(self):
+        self.approve(command())
+        tid = self.start()
+        path = self.root / "states.json"
+        path.write_text("ok")
+        verify.run(self.s, tid, "states")
+        path.write_text("berubah")
+        self.assertEqual(self.ask_recheck(self.lead_tools(), tid)["status"], "open")
+
+    def test_qa_recheck_does_not_ignore_report_gaps(self):
+        self.approve(command())
+        tid = self.start()
+        (self.root / "states.json").write_text("ok")
+        verify.run(self.s, tid, "states")
+        self.report()  # Checks passed, but the writer reported a QA gap.
+        self.assertEqual(self.ask_recheck(self.lead_tools(), tid)["status"], "open")
+
+    def test_simulated_pass_is_not_direct_qa_evidence(self):
+        self.approve(command(simulation=True))
+        tid = self.start()
+        (self.root / "states.json").write_text("ok")
+        self.assertEqual(verify.run(self.s, tid, "states")["state"], "PASS")
+        self.assertEqual(self.ask_recheck(self.lead_tools(), tid)["status"], "open")

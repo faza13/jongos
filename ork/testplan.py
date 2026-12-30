@@ -68,13 +68,13 @@ def _rule(item):
             (
                 i
                 for i, st in enumerate(plan["steps"])
-                if st["action"] in ("click", "fill", "select", "check")
+                if st["action"] in ("click", "fill", "select", "check", "scroll_into_view")
             ),
             default=-1,
         )
         need(
             any(st["action"].startswith("expect_") for st in plan["steps"][last + 1 :]),
-            "Periksa dampak setelah aksi terakhir dengan expect_text atau expect_visible.",
+            "Periksa dampak setelah aksi terakhir dengan langkah expect_*.",
         )
     if kind == "architecture":
         from . import quality

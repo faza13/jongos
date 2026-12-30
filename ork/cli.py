@@ -96,6 +96,10 @@ def handle(s, a):
         return snapshot(s)
     if cmd == "retry-read":
         return hc.retry_read(s, a.id, a.revision)
+    if cmd == "resume-qa":
+        from .steering import resume_qa
+
+        return resume_qa(s, a.task_id, a.report_id, a.message_id, a.message)
     if cmd == "forget-missing":
         return hc.forget_missing(s, a.id)
     if cmd == "tools":
@@ -144,6 +148,7 @@ def handle(s, a):
             "app": shutil.which("herdr-app"),
             "database": s.sql("PRAGMA quick_check").fetchone()[0],
             "pstack": guidance.diagnostics(),
+            "playwright_mcp": hc.BROWSERS,
             "version": sys.version.split()[0],
         }
     if cmd == "project":
@@ -311,6 +316,8 @@ def main():
     )
     p.add_argument("brief", nargs="?", default="")
     add("idea", "text")
+    p = add("resume-qa", "task_id", "report_id", "message_id", "message")
+    p.description = "Lanjutkan laporan BLOCKED pada sesi QA yang sama dari terminal kontrol."
     add("ask", "id", "revision", "message").description = "Tanya lagi tanpa memutuskan."
     p = add("answer", "id", "revision")
     p.description = "Konfirmasikan satu pilihan atau jawaban sendiri dan lanjutkan pekerjaan."

@@ -1,10 +1,14 @@
 """Uji browser dari rencana eksplisit pada satu origin loopback."""
 
+import http.client
 import json
 import os
 import re
+import socket
+import ssl
 import tempfile
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 
 from . import probes, workflow
 from .store import clean, encode, need, now, slug, uid
@@ -25,6 +29,8 @@ ACTIONS = {
     "click": ({"selector"}, "Klik berhasil"),
     "expect_visible": ({"selector"}, "Elemen terlihat"),
     "expect_text": ({"selector", "text"}, "Teks sesuai rencana"),
+    "expect_cell": ({"selector", "row", "column", "text"}, "Teks sel sesuai rencana"),
+    "scroll_into_view": ({"selector"}, "Elemen digulir ke area tampilan"),
     "expect_in_viewport": ({"selector"}, "Seluruh elemen berada dalam area tampilan"),
     "layout": (set(), "Halaman tidak melampaui lebar tampilan"),
     "screenshot": (set(), "Tangkapan layar tersimpan"),
@@ -35,10 +41,12 @@ def add_commands(commands):
     parser = commands.add_parser("qa", help="Uji formulir dan tampilan aplikasi lokal")
     parser.add_argument("task_id", metavar="TASK")
     parser.add_argument("plan", metavar="PLAN.json", help="Rencana uji browser lokal")
+    parser.add_argument("--server", help="JSON perintah server uji untuk salinan gabungan")
+    parser.add_argument("--refine-from", help="Rencana lama yang berhenti sebelum langkah pertama")
 
 
-def handle(s, a):
-    path = Path(a.plan)
+def read_json(filename):
+    path = Path(filename)
     need(path.is_file(), "Pilih file JSON rencana QA")
     with path.open("rb") as file:
         data = file.read(MAX_PLAN + 1)
@@ -47,6 +55,17 @@ def handle(s, a):
         plan = json.loads(data.decode("utf-8"), object_pairs_hook=workflow._unique_keys)
     except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         raise ValueError("Periksa sintaks dan pengodean UTF-8 pada JSON rencana QA") from None
+    return plan
+
+
+def handle(s, a):
+    plan = read_json(a.plan)
+    if a.server:
+        from . import qa_local
+
+        previous = read_json(a.refine_from) if a.refine_from else None
+        return qa_local.run(s, a.task_id, plan, read_json(a.server), previous)
+    need(not a.refine_from, "Gunakan --refine-from hanya bersama --server.")
     return run(s, a.task_id, plan)
 
 
@@ -97,10 +116,51 @@ def _validate(plan):
             clean(step["value"], 1024)
         if "text" in fields:
             clean(step["text"], 300)
+        if action == "expect_cell":
+            need(
+                all(type(step[k]) is int and 1 <= step[k] <= 10000 for k in ("row", "column")),
+                "Isi row dan column dari 1 sampai 10000.",
+            )
     need(sum(st["action"] == "screenshot" for st in steps) <= 3, "Maksimal 3 aksi screenshot")
     size = len(json.dumps(plan, ensure_ascii=False, separators=(",", ":")).encode())
     need(size <= MAX_PLAN, "Rencana QA melebihi 32 KiB")
     return origin, timeout, viewport.copy()
+
+
+def preflight(plan, content_hash):
+    """Cek kesiapan awal saja. Browser tetap memeriksa seluruh respons aktual."""
+    origin, timeout, _ = _validate(plan)
+    url = urlsplit(plan["url"])
+    port = urlsplit(origin).port
+    # Samakan pemetaan localhost dengan Chrome. Pertahankan Host dan nama TLS asli.
+    address = "127.0.0.1" if url.hostname == "localhost" else url.hostname
+    path = url.path or "/"
+    if url.query:
+        path += "?" + url.query
+    conn = http.client.HTTPConnection(url.hostname, port, timeout=timeout / 1000)
+    try:
+        conn.sock = socket.create_connection((address, port), timeout=timeout / 1000)
+        if url.scheme == "https":
+            conn.sock = ssl.create_default_context().wrap_socket(
+                conn.sock, server_hostname=url.hostname
+            )
+        # Tanpa proksi, kredensial, pengalihan atau pengiriman hash yang diharapkan.
+        conn.request("HEAD", quote(path, safe="/?:@!$&'()*+,;=%[]"), headers={"Host": url.netloc})
+        with conn.getresponse() as response:
+            need(
+                200 <= response.status < 300,
+                f"QA belum dimulai. HEAD mendapat HTTP {response.status}. "
+                "Gunakan URL akhir yang mendukung HEAD tanpa pengalihan.",
+            )
+            need(
+                response.getheader("X-Ork-Build") == content_hash,
+                "QA belum dimulai. Pastikan server uji dibuat dari isi tugas terkini "
+                "dan mengirim X-Ork-Build yang sesuai pada respons HEAD.",
+            )
+    except (OSError, http.client.HTTPException):
+        raise ValueError("QA belum dimulai. Periksa server lokal, TLS dan dukungan HEAD.") from None
+    finally:
+        conn.close()
 
 
 def _save(path, data):
@@ -157,6 +217,13 @@ def _perform(page, step, report, expect):
         return width <= available, f"Lebar halaman {width} px, area tersedia {available} px"
 
     element = page.locator("css=" + step["selector"])
+    if action == "scroll_into_view":
+        element.scroll_into_view_if_needed()
+        return True, "Elemen digulir ke area tampilan"
+    if action == "expect_cell":
+        element = element.locator(
+            f":scope > tbody > tr:nth-child({step['row']}) > :nth-child({step['column']})"
+        )
     if action == "fill":
         element.fill(step["value"])
         ok = element.input_value() == step["value"]
@@ -174,7 +241,7 @@ def _perform(page, step, report, expect):
     element.wait_for(state="visible")
     if action == "expect_visible":
         return True, "Elemen terlihat"
-    if action == "expect_text":
+    if action in ("expect_text", "expect_cell"):
         try:
             expect(element).to_have_text(
                 step["text"], use_inner_text=True, timeout=report["timeout_ms"]
@@ -233,6 +300,8 @@ def _exercise(context, plan, report, api):
         result = {"action": action, "expected": step.get("text", expected)}
         if "selector" in step:
             result["selector"] = step["selector"]
+        if action == "expect_cell":
+            result.update(row=step["row"], column=step["column"])
         try:
             ok, actual = _perform(page, step, report, api.expect)
         except api.TimeoutError:

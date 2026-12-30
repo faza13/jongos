@@ -11,12 +11,14 @@
 Jalankan `ork verify status ID_TUGAS`. Jika arahan, salinan atau worker berubah, ikuti `retry` setelah `ack` terbaru. Sesudah sambung ulang, periksa `repairs.history` sebelum meminta perbaikan. [Satu hasil gagal hanya bisa digunakan sekali](verifikasi-tugas.md#mengizinkan-perbaikan-satu-tugas). Untuk lab yang terputus, [periksa proses dan data sementara](laboratorium.md#kontrak-aplikasi-uji).
 
 - Jika pesan teknis belum terbaca, periksa `runtime_current` dan status peserta. Minta Claudia mengambil `messages` dengan ID permintaan dan nomor event terakhir. Pertanyaan keputusan tetap masuk ke **Inbox**.
+- Jika satu sesi menampilkan `STALE` dengan pesan “Build atau PNG tidak cocok” sedangkan CLI menampilkan `PASS`, bandingkan ID percobaan dan versi alat. Sesi lama dapat membandingkan build gabungan dengan isi satu tugas. Periksa [kedua identitas](verifikasi-tugas.md#memeriksa-qa-dengan-hasil-prasyarat), gambar dan prasyarat. Perbarui hanya sesi lama yang siaga lalu baca ulang hasilnya. Bila hasil tetap usang, selidiki berkas atau dependensi yang berubah.
 - Jika hasil belum bisa ditinjau, lihat `ork code-review status ID_TUGAS`. Pertahankan sesi pelaksana agar dapat menerima temuan dan periksa slot reviewer. Untuk [workflow](workflow.md), baca `ork workflow status ID_PERMINTAAN` dan alasan pada `blockers` sebelum menjadwalkan lagi.
 - Jika tes gagal atau terputus, periksa `ork integration status ID_PERMINTAAN`. Baca [riwayat perbaikan](tes-gabungan.md#mengizinkan-perbaikan-terbatas) sebelum meminta putaran baru.
 - Jika penerapan sudah berhasil dan ingin dibatalkan, pilih **Lihat diff → Tinjau pemulihan**. [Periksa semua file](diff.md#restaurasi-setelah-penerapan) sebelum mengonfirmasi.
 - Jika penerapan terputus, ikuti [pemulihan file dan cadangan](diff.md#jika-penerapan-terhenti). Jangan menghapus salinan yang masih dibutuhkan. Mulai pemeriksaan disk dengan [pratinjau saja](cleanup.md) lewat `ork cleanup --preview`.
 - Jika worker dicoba ulang, buka **Board → Detail tugas → Linimasa**. Bandingkan ID sesi pada setiap aktivitas. Nama tampilan dapat dipakai ulang.
-- Jika pengiriman Git terputus, jalankan `ork delivery show R1 api` dengan ID permintaan dan alias proyek yang benar. [Periksa keadaan remote](pengiriman-git.md#jika-pengiriman-terputus) sebelum mengulang perintah.
+- Jika nama branch sudah ada di remote, periksa `ork delivery show R1 api`. Minta Claudia memakai `change_pr_branch` atau ambil alih dari terminal dengan [`ork delivery rebranch`](pengiriman-git.md#jika-nama-branch-berbenturan). Pada status `committed`, SHA tetap sama dan branch lokal lama dipertahankan.
+- Jika pengiriman Git terputus, minta Claudia membaca `pr_status` atau jalankan `ork delivery show R1 api` dengan ID permintaan dan alias proyek yang benar. Pada status `pushing`, `publishing` atau `uncertain`, [periksa keadaan remote](pengiriman-git.md#jika-pengiriman-terputus) untuk mencegah pengiriman ganda.
 
 ## Saat pekerjaan tampak berhenti
 
@@ -125,9 +127,29 @@ Ork memeriksa laporan, sesi, basis, salinan dan izin. Tunggu pembaruan sesi atau
 
 Setelah arahan tercatat, tugas kembali ke `running`. Worker mengakui revisi baru, mengulang tes wajib dan menyerahkan laporan lengkap dengan ID baru. Laporan terdahulu tetap tersedia melalui `report(task_id, report_id)` dengan ID dari `timeline`. Laporan lama tidak dapat dipakai untuk menyetujui revisi baru. Ulangi permintaan dengan argumen yang sama bila perlu mengecek tanda terima. `send_message` tetap untuk diskusi teknis.
 
+### Melanjutkan laporan BLOCKED pada sesi QA yang sama
+
+Jika kendala lingkungan sudah ditangani dan worker QA masih aktif, periksa `ork status`, laporan terakhir dan diff. Cocokkan isi berkas dengan bukti worker. Laporan `BLOCKED` bisa tidak menyimpan sidik isi berkas. Ork memeriksa daftar file yang berubah terhadap laporan dan memeriksa sidik isi bila tersedia.
+
+Dari terminal kontrol terpisah, ganti ID tugas, ID laporan aktif, ID pesan baru dan arahan berikut.
+
+```sh
+ork resume-qa t0123456789abcdef laporan-qa-01 ulang-qa-01 'Periksa build terbaru dan ulangi rencana QA semula.'
+```
+
+Perintah ini khusus operator. Tugas harus berstatus `blocked` dengan laporan `BLOCKED` dari sesi QA terverifikasi. Dialog terminal, perubahan basis, konflik cakupan dan ikatan hasil yang menghalangi [revisi](#meminta-revisi-saat-tugas-ditinjau) juga menghalangi pemulihan. Bila sesi lama sudah berhenti, ikuti [serah terima](serah-terima.md).
+
+Tugas kembali ke `running` dengan ID tugas, sesi, folder dan izin yang sama. Ulangi perintah dengan argumen identik untuk membaca tanda terima tanpa mengirim arahan kedua. Tunggu `acked`. Worker perlu membaca `assignment`, mengakui revisi baru, [mengulang cek wajib](verifikasi-tugas.md) dan menyerahkan laporan lengkap dengan ID baru. Laporan lama tetap tersedia melalui `report(task_id, report_id)`. Pemulihan tidak menambah jatah perbaikan atau mengonfirmasi [tes gabungan](tes-gabungan.md).
+
 ## Pesan dan pembatalan
 
-Untuk memakai diskusi Inbox, [perbarui Claudia](#memperbarui-claudia-tanpa-kehilangan-percakapan) dan [worker versi lama](#memperbarui-worker-tanpa-kehilangan-percakapan) ketika masing-masing siaga. Pertanyaan lanjutan disimpan sampai sesi mendukung alat diskusi. Ork memeriksa ulang sesi dan menunggu terminal yang siap. Sesi yang sibuk, sedang berganti proses atau menampilkan dialog tetap dipertahankan. Jika Claudia belum aktif, jalankan `ork start`. Percakapan global yang belum selesai tersedia bagi Claudia pengganti.
+Worker baru dan worker yang diperbarui memakai `worker-tools-v9-qa2` atau `worker-tools-v10-…-qa2` bila [Playwright MCP](qa-browser.md#playwright-mcp-di-herdr) terpasang. Bagian tengah label v10 mengikuti konfigurasi, termasuk profil Chrome. Bagian `-qa2` menandai pemeriksaan bukti gabungan dan kesiapan server saat [cek ulang QA](verifikasi-tugas.md#memeriksa-qa-dengan-hasil-prasyarat). Khusus Claudia, akhiran tambahan `-pr2` mencakup [koreksi nama branch](pengiriman-git.md#jika-nama-branch-berbenturan). Bila masih memakai `-qa` atau `-qa-pr`, perbarui [worker](#memperbarui-worker-tanpa-kehilangan-percakapan) dan [Claudia](#memperbarui-claudia-tanpa-kehilangan-percakapan) saat masing-masing siaga sebelum mengulang QA atau mengirim hasil. Jika hanya Claudia yang belum mendukung pengiriman, simpan draf lalu pilih **Board → Perbarui Claudia → Lanjutkan** saat Claudia siaga. Worker tetap berjalan. Sesi dengan konfigurasi sebelumnya dapat diperbarui saat siaga. Sesi Full Access v8, v9 dan v10 tetap dapat bertukar pesan Inbox meski `runtime_current=false`. Pembaruan panel tidak memulai ulang Codex.
+
+Peluncur Claudia dan worker hanya menonaktifkan `multi_agent`. [Periksa aplikasi dan plugin di terminal masing-masing](pstack.md#aplikasi-plugin-dan-server-mcp-codex). Jika alat bawaan melaporkan `The browser access host is unavailable`, coba `ork_browser` pada halaman uji. Untuk `ork_chrome`, periksa profil dan izin Playwright Extension secara terpisah. Jika Node berpindah atau paket MCP kehilangan berkas, jalankan kembali [`install.py --playwright-mcp`](qa-browser.md#memulihkan-paket-playwright-mcp) dengan Python instalasi Ork. Periksa kembali profil dan hasil `ork doctor`.
+
+Jika hanya akses browser yang gagal, [pilih jalur browser sesuai kebutuhan](qa-browser.md#memilih-browser-di-herdr). Untuk aplikasi lokal, minta worker QA menjalankan `browser_qa`. Bila `@Chrome` sudah bekerja di Desktop, tidak perlu memasang ulang ekstensi hanya karena Codex CLI gagal menemukan host.
+
+Untuk memuat alat terbaru, [perbarui Claudia](#memperbarui-claudia-tanpa-kehilangan-percakapan) dan [worker versi lama](#memperbarui-worker-tanpa-kehilangan-percakapan) ketika masing-masing siaga. Pertanyaan lanjutan disimpan sampai sesi mendukung alat diskusi. Ork memeriksa ulang sesi dan menunggu terminal yang siap. Sesi yang sibuk, sedang berganti proses atau menampilkan dialog tetap dipertahankan. Jika Claudia belum aktif, jalankan `ork start`. Percakapan global yang belum selesai tersedia bagi Claudia pengganti.
 
 1. Klik **Segarkan** atau jalankan `ork inbox` dan `ork status`. Periksa ID pertanyaan, agen, tugas dan [status percakapan](panduan-penggunaan.md#memeriksa-status-percakapan). Jika keputusan sudah tersimpan, jangan mengonfirmasi ulang.
 2. Jika pengiriman belum pasti, periksa tab agen yang sesuai. Untuk `waiting_agent`, minta agen membaca `decision_thread` dengan ID pertanyaan dan menjawab lewat `reply_decision` hanya jika pertanyaan masih menunggu. Worker juga bisa melihat `inbox_decision_id` di `assignment` selama pertanyaan terbuka.

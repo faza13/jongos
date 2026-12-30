@@ -154,7 +154,40 @@ def _executor(s):
             path.unlink(missing_ok=True)
 
 
-def _begin(s, run_id, task_id, scenario_id, sid, manual, extra=None):
+def _last_server(s, tid, scenario, *, before=None):
+    """The first server run binds this scenario to the assembled tree, even across retries."""
+    row = s.one(
+        """SELECT body FROM verification_runs
+           WHERE task_id=? AND scenario=? AND json_type(body,'$.server')='object'
+             AND (? IS NULL OR rowid < (SELECT rowid FROM verification_runs WHERE id=?))
+           ORDER BY rowid DESC LIMIT 1""",
+        tid,
+        scenario,
+        before,
+        before,
+        optional=True,
+    )
+    return json.loads(row["body"]) if row else None
+
+
+def _server_retry(tid, run):
+    suffix = " --refine-from LAMA.json" if run.get("refines") else ""
+    return f"ork qa {tid} PLAN.json --server SERVER.json{suffix}"
+
+
+def _begin(
+    s,
+    run_id,
+    task_id,
+    scenario_id,
+    sid,
+    manual,
+    extra=None,
+    *,
+    ready=None,
+    server=None,
+    refines=None,
+):
     with s.tx():
         actor = s.task(slug(task_id))
         link = testplan.qa_owner(s, task_id)
@@ -189,6 +222,14 @@ def _begin(s, run_id, task_id, scenario_id, sid, manual, extra=None):
             reference(s, actor)
         elif item["kind"] == "qa" and not manual:
             need(not testplan.qa_worker(s, tid), "Jalankan dari tugas QA yang ditunjuk.")
+        if item["kind"] == "qa" and not manual:
+            prior = _last_server(s, tid, scenario_id)
+            if prior and not server:
+                raise ValueError("Ulangi QA pada salinan gabungan. " + _server_retry(tid, prior))
+            if prior and (old := prior.get("refines")):
+                original = _latest(s, tid, old["scenario_id"], manual=False)
+                if original and original["run_id"] == old["run_id"]:
+                    need(refines == old, "Pertahankan perincian. " + _server_retry(tid, prior))
         need(
             not s.one("SELECT 1 FROM metadata WHERE key=?", "diff:" + tid, optional=True),
             "Keputusan sudah dicatat.",
@@ -205,10 +246,16 @@ def _begin(s, run_id, task_id, scenario_id, sid, manual, extra=None):
         else:
             need(item["kind"] != "manual", "Pemeriksaan ini memerlukan konfirmasi pengguna.")
         record = _input(s, owner, selected)
+        if ready:
+            ready(owner, record)
         if reviewer:
             record.update(reviewer_attempt_id=actor["attempt_id"])
         if item["kind"] == "qa" and not manual:
             record.update(_qa_input(s, owner))
+            if server:
+                record["server"] = server
+                if refines:
+                    record["refines"] = refines
         repair = s.one(
             """SELECT run_id FROM verification_repairs WHERE task_id=? AND revision=?
                           ORDER BY rowid DESC LIMIT 1""",
@@ -252,8 +299,23 @@ def _intact(s, record, current):
     if record.get("tool_ref"):
         catalog.check_ref(s, record["project"], record["tool_ref"])
     if record["kind"] == "qa" and record["state"] == "PASS" and record["mode"] != "manual":
+        expected_build = current["content_hash"]
+        if server := record.get("server"):
+            from . import qa_local
+
+            _, pins = qa_local.dependencies(s, s.task(record["task_id"]))
+            need(pins == server["dependencies"], "Hasil prasyarat server QA berubah.")
+            expected_build = server["build_hash"]
+        else:
+            # Older versions allowed a single-task pass to replace a combined failure.
+            need(
+                not _last_server(
+                    s, record["task_id"], record["scenario_id"], before=record["run_id"]
+                ),
+                "Hasil satu tugas tidak mencakup salinan gabungan. Ulangi dengan --server.",
+            )
         need(
-            record.get("build_id") == current["content_hash"] and record.get("screenshots"),
+            record.get("build_id") == expected_build and record.get("screenshots"),
             "Build atau PNG tidak cocok.",
         )
     if record.get("finished_at"):
@@ -314,14 +376,15 @@ def _finish(s, record, started):
 def browser(s, task, browser_plan):
     link = testplan.qa_owner(s, task["id"])
     tid = link["owner"] if link else task["id"]
-    reviewed = [c for c in (plan(s, tid) or {}).get("scenarios", []) if c["kind"] == "qa"]
+    selected = plan(s, tid)
+    reviewed = [c for c in (selected or {}).get("scenarios", []) if c["kind"] == "qa"]
     if reviewed:
         targets = [item for item in reviewed if item["plan"] == browser_plan]
         need(len(targets) == 1, "Jalankan rencana QA yang ditinjau melalui run_scenario.")
         result = run(s, task["id"], targets[0]["id"])
     else:
-        # An explicit ad-hoc browser observation can only be superseded by replaying
-        # the identical steps. It never grants a new executable catalog entry.
+        # Workers can only replay the identical steps. An operator can refine
+        # an unstarted ad-hoc table plan through the local server command.
         name = "qa-" + testplan.digest(browser_plan)
         extra = {
             "id": name,
@@ -332,7 +395,33 @@ def browser(s, task, browser_plan):
             "reason": "QA langsung",
         }
         testplan._rule(extra)
-        result = _execute(s, task["id"], name, None, extra)
+        ready = None
+        if not link and not _latest(s, tid, name, manual=False):
+            from . import qa
+
+            need(
+                selected
+                and task["mode"] == "write"
+                and task["state"] in ("running", "review", "done"),
+                "Pilih tugas tulis aktif yang memiliki rencana.",
+            )
+            need(
+                not s.one("SELECT 1 FROM metadata WHERE key=?", "diff:" + tid, optional=True),
+                "Keputusan sudah dicatat.",
+            )
+            # Keep HEAD outside the transaction but bind its response to this exact input.
+            initial = _input(s, task, selected)
+            qa.preflight(browser_plan, initial["content_hash"])
+
+            def ready(owner, current):
+                need(
+                    owner["state"] == task["state"]
+                    and owner["revision"] == task["revision"]
+                    and current == initial,
+                    "Input atau status tugas berubah selama HEAD. Ulangi QA.",
+                )
+
+        result = _execute(s, task["id"], name, None, extra, ready=ready)
     if result.get("qa_report"):
         report = json.loads(Path(result["qa_report"]).read_text())
         if result["state"] != "PASS":
@@ -345,9 +434,9 @@ def run(s, task_id, scenario_id, *, sid=None):
     return _execute(s, task_id, scenario_id, sid, None)
 
 
-def _execute(s, task_id, scenario_id, sid, extra):
+def _execute(s, task_id, scenario_id, sid, extra, *, ready=None):
     with _executor(s) as run_id:
-        task, item, record = _begin(s, run_id, task_id, scenario_id, sid, None, extra)
+        task, item, record = _begin(s, run_id, task_id, scenario_id, sid, None, extra, ready=ready)
         return _probe(s, task, item, record)
 
 
@@ -453,17 +542,40 @@ def summary(s, task):
         result["input"] = _input(s, task, selected)
     except INVALID as exc:
         result["input_problem"] = str(exc)
+    measured_by_name = {
+        item["id"]: _check(s, _latest(s, tid, item["id"], False), result["input"])
+        for item in criteria
+    }
+    # A failed or stale refinement must keep both blockers pointing at the same retry.
+    servers = {
+        item["id"]: prior
+        for item in criteria
+        if item["kind"] == "qa" and (prior := _last_server(s, tid, item["id"]))
+    }
+    refinements = {
+        record["refines"]["run_id"]: record for record in servers.values() if record.get("refines")
+    }
+    # Only current, passing evidence can replace an ad-hoc preflight failure.
+    replaced = {
+        record["refines"]["run_id"]: record["run_id"]
+        for record in measured_by_name.values()
+        if record and record["state"] == "PASS" and record.get("refines")
+    }
     for item in criteria:
         name = item["id"]
-        measured, observed = [
-            _check(s, _latest(s, tid, name, m), result["input"]) for m in (False, True)
-        ]
+        measured = measured_by_name[name]
+        if item.get("ad_hoc") and measured and measured["run_id"] in replaced:
+            result.setdefault("refinements", {})[measured["run_id"]] = replaced[measured["run_id"]]
+            continue
+        observed = _check(s, _latest(s, tid, name, True), result["input"])
         latest = observed if item["kind"] == "manual" else measured
         state = latest["state"] if latest else "PENDING"
         peer = testplan.qa_worker(s, tid) if item["kind"] == "qa" else None
         retry = f"ork verify run {peer['qa_id'] if peer else tid} {name}"
         if item.get("ad_hoc"):
             retry = f"ork qa {tid} PLAN.json · gunakan rencana semula"
+        if measured and (prior := refinements.get(measured["run_id"]) or servers.get(name)):
+            retry = _server_retry(tid, prior)
         if item["kind"] == "manual":
             retry = f"ork verify manual {tid} {name} PASS 'Hasil yang diamati'"
         if item["required"] and state != "PASS":
@@ -480,6 +592,61 @@ def summary(s, task):
             }
         )
     return result
+
+
+def qa_recheck_complete(s, task_id):
+    """Suppress only redundant requests about the measured plan, never grant approval."""
+    link = testplan.qa_owner(s, task_id)
+    owner = s.task(link["owner"] if link else _review_owner(s, task_id))
+    reviewer = not link and owner["id"] != task_id
+    if reviewer:
+        from . import reviews
+
+        actor = s.task(task_id)
+        if actor["state"] != "running":
+            return False
+        try:
+            reviews.target(s, actor)
+        except INVALID:
+            return False
+    if owner["state"] not in ("running", "review", "done"):
+        return False
+    criteria = summary(s, owner)["criteria"]
+    # summary selects the manual result only for explicitly manual criteria.
+    if not criteria or not all(
+        c["state"] == "PASS"
+        and (not c["automatic"] or c["automatic"]["mode"] == "direct")
+        and (not c["manual"] or c["manual"]["state"] == "PASS")
+        for c in criteria
+    ):
+        return False
+
+    # A passing plan cannot dismiss missing coverage identified in an active report.
+    peer = testplan.qa_worker(s, owner["id"])
+    for task in [owner] + ([s.task(peer["qa_id"])] if peer else []):
+        if task["state"] == "running":
+            continue
+        if task["state"] not in ("review", "done"):
+            return False
+        row = s.one(
+            "SELECT body FROM reports WHERE attempt_id=?", task["attempt_id"], optional=True
+        )
+        if not row:
+            return False
+        report = json.loads(row["body"])
+        if (
+            report["outcome"] != "PASS"
+            or report["gaps"]
+            or not report["checks"]
+            or any(c["result"] != "PASS" for c in report["checks"])
+        ):
+            return False
+        if task["mode"] == "write" and not reviewer:
+            try:
+                jobs._write_snapshot(s, task)
+            except INVALID:
+                return False
+    return True
 
 
 def require(s, task):

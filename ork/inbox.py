@@ -4,7 +4,7 @@ import json
 import sqlite3
 import subprocess
 
-from .store import clean, encode, need, now, uid
+from .store import clean, encode, need, now, slug, uid
 
 DECISION_TEXT = {"context": 600, "question": 500, "recommendation_reason": 400, "impact": 400}
 DECISION_OPTION = {"label": 160, "explanation": 400, "example": 400}
@@ -24,7 +24,7 @@ def _decision_fields(values, limits, name):
     return result
 
 
-def request(s, sid, question, options, recommendation, **details):
+def request(s, sid, question, options, recommendation, *, qa_recheck_task_id=None, **details):
     need(isinstance(options, list) and 2 <= len(options) <= 6, "Gunakan 2 sampai 6 opsi")
     if details:
         fields = _decision_fields({"question": question, **details}, DECISION_TEXT, "Keputusan")
@@ -50,6 +50,9 @@ def request(s, sid, question, options, recommendation, **details):
     with s.tx():
         a = s.binding(sid)
         tid = a["task_id"]
+        if qa_recheck_task_id is not None:
+            slug(qa_recheck_task_id)
+            need(not tid or qa_recheck_task_id == tid, "Pilih tugas sendiri.")
         if tid:
             task = s.task(tid)
             need(
@@ -60,23 +63,37 @@ def request(s, sid, question, options, recommendation, **details):
                 a["ack"] == a["brief_rev"], "Baca assignment dan ack revisi terbaru terlebih dulu."
             )
         pending = s.rows(
-            """SELECT d.*, x.context, x.recommendation_reason, x.impact
+            """SELECT d.*, x.context, x.recommendation_reason, x.impact, q.value qa_recheck_task_id
                FROM decisions d LEFT JOIN decision_details x ON x.decision_id=d.id
+               LEFT JOIN metadata q ON q.key='qa_recheck:' || d.id
                WHERE d.attempt_id=? AND d.status='open'""",
             sid,
         )
         for d in pending:
-            if all(d[key] == value for key, value in fields.items()):
+            if d["qa_recheck_task_id"] == qa_recheck_task_id and all(
+                d[key] == value for key, value in fields.items()
+            ):
                 return {"id": d["id"], "status": "open"}
         if tid:
             need(not pending, "Masih ada pertanyaan terbuka. Gunakan thread yang sama.")
             need(task["state"] == "running", "Tunggu keputusan akhir dan ack revisi baru.")
+        if qa_recheck_task_id is not None:
+            from . import verify
+
+            if verify.qa_recheck_complete(s, qa_recheck_task_id):
+                return {"status": "not_required", "task_id": qa_recheck_task_id}
         did = uid("d")
         s.sql(
             """INSERT INTO decisions(id,attempt_id,task_id,question,options,recommendation)
                VALUES(?,?,?,?,?,?)""",
             (did, sid, tid, fields["question"], fields["options"], recommendation),
         )
+        if qa_recheck_task_id is not None:
+            # Claudia's thread stays global. Scope retries to the same verification target.
+            s.sql(
+                "INSERT INTO metadata(key,value) VALUES(?,?)",
+                ("qa_recheck:" + did, qa_recheck_task_id),
+            )
         if details:
             s.sql(
                 """INSERT INTO decision_details(decision_id,context,recommendation_reason,impact)
@@ -108,6 +125,7 @@ def decisions(s, *, did=None, owner=None):
     # Keep each question, revision and ordered messages in one SQLite read snapshot.
     rows = s.rows(
         """SELECT d.*, x.context, x.recommendation_reason, x.impact, t.project,
+            q.value qa_recheck_task_id,
             a.display_name AS owner_name, a.ack, coalesce(o.brief_rev,a.brief_rev) AS decision_revision,
             o.custom_answer, (SELECT json_group_array(json_object(
               'id',m.id,'role',m.role,'body',m.body,'at',m.at))
@@ -115,6 +133,7 @@ def decisions(s, *, did=None, owner=None):
            FROM decisions d JOIN sessions a ON a.id=d.attempt_id
            LEFT JOIN tasks t ON t.id=d.task_id
            LEFT JOIN decision_details x ON x.decision_id=d.id
+           LEFT JOIN metadata q ON q.key='qa_recheck:' || d.id
            LEFT JOIN decision_outcomes o ON o.decision_id=d.id
            WHERE (? IS NULL OR d.id=?) AND (? IS NULL OR d.attempt_id=?)
            AND (? IS NOT NULL OR d.status='open' OR d.id IN (

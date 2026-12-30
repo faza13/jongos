@@ -103,6 +103,24 @@ class GlobalStart(Base):
             self.assertNotIn("$poteto-mode", argv[-1])
         self.assertEqual(startup.start(self.s)["launch_access"], "full")
 
+    def test_pr_tools_only_require_coordinator_refresh(self):
+        first = startup.start(self.s)
+        hc.dispatch(self.s, self.task()["id"], 1)
+        self.assertIn("publish_pr(request_id, project, revision)", self.launches[0][-1])
+        self.assertNotIn("publish_pr(request_id, project, revision)", self.launches[1][-1])
+        self.assertEqual(self.pool[0]["labels"]["ork.runtime"], hc.COORDINATOR_RUNTIME)
+        self.assertTrue(hc.supports_decision_threads(self.pool[0]))
+        self.assertEqual(self.pool[1]["labels"]["ork.runtime"], hc.RUNTIME)
+        self.pool[0]["labels"]["ork.runtime"] = hc.RUNTIME
+        self.assertTrue(hc.supports_decision_threads(self.pool[0]))
+        state = dashboard.status(self.s, True)
+        self.assertFalse(state["coordinator"]["runtime_current"])
+        self.assertTrue(state["workers"][0]["runtime_current"])
+        result = startup.start(self.s)
+        self.assertEqual(result["id"], first["id"])
+        self.assertIn("PR/MR", result["notice"])
+        self.assertTrue(set(self.calls).isdisjoint({"kill", "send", "keys"}))
+
     def test_pre_pstack_sessions_stay_open_until_requested_refresh(self):
         first = startup.start(self.s)
         worker = hc.dispatch(self.s, self.task()["id"], 1)

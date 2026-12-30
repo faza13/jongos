@@ -1,7 +1,7 @@
 // A discussion never implies consent. Only an explicit final selection sends "answer".
 import { div } from "gpui-kit";
 import { Textarea, TextareaState } from "gpui-base";
-import { canAnswer, decisionKey, filterData, label, threadProblem } from "./model.js";
+import { canAnswer, decisionKey, filterData, label, needsReply, qaTarget, referenceLink, threadProblem } from "./model.js";
 import { row, col, body, line, card, click, button, agentLine, stamp } from "./ui.js";
 
 function optionDetails(t, box, option) {
@@ -40,10 +40,11 @@ export function reconcileThreads(view) {
 
 function choose(view, q, mode, option) {
   closeComposer(view);
+  if (!view.detail && view.mail) view.mail.id = q.id;
   const c = view.choice = {id:q.id, key:decisionKey(q), mode, option};
   if (mode === "option") return;
   // Native text state must be created from an event, never during rendering.
-  c.draft = JSON.stringify([q.id, q.task_id, q.owner_role, mode]);
+  c.draft = JSON.stringify([q.id, q.task_id, q.qa_recheck_task_id, q.owner_role, mode]);
   c.field = TextareaState.new({
     placeholder:mode === "ask" ? "Apa yang ingin kamu tanyakan?" : "Tulis keputusanmu untuk agen",
     value:view.threadDrafts?.get(c.draft)?.text || "", rows:3,
@@ -67,6 +68,7 @@ function controls(view, t, box, q, choice, current) {
     const args = [asking ? "ask" : "answer", String(q.id), String(q.revision)];
     if (asking) args.push("--", raw.trim());
     else args.push(choice.option ? String(choice.option.id) : "--text=" + raw.trim());
+    if (!view.detail && view.mail) view.mail.id = q.id;
     view.sync(cx, {args, result:data => {
       if (data.id !== q.id) {
         view.message = "Hasil belum terkonfirmasi. Segarkan Inbox untuk memeriksa percakapan.";
@@ -101,7 +103,18 @@ function controls(view, t, box, q, choice, current) {
   return box;
 }
 
-export function decisionView(view, t, q) {
+// Match complete links against the same provider allowlist used for references.
+function references(q) {
+  const links = [];
+  const urls = [q.question, q.context].join(" ").split(/[\s<>()]+/).filter(word => word.startsWith("https://"));
+  for (const url of new Set(urls)) {
+    const source = ["github","gitlab","clickup"].find(source => referenceLink({source,url}));
+    if (source) links.push({source,url});
+  }
+  return links;
+}
+
+export function decisionView(view, t, q, footer = null) {
   const task = view.data.byId.get(q.task_id);
   const coordinator = q.owner_role === "coordinator";
   const name = q.owner_name || (coordinator ? "Claudia" : task?.agent);
@@ -110,15 +123,22 @@ export function decisionView(view, t, q) {
   const recommended = q.options.find(o => o.id === q.recommendation ||
     (q.context == null && o.label === q.recommendation));
   const phase = q.phase === "waiting_user" ? "Menunggu jawabanmu" : label(q.phase || q.status);
-  const box = card(t).gap(8)
+  const box = (view.detail ? card(t) : col().max_w(730)).gap(8)
     .child(row().child(line(title, t.muted, 11).flex_1().tooltip(String(title)))
       .child(line("r" + q.revision, t.muted, 11)))
     .when(!!name && (!view.detail || name !== task?.agent), el => el.child(row()
       .child(agentLine(t, name).flex_1())
       .when(!!project, r => r.child(line(project, t.muted, 11).tooltip(project)))))
     .child(line(phase, q.status === "open" ? t.blocked : t.muted, 11).font_medium())
+    .when(!!q.qa_recheck_task_id, el => el.child(body(qaTarget(q), t.accent).font_medium()))
     .when(!!q.context, el => el.child(body("Konteks · " + q.context, t.foreground)))
     .child(body(q.question, t.foreground).font_semibold());
+  if (footer) {
+    for (const [i, link] of references(q).entries()) {
+      box.child(row().child(line(link.url, t.accent).flex_1().tooltip(link.url))
+        .child(button(t, "decision-link-" + i, "Buka", cx => view.openReference(cx,link))));
+    }
+  }
   for (const m of q.messages || []) {
     const mine = m.role === "user";
     box.child(col(3).p(8).rounded(7).bg(mine ? t.selected : t.surface)
@@ -135,14 +155,18 @@ export function decisionView(view, t, q) {
     return recommendationDetails(t, box, q);
   }
 
-  const {tab, detail} = view;
+  const {tab, detail, mail} = view;
   const key = decisionKey(q);
   const choice = view.choice?.key === key ? view.choice : null;
   const current = () => {
     if (view.closed || view.error || view.busy || view.tab !== tab || view.detail !== detail || view.picking || view.flow || view.book) return false;
-    if (!detail && view.folded?.has("inbox-open")) return false;
-    const open = detail ? view.data.open : filterData(view.data, view.project, view.search.value()).open;
-    return open.some(item => item.id === q.id && decisionKey(item) === key);
+    if (!detail && (view.mail !== mail || (view.width < 640 && view.listOnly))) return false;
+    if (detail) return view.data.open.some(item => item.id === q.id && decisionKey(item) === key);
+    const {open} = filterData(view.data, view.project, view.search.value());
+    const waiting = mail ? mail.folder === "waiting" : !open.some(needsReply);
+    const visible = open.filter(item => needsReply(item) !== waiting);
+    const selected = visible.find(item => item.id === mail?.id) || visible[0];
+    return selected?.id === q.id && decisionKey(selected) === key;
   };
   if (q.recommendation != null && !recommended && q.recommendation !== "") {
     box.child(body("Saran · " + q.recommendation, t.muted));
@@ -166,5 +190,8 @@ export function decisionView(view, t, q) {
     }));
   }
   recommendationDetails(t, box, q);
-  return controls(view, t, box, q, choice, current);
+  if (!footer) return controls(view, t, box, q, choice, current);
+  footer.child(line("Balas ke " + (name || "agen"), t.accent, 11.5).font_semibold());
+  controls(view, t, footer, q, choice, current);
+  return box;
 }

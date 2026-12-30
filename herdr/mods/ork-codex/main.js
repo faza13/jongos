@@ -1,10 +1,11 @@
+import { filterMail, inboxView, reconcileMail } from "./inbox.js";
 import { decisionView, closeComposer, reconcileThreads } from "./threads.js";
 import { verificationView } from "./verification.js";
 import { View, div, svg } from "gpui-kit";
 import { InputState, Input, ScrollHandle, h_flex, v_flex } from "gpui-base";
-import { checking, exec, home, layout, props, run, settings, theme, watchFolder, window } from "herdr";
+import { checking, openOverlay, closeOverlay, shared, setShared, exec, home, layout, props, run, settings, theme, watchFolder, window } from "herdr";
 import { dashboard, filterData, verified, verifiedTarget, workerRefreshKey, ideaProblem, lanes, label, agentName,
-  inboxSources, referenceLabel, syncSummary, referenceLink } from "./model.js";
+  needsReply, qaTarget, syncSummary, referenceLink } from "./model.js";
 import { row, col, line, agentLine, body, card, icon, dot, scroll, click, button, section, empty, folderHint,
   status, stamp, reportView, fold, foldHeader } from "./ui.js";
 
@@ -15,7 +16,13 @@ import { diffView, reviewView } from "./changes.js";
 import { explorerSnapshot, explorerView } from "./explorer.js";
 import { hostState, monitorView, pollHost, pollUsage, tokens, warnings } from "./monitor.js";
 
-const tabs = ["Board", "Inbox", "Kanban", "History", "Monitor"];
+const tabs = ["Board", "History", "Monitor"];
+const INBOX_COUNT = "ork.inbox.pending";
+function showPanel(tab, extra = {}) {
+  openOverlay({ mod: "ork-codex", kind: "dialog", width: 0.89, height: 0.87,
+    props: { part: tab, ...extra } });
+}
+
 const sidebar = { id: "ork-codex" };
 const hideLabel = "Tutup sidebar Ork";
 
@@ -62,7 +69,18 @@ function sidebarButton(t) {
   if (!panel) return div();
   const hint = panel.hidden ? "Buka sidebar Ork" : hideLabel;
   const color = warnings(hostState()).length ? t.blocked : panel.hidden ? t.foreground : t.accent;
-  return row(0).size_full().justify_center().pr(8).child(
+  const count = shared(INBOX_COUNT) || 0;
+  const open = (tab, symbol) => {
+    const label = "Buka " + tab;
+    return click(row(5).h(28).px(7).rounded(6), t, "open-" + tab, () => showPanel(tab))
+      .accessibility_label(label).tooltip(label).child(icon(symbol, t.muted, 14))
+      .child(line(tab, t.foreground, 12).font_medium())
+      .when(tab === "Inbox" && count > 0, el => el.child(line(count > 99 ? "99+" : count, t.blocked, 11).font_semibold()));
+  };
+  const divider = () => div().h(14).w(1).bg(t.border);
+  return row(4).size_full().justify_end().pr(8)
+    .child(open("Inbox", "archive")).child(divider())
+    .child(open("Kanban", "layers")).child(divider()).child(
     click(row(6).h(28).px(9).rounded(7).bg(panel.hidden ? t.hover : t.selected),
       t, "ork-toggle", () => run("layout.toggle", sidebar))
       .tooltip(hint).accessibility_label(hint)
@@ -101,26 +119,35 @@ export default class OrkCodex extends View {
       });
       return;
     }
-    this.tab = "Board";
-    this.project = "";
+    const part = props()?.part;
+    this.overlay = props()?.overlay;
+    this.tab = this.overlay && ["Kanban", "Inbox"].includes(part) ? part : "Board";
+    if (this.tab === "Inbox" && props().question != null)
+      this.mail = { folder:"open", id:props().question };
+    this.project = props()?.project || "";
     this.inboxSource = "";
     this.limit = 40;
-    this.width = 402;
+    this.width = this.overlay ? 1000 : 402;
     this.lanes = ScrollHandle.new();
     this.flowFields = workflowFields(this);
     this.automation = automationFields(this);
-    this.search = InputState.new({ placeholder: "Cari tugas, nama, peran, atau ID" });
+    this.search = InputState.new({ placeholder: this.tab === "Inbox" ? "Cari pesan, agen, atau referensi" : "Cari tugas, nama, peran, atau ID" });
     this.note = InputState.new({ placeholder: "Isi catatan tanpa kredensial" });
     this.idea = InputState.new({ placeholder: "Tulis ide untuk koordinator" });
     this.checks = InputState.new({ placeholder: "Nama tes dan bukti hasil" });
     for (const field of [this.search, this.idea, this.checks, this.note]) {
-      field.on("change", (_e, cx) => { this.limit = 40; cx.notify(); });
+      field.on("change", (_e, cx) => {
+        if (field === this.search) this.filterChanged();
+        this.limit = 40;
+        cx.notify();
+      });
       field.on("focus", (_e, cx) => { this.typing = field; cx.notify(); });
       field.on("blur", (_e, cx) => { if (this.typing === field) this.typing = null; cx.notify(); });
     }
     this.search.on("submit", () => this.search.blur());
     if (checking()) return;
     this.sync(cx);
+    if (this.overlay) return;
     pollUsage(this, cx, ork);
     cx.timer.every(30000, current => pollUsage(this, current, ork));
   }
@@ -192,7 +219,11 @@ export default class OrkCodex extends View {
           }
           this.error = "";
           this.updated = Date.now();
-          const target = !this.explorer && this.data.notification_target;
+          if (this.explorer && !this.closed) {
+            const count = this.data.decisions.filter(needsReply).length;
+            if (shared(INBOX_COUNT) !== count) setShared(INBOX_COUNT, count);
+          }
+          const target = !this.explorer && !this.overlay && this.data.notification_target;
           if (target && !this.closed && this.data.byId.has(target.task_id)) {
             // A click only identifies a task. Never route it to a terminal, or
             // consume a newer click that arrived during this dashboard read.
@@ -216,6 +247,7 @@ export default class OrkCodex extends View {
             this.limit = 40;
           }
           if (!this.explorer) reconcileThreads(this);
+          if (this.tab === "Inbox") reconcileMail(this);
           if (this.upgrade !== this.data.coordinator?.refresh_target) this.upgrade = null;
           if (this.workerUpgrade && !this.data.workers.some(w => workerRefreshKey(this.data, w) === this.workerUpgrade))
             this.workerUpgrade = null;
@@ -376,12 +408,11 @@ export default class OrkCodex extends View {
 
   header(t) {
     const revision = this.data ? "r" + this.data.revision + "  ·  " + stamp(this.updated) : "Lokal";
-    const count = this.data?.open.filter(q => q.phase !== "waiting_agent").length || 0;
-    const alerts = warnings(hostState());
+    const alerts = this.overlay ? [] : warnings(hostState());
     return col(9).pt(12).px(12).pb(10).bg(t.surface).border_b(1).border_color(t.border)
       .child(row(8)
-        .child(row(0).size(26).rounded(7).justify_center().bg(t.accent).child(icon("layers", t.accent_foreground, 16)))
-        .child(line("Ork · Codex", t.foreground, 15).font_semibold())
+        .child(row(0).size(26).rounded(7).justify_center().bg(t.accent).child(icon(this.tab === "Inbox" ? "archive" : "layers", t.accent_foreground, 16)))
+        .child(line(this.overlay ? this.tab : "Ork · Codex", t.foreground, 15).font_semibold())
         .child(div().flex_1())
         .child(dot(this.error || this.watchError ? t.blocked : this.data ? t.done : t.muted))
         .child(line(revision, t.muted, 11).tooltip(revision))
@@ -393,10 +424,12 @@ export default class OrkCodex extends View {
               if (this.tab === "Monitor") pollUsage(this, cx, ork);
             }).accessibility_label("Segarkan").tooltip("Segarkan")
             .child(svg("mods/ork-codex/refresh.svg").size(16).text_color(t.foreground))))
-          .child(click(row(0).size(26).rounded(6).justify_center(),
-            t, "ork-hide", () => run("layout.hide", sidebar)).accessibility_label(hideLabel).tooltip(hideLabel)
-            .child(icon("chevron-right", t.foreground, 16)))))
-      .child(row(3).p(3).rounded(8).bg(t.chrome)
+          .child(this.overlay
+            ? click(row(0).size(26).rounded(6).justify_center(), t, "close-dialog", () => closeOverlay(this.overlay))
+              .accessibility_label("Tutup " + this.tab).tooltip("Tutup " + this.tab).child(icon("x", t.foreground, 16))
+            : click(row(0).size(26).rounded(6).justify_center(), t, "ork-hide", () => run("layout.hide", sidebar))
+              .accessibility_label(hideLabel).tooltip(hideLabel).child(icon("chevron-right", t.foreground, 16)))))
+      .when(!this.overlay, outer => outer.child(row(3).p(3).rounded(8).bg(t.chrome)
         .children(tabs.map(tab => {
           const on = this.tab === tab;
           return click(row(3).flex_1().h(26).rounded(6).justify_center(), t, "tab-" + tab, cx => {
@@ -404,9 +437,8 @@ export default class OrkCodex extends View {
             if (tab === "Monitor") pollUsage(this, cx, ork);
           })
             .when(on, el => el.bg(t.selected).font_semibold())
-            .child(line(tab, on ? t.foreground : t.muted, 11.8))
-            .when(tab === "Inbox" && count > 0, el => el.child(line(count > 99 ? "99+" : count, t.blocked, 11).font_semibold()));
-        })))
+            .child(line(tab, on ? t.foreground : t.muted, 11.8));
+        }))))
       .when(!!alerts.length, el => el.child(click(row().rounded(6).px(8).py(5).bg(t.hover),
         t, "host-warning", () => this.select("Monitor"))
         .child(dot(t.blocked)).child(line(alerts.map(a => a.text).join(" · "), t.blocked, 11.5).flex_1().font_medium())
@@ -433,8 +465,13 @@ export default class OrkCodex extends View {
         .child(body(this.message, t.foreground).flex_1()).child(icon("x", t.muted, 12))));
   }
 
+  filterChanged() {
+    closeComposer(this);
+    if (this.tab === "Inbox") filterMail(this);
+  }
+
   projects(t) {
-    const choose = name => { this.project = name; this.picking = false; this.limit = 40; };
+    const choose = name => { this.project = name; this.picking = false; this.limit = 40; this.filterChanged(); };
     return scroll("projects-list").child(section(t, "Pilih proyek", this.data.projects.length + " alias aktif"))
       .child(button(t, "all-projects", "Semua proyek", () => choose(""), !this.project))
       .children(this.data.projects.map((p, i) => click(card(t), t, "project-" + i, () => choose(p.alias))
@@ -450,22 +487,26 @@ export default class OrkCodex extends View {
   }
 
   taskCard(t, task, compact = false) {
+    const tone = ["blocked", "failed", "error"].includes(task.state) ? t.blocked : t[task.lane.tone];
+    const phase = {verification:"Verifikasi", report:"Laporan", testing:"Pengujian", implementation:"Implementasi"}[task.phase] || task.phase;
+    const state = task.lane.key === "attention" ? "Perlu dijawab" : task.threadStatus || label(task.state);
+    const titleLimit = compact ? 170 : 94;
     return click(card(t).gap(5), t, "task-" + task.id, () => this.select(this.tab, { id: task.id }))
-      .child(row().child(dot(t[task.lane.tone]))
+      .child(row().child(dot(tone))
         .child(line(task.project, t.muted, 11).flex_1().font_medium().tooltip(task.project))
-        .child(line(task.request_id || task.id, t.muted, 10.5).max_w(compact ? 66 : 115)))
-      .child(body(task.title.length > 94 ? task.title.slice(0, 91).trim() + "…" : task.title, t.foreground).font_semibold().tooltip(task.title))
+        .child(line(task.request_id || task.id, t.muted, 10.5).max_w(compact ? 102 : 115).tooltip(String(task.request_id || task.id))))
+      .child(body(task.title.length > titleLimit ? task.title.slice(0, titleLimit - 3).trim() + "…" : task.title, t.foreground).font_semibold().tooltip(task.title))
       .when(!!task.agent, el => el.child(agentLine(t, task.agent)))
       .when(task.state === "queued" && task.auto_dispatch, el => el.child(line(queueLabel(task), t.accent, 11)))
       .when(task.state === "queued" && !!task.queue_error, el => el.child(line("Kendala antrean", t.blocked, 11)))
       .when(!compact && showSummary(task), el => el.child(line(task.summary, t.muted, 11.5)))
-      .child(row().child(line([label(task.state), task.phase].filter(Boolean).join(" · "), t[task.lane.tone], 11).flex_1())
+      .child(row().child(line([state, phase].filter(Boolean).join(" · "), tone, 11).flex_1())
         .child(line(stamp(task.updated_at), t.muted, 10.5)));
   }
 
   upgradeNotice(t, coord) {
     const target = coord.refresh_target;
-    const box = card(t).child(body("Claudia masih memakai versi lama. Perbarui saat siaga untuk diskusi dan konfirmasi di Inbox, revisi saat ditinjau, verifikasi tugas dan panduan PStack terbaru.", t.blocked));
+    const box = card(t).child(body("Claudia masih memakai versi lama. Perbarui saat siaga untuk memuat plugin Codex, panduan PStack dan alat verifikasi tugas terbaru.", t.blocked));
     if (!verified(coord) || !/^c[0-9a-f]{16}\/\d+$/.test(target ?? "")) {
       return box.child(body("Segarkan Board saat Claudia sudah siaga.", t.muted));
     }
@@ -529,9 +570,11 @@ export default class OrkCodex extends View {
     const tasks = f.tasks.filter(task => !this.stage || task.lane.key === this.stage);
     const filtered = this.project || this.search.value() || this.stage;
     const board = scroll("board");
-    const waiting = f.open.filter(q => q.phase !== "waiting_agent").length;
+    const waiting = f.open.filter(needsReply).length;
     if (waiting) {
-      board.child(click(row(9).flex_none().rounded(8).p(10).bg(t.selected), t, "review", () => this.select("Inbox"))
+      board.child(click(row(9).flex_none().rounded(8).p(10).bg(t.selected), t, "review", () => showPanel("Inbox", {
+        project:this.project, question:f.open.find(needsReply)?.id
+      }))
         .child(dot(t.blocked)).child(line(waiting + " keputusan menunggu jawaban", t.foreground).font_medium().flex_1())
         .child(icon("chevron-right", t.muted)));
     }
@@ -608,27 +651,38 @@ export default class OrkCodex extends View {
   }
 
   kanban(t, f) {
-    if (!f.tasks.length) return empty(t, "Tidak ada tugas untuk ditampilkan", "Coba pilih proyek atau pencarian lain.");
-    const groups = lanes.filter(l => f.tasks.some(task => task.lane === l));
-    const visible = Math.min(groups.length, Math.max(1, Math.floor((this.width - 16) / 178)));
+    const groups = lanes;
+    const visible = Math.min(groups.length, Math.max(1, Math.floor((this.width - 16) / 212)));
     const width = (this.width - 16) / visible - 8;
     const panel = v_flex().size_full().min_h(0);
     if (groups.length > visible) {
-      panel.child(row(4).flex_none().px(12).pt(9).children(groups.map((l, i) =>
-        click(row(4).flex_1().px(5).h(24).bg(t.hover).rounded(6).justify_center(), t, "jump-" + l.key,
+      panel.child(row(4).flex_none().flex_wrap().px(12).pt(9).children(groups.map((l, i) =>
+        click(row(4).flex_none().px(7).h(26).bg(t.hover).rounded(6).justify_center(), t, "jump-" + l.key,
           () => this.lanes.scroll_to_item(i)).tooltip(l.label)
-          .child(dot(t[l.tone])).child(line(l.key === "attention" ? "Perhatian" : l.label, t.foreground, 10.5)))));
+          .child(dot(t[l.tone])).child(line(l.label, t.foreground, 10.5)))));
     }
     return panel.child(div().flex_1().min_h(0).child(h_flex().id("kanban-scroll").size_full().items_start()
       .overflow_x_scrollbar().track_scroll(this.lanes).p(12).gap(8).children(groups.map(l => {
         const tasks = f.tasks.filter(task => task.lane === l);
+        const questions = l.key === "attention" ? f.open.filter(q => needsReply(q) && !this.data.byId.has(q.task_id)) : [];
+        if (l.key === "queue" && Array.isArray(this.data.queue_plan?.next_tasks)) {
+          const order = new Map(this.data.queue_plan.next_tasks.map((id, i) => [id, i]));
+          tasks.sort((a,b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+        }
         const key = "lane-" + l.key;
         const lane = v_flex().w(width).flex_none().min_h(0).rounded(9).bg(t.chrome)
           .child(row(4).px(6).h(35).flex_none().child(dot(t[l.tone]))
-            .child(foldHeader(this, t, key, l.label, tasks.length).flex_1()));
+            .child(foldHeader(this, t, key, l.label, tasks.length + questions.length).flex_1()));
         if (this.folded.has(key)) return lane;
         return lane.h_full()
-          .child(div().flex_1().min_h(0).child(scroll("lane-" + l.key).p(5)
+          .child(div().flex_1().min_h(0).child(scroll(key).p(6)
+            .when(!tasks.length && !questions.length, el => el.child(empty(t,
+              this.project || this.search.value() ? "Tidak ada yang cocok" :
+                l.key === "attention" ? "Tidak ada pertanyaan" : "Belum ada tugas")))
+            .children(questions.map(q => click(card(t), t, "question-" + q.id,
+              () => showPanel("Inbox", {question:q.id})).child(line(q.owner_name || q.project || "Claudia", t.accent))
+              .when(!!q.qa_recheck_task_id, el => el.child(body(qaTarget(q), t.accent)))
+              .child(body(q.question, t.foreground).font_semibold()).child(line("Buka di Inbox", t.muted, 11))))
             .children(tasks.slice(0, this.limit).map(task => this.taskCard(t, task, true)))
             .when(tasks.length > this.limit, el => el.child(this.more(t, tasks.length, l.key)))));
       }))));
@@ -636,75 +690,6 @@ export default class OrkCodex extends View {
 
   decision(t, q) {
     return decisionView(this, t, q);
-  }
-
-  inbox(t, f) {
-    const raw = this.idea.value();
-    const problem = ideaProblem(raw);
-    const coordinatorName = agentName(this.data.coordinator);
-    const view = scroll("inbox")
-      .child(fold(this, t, "inbox-open", "Menunggu jawaban", f.open.length, el => el
-        .children(f.open.map(q => this.decision(t, q)))
-        .when(!f.open.length, group => group.child(empty(t, this.data.open.length ?
-          "Tidak ada keputusan yang cocok" : "Tidak ada keputusan terbuka"))), () => closeComposer(this)));
-    for (const [key, title, entries] of [
-      ["inbox-answered", "Sudah dijawab", f.answered],
-      ["inbox-cancelled", "Dibatalkan", f.cancelled],
-    ]) {
-      if (entries.length) view.child(fold(this, t, key, title, entries.length, el =>
-        el.children(entries.slice(0, this.limit).map(q => this.decision(t, q)))));
-    }
-    view.child(fold(this, t, "inbox-idea", "Ide untuk koordinator", coordinatorName || null, el => el
-      .child(row().flex_none().child(this.input(t, this.idea)).child(button(t, "send-idea", "Kirim",
-        raw.trim() && !problem && !this.busy && !this.error && (cx => this.sendIdea(cx)), true)))
-      .child(row().flex_none().child(body(problem || "Teks biasa tanpa data rahasia.", problem ? t.ansi1 : t.muted).flex_1())
-        .child(line([...raw].length + "/1000", t.muted, 11)))));
-    if (this.project) view.child(body("Ide dan referensi berlaku untuk semua proyek.", t.muted))
-      .child(button(t, "show-global", "Tampilkan semua proyek", () => { this.project = ""; }));
-    if (f.ideas.length) view.child(fold(this, t, "inbox-ideas", "Ide masuk", f.ideas.length, el => el
-      .children(f.ideas.slice(0, this.limit).map(idea => card(t)
-        .child(row().child(line(idea.id, t.muted, 11).flex_1()).child(status(t, idea.status))).child(body(idea.text, t.foreground))))));
-    view.child(fold(this, t, "inbox-sync", "Sinkronisasi", null, el => el
-      .child(row(8).flex_none()
-        .child(body("Permintaan tinjauan dan tugas saya", t.foreground).flex_1().font_medium())
-        .child(button(t, "sync-mine", this.syncingMine ? "Menyinkronkan…" : "Sinkronkan",
-          !this.busy && !this.error && (cx => this.sync(cx, { mine: true })), true)))
-      .children((this.data.syncs || []).filter(s => !s.complete).map(s => {
-        const provider = inboxSources.find(x => x.key === s.source)?.label || "Sumber";
-        const cache = s.last_success ? s.open + " referensi tersimpan · " + stamp(s.last_success) : "Belum ada data tersimpan";
-        if (s.status === "disabled") return card(t).gap(3)
-          .child(line(provider + " · Sinkronisasi nonaktif", t.muted, 11.5).font_medium())
-          .child(body(cache + ". Kelola dengan ork tools.", t.muted));
-        const quota = s.reason === "daily_limit" && s.retry_at;
-        const hint = quota && Date.parse(s.retry_at) > Date.now()
-          ? "Kuota harian habis. Coba lagi setelah " + stamp(s.retry_at) + "."
-          : "Coba sinkronkan lagi saat koneksi tersedia.";
-        return card(t).gap(3).child(line(provider + " · " + cache, t.blocked, 11.5).font_medium())
-          .child(body(hint, t.muted));
-      }))));
-    if (!this.project) {
-      const filtered = this.inboxSource || this.search.value().trim();
-      view.child(fold(this, t, "inbox-refs", "Referensi", f.items.length, el => el
-        .child(row(4).flex_none().flex_wrap().children(inboxSources.map(source =>
-          button(t, "source-" + (source.key || "all"), source.label,
-            () => { this.inboxSource = source.key; }, this.inboxSource === source.key))))
-        .when(!f.items.length && !this.syncingMine, el => el.child(empty(t,
-          filtered ? "Tidak ada referensi yang cocok" : "Belum ada referensi",
-          filtered ? "Ubah sumber atau kata pencarian." : "Pilih Sinkronkan untuk memuat referensi Anda.")))
-        .children(f.items.slice(0, this.limit).map((item, i) => {
-          const ref = referenceLabel(item);
-          return card(t).gap(4)
-            .child(row().child(line(ref, t.accent, 11).font_medium().flex_1().tooltip(ref))
-              .child(line(stamp(item.updated_at), t.muted, 10.5)))
-            .child(body(item.title, t.foreground).font_medium())
-            .when(!!referenceLink(item), el => el.child(row().flex_none()
-              .child(line(item.url, t.muted, 11).flex_1().tooltip(item.url))
-              .child(button(t, "open-ref-" + i, "Buka", cx => this.openReference(cx, item)))));
-        }))));
-    }
-    const count = Math.max(f.items.length, f.ideas.length, f.answered.length, f.cancelled.length);
-    if (count > this.limit) view.child(this.more(t, count, "inbox"));
-    return view;
   }
 
   event(t, e, i) {
@@ -869,7 +854,7 @@ export default class OrkCodex extends View {
     if (this.picking) return this.projects(t);
     if (this.tab === "Monitor") return monitorView(t, this);
     const f = filterData(this.data, this.project, this.search.value(), this.inboxSource);
-    if (this.tab === "Inbox") return this.inbox(t, f);
+    if (this.tab === "Inbox") return inboxView(this, t, f);
     if (this.tab === "Kanban") return this.kanban(t, f);
     if (this.tab === "History") return this.history(t, f);
     return this.board(t, f);

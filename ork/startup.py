@@ -133,7 +133,7 @@ def start(s, override=None, brief="", *, refresh=False, target=None):
                 live and turn and target == f"{previous['id']}/{turn}",
                 "Sesi atau giliran Claudia berubah. Segarkan Board.",
             )
-        if live and not hc.current_runtime(live):
+        if live and not hc.current_runtime(live, coordinator=True):
             need(turn, "Claudia belum siap. Sesi dipertahankan.")
             need(
                 override is None or str(folder) == previous["root"],
@@ -161,18 +161,18 @@ def start(s, override=None, brief="", *, refresh=False, target=None):
                 folder = workspace(s, root)
         a = previous or hc.start(s, folder, brief, resume=resumed)
         terminal = _focus(s, a, app)
-        if hc.current_runtime(terminal):
+        if hc.current_runtime(terminal, coordinator=True):
             s.sql("DELETE FROM metadata WHERE key='resume_pending'")
         result = {key: a[key] for key in ("id", "terminal", "root", "display_name")}
         result["action"] = "refreshed" if resumed else ("focused" if previous else "started")
-        result["runtime_current"] = hc.current_runtime(terminal)
+        result["runtime_current"] = hc.current_runtime(terminal, coordinator=True)
         result["launch_access"] = hc.launch_access(terminal)
         notices = []
         if not result["runtime_current"]:
             notices.append(
                 "Claudia memakai sesi lama. Perbarui untuk meminta revisi saat ditinjau, "
                 "memuat konteks keputusan Inbox, melanjutkan pekerjaan setelah konfirmasi, "
-                "verifikasi tugas, katalog proyek dan panduan PStack terbaru. "
+                "verifikasi tugas, pengiriman PR/MR, katalog proyek dan panduan PStack terbaru. "
                 "Simpan draf dan jalankan ork start --refresh saat idle untuk melanjutkan percakapan, "
                 "atau /exit lalu ork start untuk sesi baru."
             )

@@ -67,6 +67,9 @@ export class View {}
 export const checking = () => false, home = () => '/mock', theme = () => ({}), settings = () => ({})
 export const watchFolder = assert.fail, window = assert.fail
 export let run = assert.fail, layout = assert.fail, props = () => ({})
+const overlays = []
+export const openOverlay = spec => { overlays.push(spec); return "dialog" }
+export const closeOverlay = id => overlays.push({closed:id})
 export const InputState = {}, ScrollHandle = {}, Input = {new: element}
 export const Textarea = {new: element}, TextareaState = {new: ({value=""}) => ({
   value: () => value, set_value(v) { value = v }, on() {}, focus() {}, blur() {}, release() {},
@@ -108,6 +111,10 @@ async function createPanel(tab, data = {}) {
   const field = {value: () => '', blur() {}}
   Object.assign(view, {tab, search:field, idea:field, project:'', inboxSource:'', limit:40, width:402,
     data:dashboard(JSON.stringify({...JSON.parse(panel()), ...data}))})
+  if (tab === "Inbox" || tab === "Kanban") {
+    view.overlay = "dialog"
+    view.width = 1080
+  }
   function render() {
     clicks.clear()
     texts.length = 0
@@ -147,6 +154,13 @@ test('Ork button lives outside the sidebar, follows native visibility and never 
   view.init({}, cx)
   await pending
   assert.deepEqual(reads, [['monitor']])
+  overlays.length = 0
+  render()
+  assert.deepEqual(texts, ['Inbox','Kanban','Ork'])
+  for (const tab of ['Inbox','Kanban']) {
+    clicks.get('open-'+tab)(null,cx)
+    assert.deepEqual(overlays.at(-1), {mod:'ork-codex', kind:'dialog',width:0.89,height:0.87,props:{part:tab}})
+  }
   for (const label of ['Tutup sidebar Ork', 'Buka sidebar Ork']) {
     render()
     assert.ok(texts.includes('Ork') && labels.includes(label) && tooltips.includes(label))
@@ -158,7 +172,7 @@ test('Ork button lives outside the sidebar, follows native visibility and never 
 })
 
 test('Icon refresh only updates the local dashboard, and the close button works while busy', async t => {
-  const {view, render} = await createPanel('Inbox')
+  const {view, render} = await createPanel('Board')
   const old = run
   t.after(() => { run = old })
   const commands = []
@@ -226,7 +240,8 @@ test('Board, agent detail and Kanban retain titles, aliases and terminal routing
   const {view, render} = await createPanel('Board', named)
   const cx = {notify() {}}
   render()
-  for (const value of ['Board', 'Inbox', 'Kanban', 'History', 'Koordinator global', 'Claudia', 't1', 'ui · t4', 'api · t5']) {
+  assert.ok(!clicks.has('tab-Inbox') && !clicks.has('tab-Kanban'))
+  for (const value of ['Board', 'History', 'Koordinator global', 'Claudia', 't1', 'ui · t4', 'api · t5']) {
     assert.ok(texts.includes(value), value)
   }
   for (const value of [martina, bea, 'Ubah menu', 'Uji data']) {
@@ -238,7 +253,8 @@ test('Board, agent detail and Kanban retain titles, aliases and terminal routing
   for (const value of ['‹  Board', martina, 'Ubah menu', 'ui', 't4']) assert.ok(texts.includes(value), value)
   assert.ok(clicks.has('peek-t4') && clicks.has('focus-t4') && !clicks.has('focus-t5'))
   clicks.get('back')(null, cx)
-  clicks.get('tab-Kanban')(null, cx)
+  view.overlay = 'dialog'
+  view.select('Kanban')
   render()
   for (const value of [martina, bea, 'Ubah menu', 'Uji data', 'ui', 'api']) assert.ok(texts.includes(value), value)
   clicks.get('task-tests')(null, cx)
@@ -249,9 +265,15 @@ test('Board, agent detail and Kanban retain titles, aliases and terminal routing
 test('Inbox attributes open and answered decisions, History prefers the recorded name', async () => {
   const {render} = await createPanel('Inbox', named)
   render()
-  for (const value of [martina, bea, 'Claudia', 'Ubah menu', 'Uji data', 'Jawaban · Ya']) assert.ok(texts.includes(value), value)
-  clicks.get('tab-History')(null, {notify() {}})
+  for (const value of [martina, 'Ubah menu']) assert.ok(texts.includes(value), value)
+  assert.ok(!clicks.has('tab-History') && !clicks.has('ork-hide'))
+  clicks.get('mail-answered')(null, {notify() {}})
   render()
+  for (const value of [bea, 'Uji data', 'Jawaban · Ya']) assert.ok(texts.includes(value), value)
+  clicks.get('close-dialog')(null, {notify(){}})
+  assert.deepEqual(overlays.at(-1), {closed:'dialog'})
+  const history = await createPanel('History', named)
+  history.render()
   for (const value of [martina, 'Peninjau', 'Claudia', 'Mulai', 'Hasil', 'Siap']) assert.ok(texts.includes(value), value)
   assert.ok(!texts.includes(bea))
 })
@@ -407,10 +429,12 @@ test('Inbox sync requires a click, runs once while busy and always reloads local
     return result
   }
   render()
-  assert.ok(texts.includes('Sinkronkan') && texts.includes('Belum ada referensi') && texts.includes('Check?'))
+  assert.ok(texts.includes('Sinkronkan') && texts.includes('Check?'))
+  clicks.get('mail-items')(null, cx)
+  render()
+  assert.ok(texts.includes('Belum ada referensi'))
   for (const title of ['Semua', 'GitHub', 'GitLab', 'ClickUp']) assert.ok(texts.includes(title))
   assert.deepEqual(calls, [])
-  clicks.get('option-d-0')(null, cx)
   const click = clicks.get('sync-mine')
   click(null, cx)
   click(null, cx)
@@ -425,8 +449,11 @@ test('Inbox sync requires a click, runs once while busy and always reloads local
   assert.ok(texts.includes(item.title) && texts.includes(syncSummary(result.stdout)))
   clicks.get('source-github')(null, cx)
   render()
-  assert.ok(!texts.includes(item.title) && texts.includes('Tidak ada referensi yang cocok') && texts.includes('Check?'))
-  assert.ok(clicks.has('answer-d'))
+  assert.ok(!texts.includes(item.title) && texts.includes('Tidak ada referensi yang cocok'))
+  clicks.get('mail-open')(null,cx)
+  render()
+  assert.ok(texts.includes('Check?') && clicks.has('option-d-0'))
+  clicks.get('mail-items')(null,cx)
   view.project = 'ui'
   render()
   assert.ok(clicks.has('show-global') && !texts.includes('Tidak ada referensi yang cocok'))
@@ -558,7 +585,7 @@ test('Claudia discussion preserves one thread, sends a question once and require
   stale(null,cx)
   render()
   assert.ok(clicks.has('ask-lead') && !clicks.has('answer-lead'))
-  assert.ok(texts.indexOf(explained.messages[1].body) > texts.indexOf(asked.messages[0].body))
+  assert.ok(texts.lastIndexOf(explained.messages[1].body) > texts.lastIndexOf(asked.messages[0].body))
   assert.deepEqual(filterData(view.data,'api','verifikasi').open,[explained])
   clicks.get('custom-lead')(null,cx)
   const custom_answer = '--Pisahkan dulu.\nPeriksa alamat besok.'
@@ -576,7 +603,7 @@ test('Claudia discussion preserves one thread, sends a question once and require
   assert.ok(texts.includes('Dilanjutkan') && texts.includes('Jawaban · '+custom_answer))
   assert.ok(!clicks.has('answer-lead') && !clicks.has('ask-lead'))
   assert.deepEqual(filterData(view.data,'','besok').answered,[snapshot])
-  clicks.get('fold-inbox-answered')(null,cx)
+  clicks.get('mail-open')(null,cx)
   render()
   assert.ok(!texts.includes(explained.messages[1].body))
 })
@@ -618,12 +645,14 @@ test('Worker drafts survive refresh and folding but stale, edited and cancelled 
   edited(null,cx)
   render()
   const folded = clicks.get('send-ask-worker')
-  click('fold-inbox-open')
+  click('mail-waiting')
   folded(null,cx)
   assert.ok(!clicks.has('ask-worker'))
-  click('fold-inbox-open')
+  click('mail-open')
+  click('mail-row-1')
   click('ask-lead')
   assert.equal(view.choice.field.value(),'')
+  click('mail-row-0')
   click('custom-worker')
   assert.equal(view.choice.field.value(),'')
   click('cancel-decision-worker')
@@ -652,9 +681,12 @@ test('Legacy questions retain label and free-text suggestions without empty cont
     {...decision,recommendation:'Ya'}, {...decision,id:'d2',recommendation:'Tinjau dulu'},
   ]})
   render()
-  assert.ok(texts.includes('Saran') && texts.includes('Saran · Tinjau dulu'))
+  assert.ok(texts.includes('Saran') && clicks.has('option-d-0'))
+  clicks.get('mail-row-1')(null,{notify(){}})
+  render()
+  assert.ok(texts.includes('Saran · Tinjau dulu'))
   assert.ok(!texts.some(s=>/^(Konteks|Penjelasan|Contoh|Alasan rekomendasi|Dampak) ·/.test(s)))
-  assert.ok(clicks.has('option-d-0') && clicks.has('option-d2-0'))
+  assert.ok(!clicks.has('option-d-0') && clicks.has('option-d2-0'))
 })
 
 test('Numeric recommendations keep the legacy first match but use option IDs for new decisions', async () => {
@@ -664,7 +696,11 @@ test('Numeric recommendations keep the legacy first match but use option IDs for
     {...migration,id:'new',options:migration.options.map((o,i)=>({...o,...options[i]}))},
   ]})
   render()
-  assert.deepEqual(texts.flatMap((s,i)=>s==='Saran' ? [texts[i-1]] : []), ['2','4'])
+  const choices = () => texts.flatMap((s,i)=>s==='Saran' ? [texts[i-1]] : [])
+  assert.deepEqual(choices(), ['2'])
+  clicks.get('mail-row-1')(null,{notify(){}})
+  render()
+  assert.deepEqual(choices(), ['4'])
 })
 
 test('open only provider links after validation', () => {
@@ -686,6 +722,8 @@ test('disabled service is visible without starting a request', async () => {
   const calls = []
   exec = (...args) => calls.push(args)
   const {render} = await createPanel('Inbox', {syncs:[{source:'github',complete:false,status:'disabled'}]})
+  render()
+  clicks.get('mail-items')(null,{notify(){}})
   render()
   assert.ok(texts.some(text => text.includes('GitHub · Sinkronisasi nonaktif')))
   assert.deepEqual(calls, [])
@@ -1581,6 +1619,12 @@ test('A notification navigates to one task only after an exact ack, keeps old de
   view.sync(cx)
   await pending
   assert.equal(view.tab,'Inbox')
+  assert.deepEqual(calls.splice(0),[['dashboard','--json']])
+  view.overlay = null
+  view.select('History')
+  view.sync(cx)
+  await pending
+  assert.equal(view.tab,'History')
   accepted=true
   view.sync(cx)
   await pending
@@ -1839,4 +1883,192 @@ test('Explorer counts only open user turns while a final answer awaits worker ac
   assert.ok(labels.some(s => s.startsWith('Claudia, DISKUSI,')))
   await refresh([agentTurn, {...userTurn, id:'new', task_id:'tt3'}], 1)
   assert.ok(labels.some(s => s.startsWith('Martina [FE], PUTUSAN,')))
+})
+
+test('Kanban always renders four ordered lanes, respects queue order and separates user turns from agent work', async () => {
+  const task = (id,state) => ({id,title:'Judul '+id,project:'ui',state,attempt_id:'run'})
+  const {view,render} = await createPanel('Kanban',{
+    tasks:[task('later','queued'),task('next','queued'),task('job','needs_decision'),
+      task('done','done'),task('failed','failed'),task('stuck','blocked'),task('closed','cancelled'),
+      task('new','needs_decision'),task('replied','needs_decision'),task('running','running')],
+    queue_plan:{next_tasks:['next']},
+    decisions:[decision,leadQuestion,{...asked,id:'wait',task_id:'new'}, {...decision,id:'old',attempt_id:'old',task_id:'running'},
+      {...decision,id:'replied',task_id:'replied',status:'answered'}],
+  })
+  render()
+  assert.deepEqual(labels.filter(s=>s.startsWith('Lipat ')),[
+    'Lipat Antrean, 2','Lipat Perlu dijawab, 2','Lipat Dikerjakan, 4','Lipat Selesai, 3'])
+  assert.ok(texts.indexOf('Judul next') < texts.indexOf('Judul later'))
+  assert.equal(view.data.byId.get('job').lane.key,'attention')
+  for (const id of ['stuck','new','replied','running']) assert.equal(view.data.byId.get(id).lane.key,'active')
+  for (const id of ['done','failed','closed']) assert.equal(view.data.byId.get(id).lane.key,'done')
+  clicks.get('question-lead')(null,{notify(){}})
+  assert.deepEqual(overlays.at(-1).props,{part:'Inbox',question:'lead'})
+  view.search.value=()=> 'missing'
+  render()
+  assert.deepEqual(labels.filter(s=>s.startsWith('Lipat ')),[
+    'Lipat Antrean, 0','Lipat Perlu dijawab, 0','Lipat Dikerjakan, 0','Lipat Selesai, 0'])
+})
+
+test('Inbox opens a single reader, preserves drafts and ignores actions from hidden messages',async () => {
+  const {view,render} = await createPanel('Inbox',{decisions:[leadQuestion,decision, {...asked,id:'wait'}]})
+  const cx = {notify(){}}
+  const click = id => {assert.ok(clicks.has(id),id);clicks.get(id)(null,cx);render()}
+  view.sync=assert.fail
+  render()
+  assert.ok(clicks.has('ask-lead') && !clicks.has('ask-d'))
+  const stale=clicks.get('option-lead-0')
+  click('custom-lead')
+  view.choice.field.set_value('Draf jawaban')
+  render()
+  const confirm=clicks.get('answer-lead')
+  click('mail-row-1')
+  stale(null,cx)
+  confirm(null,cx)
+  assert.ok(!view.choice && clicks.has('ask-d'))
+  click('mail-row-0')
+  click('custom-lead')
+  assert.equal(view.choice.field.value(),'Draf jawaban')
+  view.width=410
+  render()
+  click('mail-back')
+  assert.ok(!clicks.has('custom-lead') && clicks.has('mail-row-0'))
+  click('mail-waiting')
+  click('mail-row-0')
+  assert.ok(clicks.has('custom-wait') && !clicks.has('ask-wait'))
+})
+
+test('Unanswered questions open a separate dialog from Board and preserve sidebar selection',async () => {
+  const {view,render} = await createPanel('Board',named)
+  view.project='ui'
+  render()
+  clicks.get('review')(null,{notify(){}})
+  assert.deepEqual(overlays.at(-1).props,{part:'Inbox',project:'ui',question:'d'})
+  assert.equal(view.tab,'Board')
+  assert.equal(view.project,'ui')
+})
+
+test('Inbox identifies the recipient and opens only validated discussion links',async () => {
+  const url = 'https://github.com/ork/sample/pull/18'
+  const q = {...explained,context:url+' '+url+' https://fake.test/t/ABC file:///tmp/test '+url+'?redirect=1'}
+  const {view,render} = await createPanel('Inbox',{decisions:[q]})
+  view.sync=assert.fail
+  const opened=[]
+  view.openReference=(_cx, link)=>opened.push(link)
+  render()
+  assert.ok(texts.includes('Konteks · '+q.context) && texts.includes(q.question))
+  assert.ok(texts.includes('Balas ke Claudia') && texts.includes('Pilih jawaban'))
+  assert.ok(!clicks.has('decision-link-1'))
+  clicks.get('decision-link-0')(null,{notify(){}})
+  assert.deepEqual(opened,[{source:'github',url}])
+})
+
+test('The Ideas folder does not sync or send on open, and Inbox chooses a useful starting message',async () => {
+  const {view,render} = await createPanel('Inbox',{decisions:[],ideas:[],items:[]})
+  view.sync=assert.fail
+  view.search=TextareaState.new({})
+  view.idea=TextareaState.new({})
+  render()
+  assert.ok(texts.includes('Belum ada percakapan'))
+  view.project='ui'
+  clicks.get('mail-ideas')(null,{notify(){}})
+  render()
+  assert.ok(!clicks.has('send-idea'))
+  clicks.get('show-global')(null,{notify(){}})
+  render()
+  assert.equal(view.mail.folder,'ideas')
+  assert.equal(view.project,'')
+  assert.ok(!clicks.has('send-idea'))
+  view.idea.set_value('Perbaiki laporan')
+  render()
+  assert.ok(clicks.has('send-idea'))
+  const waiting=await createPanel('Inbox',{decisions:[{...decision,status:'answered'},asked]})
+  waiting.render()
+  assert.ok(clicks.has('custom-lead') && !clicks.has('ask-lead'))
+})
+
+test('A refreshed Inbox cannot submit an option from a question that no longer occupies the reader',async () => {
+  const {view,render} = await createPanel('Inbox',{decisions:[decision]})
+  view.sync=assert.fail
+  render()
+  const stale = clicks.get('option-d-0')
+  view.data = dashboard(JSON.stringify({...JSON.parse(panel()),decisions:[leadQuestion,decision]}))
+  render()
+  stale(null,{notify(){}})
+  assert.ok(!view.choice && !clicks.has('option-d-0'))
+})
+
+test('Global QA questions identify the target in Inbox and Kanban, even with identical wording', async () => {
+  const decisions = ['talpha','tbeta'].map((qa_recheck_task_id,i) =>
+    ({...leadQuestion,id:'q'+i,qa_recheck_task_id}))
+  const {view,render} = await createPanel('Inbox',{decisions})
+  view.project = 'ui'
+  view.sync = assert.fail
+  const cx = {notify(){}}
+  render()
+  for (const [i,q] of decisions.entries()) {
+    clicks.get('mail-row-'+i)(null,cx)
+    render()
+    const target = 'Cek ulang QA · '+q.qa_recheck_task_id
+    assert.equal(texts.filter(s=>s===target).length,2)
+    assert.ok(labels.some(s=>s.includes(target)))
+    assert.ok(texts.includes('Koordinator global') && !clicks.has('related-'+q.id))
+    assert.deepEqual(filterData(view.data,'ui',q.qa_recheck_task_id).open,[q])
+  }
+  clicks.get('option-q1-0')(null,cx)
+  render()
+  const stale = clicks.get('answer-q1')
+  const changed = {...decisions[1],qa_recheck_task_id:'tother'}
+  view.data = dashboard(JSON.stringify({...JSON.parse(panel()),decisions:[changed]}))
+  stale(null,cx)
+  assert.equal(canAnswer(view.data,decisions[1],decisions[1].options[0]),false)
+  assert.throws(()=>dashboard(JSON.stringify({...JSON.parse(panel()),
+    decisions:[{...changed,qa_recheck_task_id:{}}]})),/Invalid dashboard/)
+  const board = await createPanel('Kanban',{decisions})
+  board.render()
+  for (const q of decisions) assert.ok(texts.includes('Cek ulang QA · '+q.qa_recheck_task_id))
+  board.view.search.value = ()=>'TBETA'
+  board.render()
+  assert.ok(clicks.has('question-q1') && !clicks.has('question-q0'))
+})
+
+test('Inbox follows the visible conversation after a search or project change and an external answer', async t => {
+  const old = exec
+  t.after(()=>{exec=old})
+  for (const filter of ['search','project']) {
+    const second = {...decision,id:'other',task_id:'tests',question:'Ulangi tes?'}
+    const data = {...JSON.parse(panel()),...named,decisions:[decision,second]}
+    const {view,render} = await createPanel('Inbox',data)
+    let pending
+    const cx = {notify(){},spawn(fn){pending=fn(cx)}}
+    const calls = []
+    exec = (_,args) => {
+      calls.push(args)
+      return {code:0,stdout:JSON.stringify(data)}
+    }
+    const refresh = async () => { view.sync(cx); await pending; render() }
+    await refresh()
+    assert.equal(view.mail.id,decision.id)
+    const stale = clicks.get('option-d-0')
+    if (filter === 'search') {
+      view.search.value = ()=>'Ulangi tes'
+      view.filterChanged()
+    } else {
+      clicks.get('projects')(null,cx)
+      render()
+      clicks.get('project-1')(null,cx)
+    }
+    render()
+    stale(null,cx)
+    assert.ok(!view.choice && clicks.has('ask-other'))
+    data.decisions[0] = {...decision,status:'answered',answer:'1'}
+    await refresh()
+    assert.deepEqual(view.mail,{folder:'open',id:'other'})
+    assert.ok(clicks.has('ask-other') && !texts.includes('Tidak ada hasil'))
+    data.decisions[1] = {...second,status:'answered',answer:'1'}
+    await refresh()
+    assert.deepEqual(view.mail,{folder:'answered',id:'other'})
+    assert.ok(texts.includes('Jawaban · Ya'))
+    assert.deepEqual(calls,Array(3).fill(['dashboard','--json']))
+  }
 })

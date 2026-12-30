@@ -1,4 +1,5 @@
 import json
+import tomllib
 from argparse import Namespace
 from unittest.mock import patch
 
@@ -143,13 +144,63 @@ class SkillRouting(Base):
             self.assertEqual(state["root"], str(self.root))
             self.assertNotIn("Verify the real artifact", str(state))
 
-    def test_launch_flags_disable_other_servers_including_pstack(self):
-        servers = [{"name": name, "enabled": True} for name in ("pstack_herdr", "other", "ork")]
-        with patch("ork.hc.subprocess.check_output", return_value=json.dumps(servers)):
-            args = hc.flags(self.s, self.s.lead())
-        self.assertIn("mcp_servers.pstack_herdr.enabled=false", args)
-        self.assertIn("mcp_servers.other.enabled=false", args)
-        self.assertTrue(any(x.startswith("mcp_servers.ork={") for x in args))
-        self.assertNotIn("mcp_servers.ork.enabled=false", args)
-        self.assertNotIn("bridge.py", str(args))
-        self.assertIn("multi_agent", args)
+    def test_launch_inherits_codex_tools_and_disables_only_multi_agent(self):
+        sid, _ = self.worker("QA")
+        for session in (self.s.lead(), self.s.binding(sid)):
+            with (
+                self.subTest(session=session["id"]),
+                patch.object(hc, "BROWSERS", {"installed": False}),
+                patch("ork.hc.subprocess.check_output", return_value="[]") as run,
+            ):
+                args = hc.flags(self.s, session)
+                run.assert_not_called()
+                self.assertEqual(args[:-1], ["--no-daemon", "--disable", "multi_agent", "-c"])
+                servers = tomllib.loads(args[-1])["mcp_servers"]
+                self.assertEqual(set(servers), {"ork"})
+                self.assertEqual(servers["ork"]["args"][-2:], ["mcp", session["id"]])
+                env = set(servers["ork"]["env_vars"])
+                self.assertTrue(
+                    env.isdisjoint(
+                        {"GH_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN"}
+                    )
+                )
+                config = {"SSH_AUTH_SOCK", "GH_CONFIG_DIR", "GLAB_CONFIG_DIR"}
+                if session["task_id"]:
+                    self.assertTrue(env.isdisjoint(config))
+                    self.assertEqual(servers["ork"]["tool_timeout_sec"], 100)
+                else:
+                    self.assertTrue(config <= env)
+                    self.assertEqual(servers["ork"]["tool_timeout_sec"], 360)
+
+    def test_qa_recheck_instructions_reach_both_roles(self):
+        _, worker = self.worker("QA")
+        for role, tools in (("coordinator", self.lead), ("worker", worker)):
+            with self.subTest(role=role):
+                prompt = hc.role_prompt(role)
+                self.assertIn("cocok 100%", prompt)
+                self.assertIn("qa_recheck_task_id", prompt)
+                self.assertIn("not_required", prompt)
+                self.assertIn("not_required", tools["request_decision"][0]["description"])
+
+    def test_tools_refresh_preserves_v8_inbox_support(self):
+        self.assertTrue(hc.RUNTIME.endswith("-qa2"))
+        self.assertTrue(hc.COORDINATOR_RUNTIME.endswith("-qa2-pr2"))
+        for runtime, current, inbox in (
+            ("worker-tools-v7", False, False),
+            ("worker-tools-v8", False, True),
+            ("worker-tools-v9", False, True),
+            ("worker-tools-v10-000000000000", False, True),
+            ("worker-tools-v10-000000000000-qa", False, True),
+            ("worker-tools-v9-qa-pr", False, True),
+            ("worker-tools-v10-000000000000-qa-pr", False, True),
+            (hc.RUNTIME.removesuffix("2"), False, True),
+            (hc.COORDINATOR_RUNTIME, False, True),
+            ("worker-tools-v10-invalid", False, False),
+            (hc.RUNTIME, True, True),
+        ):
+            with self.subTest(runtime=runtime):
+                data = {"labels": {"ork.access": "full", "ork.runtime": runtime}}
+                self.assertEqual(hc.current_runtime(data), current)
+                self.assertEqual(hc.supports_decision_threads(data), inbox)
+                del data["labels"]["ork.access"]
+                self.assertFalse(hc.supports_decision_threads(data))

@@ -119,7 +119,9 @@ def _sessions(s, live):
         row, d = _session(s, a, live)
         valid = row["verified"]
         row["launch_access"] = hc.launch_access(d) if valid else "unknown"
-        row["runtime_current"] = hc.current_runtime(d) if valid else None
+        row["runtime_current"] = (
+            hc.current_runtime(d, coordinator=not a["task_id"]) if valid else None
+        )
         if a["task_id"]:
             worker_refresh.describe(s, a, d, row)
             row.update(

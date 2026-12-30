@@ -2,15 +2,70 @@
 
 [Indeks dokumentasi](README.md) · [Panduan penggunaan](panduan-penggunaan.md) · [Backlog pengembangan](backlog.md)
 
-Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan pengujian 28–29 Desember 2026](verification.md). Perubahan setelahnya dicatat terpisah. Angka dan sesi pada bukti uji menggambarkan kondisi saat pengujian berlangsung.
+Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan pengujian 28–30 Desember 2026](verification.md). Perubahan setelahnya dicatat terpisah. Angka dan sesi pada bukti uji menggambarkan kondisi saat pengujian berlangsung.
 
 ## Perubahan setelah 1.7.0
+
+### Perbaikan verifikasi QA, pemasangan, pengiriman Git dan Inbox
+
+- **Bukti QA.** Setelah pengukuran dengan [server salinan gabungan](verifikasi-tugas.md#memeriksa-qa-dengan-hasil-prasyarat), hasil dari satu tugas tidak bisa meluluskan skenario yang sama. Perintah uji ulang mempertahankan `--server` dan, bila diperlukan, `--refine-from`. Ork juga memeriksa ulang isi, percobaan, revisi dan status tugas sesudah `HEAD` agar perubahan selama persiapan tidak membuat cek wajib yang keliru.
+- **Playwright MCP.** Pemasangan pertama membuat direktori data Ork dengan izin `0700`, termasuk saat `umask` bernilai `022`. [Pemasangan ulang](qa-browser.md#memulihkan-paket-playwright-mcp) memeriksa versi melalui CLI. Jika paket rusak, Ork menyiapkan pengganti dari lockfile dan menyimpan cadangan tanpa mengubah pilihan profil Chrome.
+- **Git.** Claudia memeriksa branch remote sebelum membuat commit dan memeriksanya lagi saat push. Jika nama berbenturan, [ganti nama branch draf](pengiriman-git.md#jika-nama-branch-berbenturan) dengan `change_pr_branch` atau `ork delivery rebranch`. Untuk draf `committed` yang memenuhi syarat, SHA dan branch lokal lama tetap tersedia.
+- **Inbox dan Kanban.** ID tugas membedakan pertanyaan cek ulang QA dari Claudia dan bisa dicari. Pilihan Inbox mengikuti pesan yang terlihat saat filter berubah. Jawaban atas pesan tersembunyi tidak memindahkan folder. [Gambar Inbox](inbox.png) kini menunjukkan enam folder dan dua pertanyaan dengan teks yang sama.
+
+Untuk memuat pemeriksaan QA dan alat pengiriman terbaru, [perbarui sesi lama saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan). Lihat [hasil dan batas pengujian](verification.md#regresi-qa-pemasangan-git-dan-inbox).
+
+### Claudia membuka PR dan MR setelah review akhir
+
+Untuk memindahkan tinjauan pengguna ke penyedia Git, Claudia kini bisa membuat branch serta commit, melakukan push dan membuka satu [PR GitHub atau MR GitLab](pengiriman-git.md) per proyek yang berubah tanpa meminta persetujuan pengiriman di Inbox. Claudia melaporkan tautan, branch dan SHA. Permintaan lokal saja, tugas lama tanpa arahan pengiriman dan draf yang dikelola operator tetap terpisah. Worker tidak mendapat alat ini. Penerapan ke sumber, persetujuan PR atau MR, merge dan deploy tidak termasuk.
+
+Alat `prepare_pr`, `pr_status` dan `publish_pr` memakai pemeriksaan hasil review dan pengiriman yang sama dengan `ork delivery`. Ork membatasi tujuan Claudia ke `origin`, memeriksa sesi, revisi, bukti dan SHA remote, serta menahan publikasi ulang jika hasil sebelumnya belum pasti. Saat menyiapkan draf, Ork menolak benturan nama branch lokal dan perintah di deskripsi MR. Peluncur meneruskan lokasi konfigurasi CLI dan soket agen SSH ke MCP Claudia. Penanda `-pr` memungkinkan [pembaruan Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) tanpa memulai ulang worker.
+
+Uji lokal dengan `python3 -B -m unittest tests.test_delivery.GitDelivery tests.test_startup` memakai Git dan remote bare sementara untuk memeriksa commit, push, pemulihan dan pencegahan duplikasi. Sesi terminal dan respons GitHub serta GitLab disimulasikan. Tidak ada PR atau MR yang diterbitkan ke penyedia.
+
+### QA browser dengan hasil prasyarat
+
+Pada tugas QA yang memperbarui acuan setelah implementasi DEV, browser perlu membuka aplikasi yang memuat kedua hasil. Sebelumnya, Ork membandingkan identitas server dengan isi salinan QA saja. Percobaan tambahan yang berhenti sebelum membuka halaman juga bisa menjadi penghambat wajib.
+
+[Pemeriksaan kesiapan](qa-browser.md#memeriksa-kesiapan-server) sekarang memeriksa respons `HEAD` sebelum mendaftarkan rencana langsung baru pada tugas tulis. Dengan [`ork qa --server`](qa-browser.md#menjalankan-server-untuk-salinan-gabungan), operator menjalankan perintah yang ditinjau pada salinan sementara. Ork memeriksa identitas aplikasi pada halaman dan respons Fetch/XHR. Identitas gabungan, hasil prasyarat dan isi tugas disimpan terpisah. Perubahan hasil prasyarat membuat bukti usang.
+
+Operator dapat [melanjutkan laporan QA terhambat](recovery.md#melanjutkan-laporan-blocked-pada-sesi-qa-yang-sama) dengan ID sesi dan cakupan yang sama. Untuk rencana langsung yang selalu gagal saat membuka halaman tanpa identitas build, [perincian sasaran tabel dan gulir](qa-browser.md#memperinci-rencana-yang-terhenti-saat-membuka-halaman) mempertahankan riwayat asli. Hanya hasil baru yang lulus dan masih sah yang menyelesaikan penghambat tersebut.
+
+Jalankan `python3 -B -m unittest tests.test_qa_preflight tests.test_qa_local tests.test_steer` dari lingkungan Playwright. Lihat [hasil uji lokal](verification.md#qa-browser-pada-salinan-gabungan).
+
+### Pengujian dan QA yang sudah cocok 100%
+
+Agar pengguna tidak perlu menyetujui pemeriksaan berulang, Claudia dan worker langsung melanjutkan laporan atau review ketika seluruh hasil cocok dengan kriteria dan bukti terkini lengkap. Untuk [pertanyaan cek ulang](kolaborasi.md#persetujuan-cek-ulang-pengujian-dan-qa) dengan `qa_recheck_task_id`, Ork memeriksa rencana dan laporan aktif sebelum membuat percakapan. Jika hasilnya `not_required`, tugas tetap berjalan tanpa jawaban buatan. Keputusan lain, cek manual wajib, tes gabungan dan penerapan tetap terpisah.
+
+Pada uji MCP dengan terminal dan agen simulasi, 12 perintah lokal membandingkan data contoh dengan acuan. Seluruhnya lulus. Worker dan Claudia menerima `not_required`, Inbox tetap kosong dan review selesai tanpa perubahan pada sumber. Pertanyaan aturan bisnis tetap masuk. Uji Playwright terpisah menjalankan browser lokal dengan worker simulasi.
+
+Sesi lama bisa [diperbarui saat siaga](recovery.md#pesan-dan-pembatalan). Jalankan `python3 -B -m unittest tests.test_verification tests.test_skill_routing tests.test_inbox tests.test_decision_threads` dengan Python yang memiliki Playwright. Periksa juga bukti usang, cek yang dilewati dan pertanyaan serupa untuk dua tugas.
+
+### Browser per worker dan Chrome dengan profil yang sudah login
+
+Untuk menjalankan browser interaktif dari Codex CLI di Herdr tanpa bergantung pada host Desktop, pemasang menyediakan [Playwright MCP](qa-browser.md#playwright-mcp-di-herdr) melalui `--playwright-mcp`. Peluncur v10 menambahkan `ork_browser` dengan sesi sementara per proses dan `ork_chrome` melalui Playwright Extension. Opsi `--chrome-profile` memilih folder profil. Di macOS, Chrome dapat membuka halaman persetujuan langsung saat izin untuk memeriksa folder profil terbatas.
+
+`ork doctor` menampilkan status instalasi. Sesi yang sudah berjalan tetap aktif dan bisa diperbarui saat siaga. [Uji langsung di Herdr](verification.md#playwright-mcp-di-herdr) membuktikan isolasi Browser antarsesi. Setelah pengguna mengizinkan Playwright Extension, worker juga berhasil membuka halaman dan mengeklik tombol pada profil Chrome yang sudah ada. Tidak ada perubahan pada pemeriksaan QA wajib atau konfigurasi Codex global.
+
+### Diagnosis akses browser dari terminal Herdr
+
+[Uji pembanding](verification.md#perbandingan-akses-browser-pada-30-desember-2026) menunjukkan bahwa kedua peramban dapat dikendalikan dari Desktop, sementara Codex CLI di Herdr gagal menemukan host meski dijalankan tanpa Ork. [Panduan QA](qa-browser.md#memilih-browser-di-herdr) menjelaskan cara memilih antara pengujian lokal oleh worker, percakapan Desktop dan integrasi MCP terpisah. Pemeriksaan ini tidak mengubah peluncur atau izin akses peramban.
+
+### Inbox dan Kanban di bilah atas serta alat Codex per sesi
+
+Untuk membaca pesan dan membandingkan pekerjaan tanpa memperlebar sidebar, [Inbox dan Kanban](panduan-penggunaan.md#inbox-dan-kanban-di-bilah-atas) kini dibuka dari dua tombol di sebelah **Ork**. Sidebar menyimpan **Board**, **History** dan **Monitor**. Inbox memakai tiga kolom dengan folder, daftar dan isi percakapan. Pertanyaan yang membutuhkan jawaban pengguna dipisahkan dari pertanyaan untuk agen. Ide dan referensi punya folder sendiri. Perubahan pesan, percobaan tugas atau revisi diperiksa sebelum mengirim keputusan. Sinkronisasi konektor dari panel tetap memerlukan klik **Sinkronkan**.
+
+Kanban menampilkan **Antrean**, **Perlu dijawab**, **Dikerjakan** dan **Selesai** dalam urutan tetap, termasuk saat kosong. Menunggu tanggapan agen tidak menambah angka pertanyaan pengguna. Pertanyaan Claudia tanpa tugas dapat dibuka dari Kanban. Pengelompokan ini tidak mengubah status tugas yang disimpan.
+
+Peluncur `worker-tools-v9` hanya menonaktifkan `multi_agent` agar Claudia tetap mengatur worker melalui Ork. [Aplikasi, plugin dan server MCP](pstack.md#aplikasi-plugin-dan-server-mcp-codex) mengikuti konfigurasi Codex CLI. Sesi Full Access v8 tetap bisa menerima diskusi Inbox sebelum [pembaruan saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan). Proses sinkronisasi baca-saja tetap terpisah.
+
+[Hasil pengujian](verification.md#inbox-kanban-dan-alat-codex-di-herdr) membedakan percobaan langsung di Herdr dan simulasi. Computer Use dapat membaca Calculator. Browser Use dan Chrome Use berhenti karena host peramban tidak tersedia. [Bukti tampilan tiga kolom](../design-qa.md) memakai data contoh.
 
 ### Diskusi dan konfirmasi di Inbox serta bagian sidebar yang bisa dilipat
 
 Sebelumnya hanya worker yang dapat membuat pertanyaan terstruktur. Jawaban harus diteruskan oleh Claudia. Kini [Claudia dan worker meminta konfirmasi pekerjaan di Inbox](kolaborasi.md#keputusan-pengguna-di-inbox), termasuk saat Claudia belum membuat tugas. **Tanya lagi** menyimpan pertanyaan dan balasan di percakapan yang sama. **Konfirmasi & lanjutkan** menyimpan satu pilihan atau jawaban sendiri dan memberi tahu agen asal. Diskusi tidak mengubah instruksi worker. Tanda terima agen membedakan **Diputuskan** dari **Dilanjutkan**. Dialog izin Codex tetap muncul di terminalnya.
 
-Sesi baru memakai `worker-tools-v8`. Ork memisahkan antrean diskusi dari pemberitahuan lama agar MCP versi sebelumnya tidak salah menerimanya. Setiap balasan diperiksa terhadap pemilik percakapan dan revisi terbaru. Ork menyimpan acuan pemulihan Claudia sebelum menutup terminalnya. [Panduan pemulihan](recovery.md#pesan-dan-pembatalan) menjelaskan pemeriksaan pesan yang belum pasti.
+Saat diskusi diperkenalkan, sesi baru memakai `worker-tools-v8`. Ork memisahkan antrean diskusi dari pemberitahuan lama agar MCP versi sebelumnya tidak salah menerimanya. Setiap balasan diperiksa terhadap pemilik percakapan dan revisi terbaru. Ork menyimpan acuan pemulihan Claudia sebelum menutup terminalnya. [Panduan pemulihan](recovery.md#pesan-dan-pembatalan) menjelaskan pemeriksaan pesan yang belum pasti.
 
 Di [Explorer dan panel Ork](panduan-penggunaan.md#melipat-bagian-sidebar), klik judul bertanda panah untuk membuka atau melipat bagian. Panel mempertahankan pilihan selama dimuat. **PUTUSAN** dan angka Inbox hanya menghitung pertanyaan yang menunggu pengguna. Sinkronisasi layanan luar dari panel tetap memerlukan klik.
 

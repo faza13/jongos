@@ -6,7 +6,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from ork import changes, delivery, hc, jobs
+from ork import changes, delivery, hc, jobs, mcp
 from ork.store import Store, git
 from tests.test_store import Base
 
@@ -523,3 +523,341 @@ class GitDelivery(Base):
             self.call("push", commit["revision"])
         self.assertEqual(self.call("show")["state"], "committed")
         self.assertEqual(git(self.bare, "branch", "--list", "review"), "")
+
+    def claudia(self):
+        with patch.object(hc, "launch", side_effect=lambda s, a: a):
+            lead = hc.start(self.s, self.home, "Kirim hasil R1 untuk ditinjau")
+        tools = mcp.tools(self.s, lead["id"])
+        self.assertEqual(
+            set(tools["prepare_pr"][0]["inputSchema"]["properties"]),
+            {"request_id", "project", "title", "body", "message", "branch", "target"},
+        )
+        self.assertEqual(
+            set(tools["publish_pr"][0]["inputSchema"]["properties"]),
+            {"request_id", "project", "revision"},
+        )
+        self.assertEqual(
+            set(tools["change_pr_branch"][0]["inputSchema"]["required"]),
+            {"request_id", "project", "revision", "branch"},
+        )
+
+        def call(name, **kwargs):
+            if name == "prepare_pr":
+                kwargs.setdefault("title", "fix(api): status")
+                kwargs.setdefault("body", "Perbaiki status. Tes lokal lulus.")
+            return tools[name][1](request_id="R1", project="api", **kwargs)
+
+        return call
+
+    def test_pr_tools_are_coordinator_only_and_require_a_supported_origin(self):
+        task = self.report()
+        worker = mcp.tools(self.s, self.s.task(task["id"])["attempt_id"])
+        self.assertTrue(
+            {"prepare_pr", "pr_status", "publish_pr", "change_pr_branch"}.isdisjoint(worker)
+        )
+        self.review(task)
+        call = self.claudia()
+        with self.assertRaises(ValueError):
+            call("prepare_pr")
+        self.remote()
+        with self.assertRaises(ValueError):
+            call("prepare_pr")
+        self.assertEqual(self.network, [])
+        self.assertEqual(self.posts, [])
+
+    def test_claudia_requires_public_text_before_any_git_delivery(self):
+        self.remote("git@github.com:tim/api.git")
+        self.review(self.report())
+        call = self.claudia()
+        for field in ("title", "body", "message"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "kredensial"):
+                call("prepare_pr", **{field: "token=contoh-rahasia"})
+        for field in ("title", "body"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                call("prepare_pr", **{field: None})
+        self.assertEqual(call("pr_status")["state"], "missing")
+        self.assertEqual(git(self.api, "branch", "--list", "ork/R1-api"), "")
+        self.assertEqual(self.network, [])
+        self.assertEqual(self.posts, [])
+
+    def test_claudia_can_correct_a_collision_or_gitlab_command_before_saving(self):
+        self.remote("git@gitlab.com:tim/api.git")
+        self.review(self.report())
+        call = self.claudia()
+        git(self.api, "branch", "ork/R1-api")
+        for branch in ("ork/R1-api", "ork", "ork/R1-api/sub"):
+            with self.subTest(branch=branch), self.assertRaisesRegex(ValueError, "Branch lokal"):
+                call("prepare_pr", branch=branch)
+        for command in ("/merge", "  /approve", "Catatan\r\n/assign @contoh"):
+            with self.subTest(command=command), self.assertRaisesRegex(ValueError, "perintah"):
+                call("prepare_pr", branch="ork/status", body=command)
+        self.assertEqual(call("pr_status")["state"], "missing")
+        draft = call("prepare_pr", branch="ork/status", body="Periksa rute `/status`.")
+        self.assertEqual(draft["state"], "draft")
+        self.assertEqual(git(self.api, "rev-parse", "ork/R1-api"), self.base)
+        self.assertEqual(self.network, [])
+        self.assertEqual(self.posts, [])
+
+    def test_remote_only_collision_keeps_draft_and_accepts_reviewed_replacement(self):
+        self.remote("git@github.com:tim/api.git")
+        self.review(self.report())
+        call = self.claudia()
+        draft = call("prepare_pr")
+        git(self.bare, "branch", draft["branch"], self.base)
+        with self.assertRaisesRegex(ValueError, "Branch remote"):
+            call("publish_pr", revision=1)
+        self.assertEqual(call("pr_status"), draft)
+        self.assertEqual(git(self.api, "branch", "--list", draft["branch"]), "")
+        self.assertEqual([cmd for cmd in self.network if "push" in cmd], [])
+        self.assertFalse(self.posts)
+        for rev in (True, 0, 2):
+            with self.subTest(rev=rev), self.assertRaises(ValueError):
+                call("change_pr_branch", revision=rev, branch="ork/new")
+        for branch in (self.target, "refs/heads/x", "ork", draft["branch"] + "/sub"):
+            with self.subTest(branch=branch), self.assertRaises(ValueError):
+                call("change_pr_branch", revision=1, branch=branch)
+        self.assertEqual(call("pr_status"), draft)
+        edited = call("change_pr_branch", revision=1, branch="ork/new")
+        self.assertEqual(edited, draft | {"branch": "ork/new", "revision": 2})
+        self.assertEqual(git(self.api, "branch", "--list", "ork/new"), "")
+        with self.assertRaises(ValueError):
+            call("publish_pr", revision=1)
+        self.response = {"html_url": "https://github.com/tim/api/pull/17"}
+        result = call("publish_pr", revision=2)
+        self.assertEqual(result["state"], "published")
+        self.assertEqual(git(self.bare, "rev-parse", draft["branch"]), self.base)
+        self.assertEqual(git(self.bare, "rev-parse", "ork/new"), result["commit_sha"])
+        self.assertEqual(sum("push" in cmd for cmd in self.network), 1)
+        self.assertEqual(len(self.posts), 1)
+        with self.assertRaises(ValueError):
+            call("change_pr_branch", revision=result["revision"], branch="ork/another")
+
+    def test_collision_after_preflight_recovers_same_commit_without_replacing_branches(self):
+        self.remote("git@gitlab.com:tim/api.git")
+        self.review(self.report())
+        call = self.claudia()
+        draft = call("prepare_pr")
+        read = delivery._remote_refs
+
+        def concurrent_branch(*args):
+            refs = read(*args)
+            if len(self.network) == 1:
+                git(self.bare, "branch", "ork", self.base)
+            return refs
+
+        with (
+            patch.object(delivery, "_remote_refs", side_effect=concurrent_branch),
+            self.assertRaisesRegex(ValueError, "Branch remote"),
+        ):
+            call("publish_pr", revision=1)
+        saved = call("pr_status")
+        self.assertEqual(saved["state"], "committed")
+        sha = saved["commit_sha"]
+        with self.assertRaises(ValueError):
+            call("change_pr_branch", revision=saved["revision"], branch="ork/new")
+        edited = call("change_pr_branch", revision=saved["revision"], branch="fix/status")
+        self.assertEqual(edited, saved | {"branch": "fix/status", "revision": 3})
+        self.assertEqual(git(self.api, "rev-parse", draft["branch"]), sha)
+        self.assertEqual(git(self.api, "rev-parse", "fix/status"), sha)
+        self.assertEqual(git(self.api, "rev-parse", "HEAD"), self.base)
+        self.assertFalse(any("push" in cmd for cmd in self.network))
+        self.assertFalse(self.posts)
+        self.response = {"web_url": "https://gitlab.com/tim/api/-/merge_requests/5", "sha": sha}
+        result = call("publish_pr", revision=edited["revision"])
+        self.assertEqual(result["commit_sha"], sha)
+        self.assertEqual(git(self.bare, "rev-parse", "fix/status"), sha)
+        self.assertEqual(git(self.bare, "rev-parse", "ork"), self.base)
+        self.assertEqual(sum("push" in cmd for cmd in self.network), 1)
+        self.assertEqual(len(self.posts), 1)
+
+    def test_cli_rebranch_requires_actual_collision_and_unchanged_local_ref(self):
+        self.remote()
+        self.review(self.report())
+        self.call("draft", "--branch", "review")
+        saved = self.call("commit", 1)
+        action = ("rebranch", 2, "--branch", "replacement")
+        with self.assertRaisesRegex(ValueError, "Tidak ada benturan"):
+            self.call(*action)
+        git(self.bare, "fetch", "-q", str(self.api), "refs/heads/review:refs/heads/review")
+        with self.assertRaisesRegex(ValueError, "commit sudah terkirim"):
+            self.call(*action)
+        git(self.bare, "update-ref", "refs/heads/review", self.base)
+        git(self.api, "update-ref", "refs/heads/review", self.base)
+        with self.assertRaisesRegex(ValueError, "Branch lokal berbeda"):
+            self.call(*action)
+        self.assertEqual(git(self.api, "branch", "--list", "replacement"), "")
+        git(self.api, "update-ref", "refs/heads/review", saved["commit_sha"])
+        result = self.call(*action)
+        self.assertEqual(result, saved | {"branch": "replacement", "revision": 3})
+        self.assertEqual(git(self.api, "rev-parse", "review"), saved["commit_sha"])
+        self.assertEqual(git(self.api, "rev-parse", "replacement"), saved["commit_sha"])
+        self.assertFalse(any("push" in cmd for cmd in self.network))
+
+    def test_remote_preflight_rechecks_draft_after_operator_takes_over(self):
+        self.remote("git@github.com:tim/api.git")
+        self.review(self.report())
+        call = self.claudia()
+        draft = call("prepare_pr")
+        read = delivery._remote_refs
+
+        def takeover(*args):
+            refs = read(*args)
+            self.call("edit", draft["revision"], "--body", "Draf operator")
+            return refs
+
+        with (
+            patch.object(delivery, "_remote_refs", side_effect=takeover),
+            self.assertRaisesRegex(ValueError, "terminal kontrol"),
+        ):
+            call("publish_pr", revision=1)
+        edited = call("pr_status")
+        self.assertEqual(edited["state"], "draft")
+        self.assertNotIn("prepared_by", edited)
+        with self.assertRaisesRegex(ValueError, "terminal kontrol"):
+            call("change_pr_branch", revision=edited["revision"], branch="fix/status")
+        self.assertEqual(git(self.api, "branch", "--list", draft["branch"]), "")
+        self.assertEqual(len(self.network), 1)
+        self.assertFalse(self.posts)
+
+    def test_claudia_publishes_reviewed_github_pr_once(self):
+        self.remote("git@github.com:tim/api.git")
+        call = self.claudia()
+        self.assertEqual(call("pr_status")["state"], "missing")
+        with self.assertRaises(ValueError):
+            call("publish_pr", revision=1)
+        task = self.report()
+        with self.assertRaises(ValueError):
+            call("prepare_pr")
+        self.review(task)
+        draft = call(
+            "prepare_pr", message="Perbaiki status", branch="ork/status", target=self.target
+        )
+        self.assertEqual(draft["state"], "draft")
+        self.assertEqual(draft, call("pr_status"))
+        self.assertEqual(draft["remote"], "origin")
+        self.assertEqual(self.network, [])
+        self.assertEqual(git(self.api, "branch", "--list", "ork/status"), "")
+        self.response = {"html_url": "https://github.com/tim/api/pull/42"}
+        published = call("publish_pr", revision=draft["revision"])
+        self.assertEqual(published["state"], "published")
+        self.assertEqual(published["url"], self.response["html_url"])
+        self.assertEqual(published, call("pr_status"))
+        sha = published["commit_sha"]
+        self.assertEqual(git(self.bare, "rev-parse", "refs/heads/ork/status"), sha)
+        self.assertEqual(git(self.bare, "rev-parse", self.target), self.base)
+        self.assertEqual(git(self.bare, "log", "-1", "--pretty=%B", sha), "Perbaiki status")
+        self.assertEqual(git(self.bare, "show", sha + ":states.json"), "hasil")
+        self.assertEqual(git(self.api, "rev-parse", "HEAD"), self.base)
+        self.assertEqual(git(self.api, "status", "--porcelain"), "")
+        self.assertFalse(self.s.rows("SELECT * FROM decisions"))
+        replay = call("publish_pr", revision=draft["revision"])
+        self.assertEqual(replay, published)
+        self.assertEqual(sum("push" in cmd for cmd in self.network), 1)
+        [(cmd, payload)] = self.posts
+        self.assertEqual(cmd[:2], ["gh", "api"])
+        self.assertIn("repos/tim/api/pulls", cmd)
+        self.assertEqual(
+            payload,
+            {
+                "head": "ork/status",
+                "base": self.target,
+                "title": draft["title"],
+                "body": draft["body"],
+            },
+        )
+
+    def test_claudia_resumes_gitlab_mr_without_pushing_twice(self):
+        self.remote("https://gitlab.com/tim/sub/api.git")
+        self.review(self.report())
+        call = self.claudia()
+        draft = call("prepare_pr")
+        with (
+            patch.object(delivery, "_publish", side_effect=FileNotFoundError("glab")),
+            self.assertRaises(ValueError),
+        ):
+            call("publish_pr", revision=draft["revision"])
+        pushed = call("pr_status")
+        self.assertEqual(pushed["state"], "pushed")
+        self.assertFalse(self.posts)
+        self.response = {
+            "web_url": "https://gitlab.com/tim/sub/api/-/merge_requests/12",
+            "sha": pushed["commit_sha"],
+        }
+        result = call("publish_pr", revision=pushed["revision"])
+        self.assertEqual(result["state"], "published")
+        self.assertEqual(result["url"], self.response["web_url"])
+        self.assertEqual(result["commit_sha"], pushed["commit_sha"])
+        self.assertEqual(sum("push" in cmd for cmd in self.network), 1)
+        [(cmd, payload)] = self.posts
+        self.assertEqual(cmd[:2], ["glab", "api"])
+        self.assertIn("projects/tim%2Fsub%2Fapi/merge_requests", cmd)
+        self.assertEqual(payload["description"], draft["body"])
+        self.assertEqual(payload["source_branch"], draft["branch"])
+        self.assertEqual(payload["target_branch"], self.target)
+
+    def test_claudia_does_not_retry_uncertain_publication(self):
+        self.remote("git@github.com:tim/api.git")
+        self.review(self.report())
+        call = self.claudia()
+        draft = call("prepare_pr")
+        self.response = {"html_url": "https://github.com/tim/lain/pull/1"}
+        with self.assertRaises(ValueError):
+            call("publish_pr", revision=draft["revision"])
+        saved = call("pr_status")
+        self.assertEqual(saved["state"], "uncertain")
+        with self.assertRaises(ValueError):
+            call("publish_pr", revision=saved["revision"])
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(sum("push" in cmd for cmd in self.network), 1)
+
+    def test_claudia_rejects_stale_revision_and_changed_evidence_before_commit(self):
+        self.remote("git@github.com:tim/api.git")
+        task = self.report()
+        self.review(task)
+        call = self.claudia()
+        draft = call("prepare_pr")
+        with self.assertRaises(ValueError):
+            call("publish_pr", revision=draft["revision"] + 1)
+        (Path(task["checkout"]) / "states.json").write_text("berubah")
+        with self.assertRaises(ValueError):
+            call("publish_pr", revision=draft["revision"])
+        self.assertEqual(git(self.api, "branch", "--list", draft["branch"]), "")
+        self.assertFalse(self.network)
+        self.assertFalse(self.posts)
+
+    def test_claudia_cannot_publish_cli_draft(self):
+        self.remote("git@github.com:tim/api.git")
+        self.review(self.report())
+        draft = self.call("draft")
+        call = self.claudia()
+        with self.assertRaises(ValueError):
+            call("publish_pr", revision=draft["revision"])
+        self.assertEqual(self.call("show"), draft)
+        self.assertFalse(self.network)
+        self.assertFalse(self.posts)
+
+    def test_replaced_claudia_cannot_commit_with_cached_mcp_tools(self):
+        self.remote("git@github.com:tim/api.git")
+        self.review(self.report())
+        stale = self.claudia()
+        draft = stale("prepare_pr")
+        hc.retire(self.s, self.s.lead())
+        current = self.claudia()
+        with self.assertRaises(ValueError):
+            stale("publish_pr", revision=draft["revision"])
+        self.assertEqual(current("pr_status"), draft)
+        self.assertEqual(git(self.api, "branch", "--list", draft["branch"]), "")
+        self.assertFalse(self.network)
+        self.assertFalse(self.posts)
+
+    def test_cli_edit_revokes_claudia_publication_even_with_latest_revision(self):
+        self.remote("git@github.com:tim/api.git")
+        self.review(self.report())
+        call = self.claudia()
+        draft = call("prepare_pr")
+        edited = self.call("edit", draft["revision"], "--body", "Draf operator")
+        with self.assertRaises(ValueError):
+            call("publish_pr", revision=edited["revision"])
+        self.assertEqual(self.call("show"), edited)
+        self.assertFalse(self.network)
+        self.assertFalse(self.posts)

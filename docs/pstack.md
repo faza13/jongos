@@ -28,16 +28,30 @@ Semua sesi baru menerima bagian **Principles** dari `poteto-mode` dan isi `princ
 | DATA | `principle-model-the-domain` |
 | DEV | `architect` |
 
-Panduan awal tidak membatasi pilihan selanjutnya. Misalnya, worker FE dapat membaca `playbooks/investigation` untuk menelusuri masalah dan `principle-fix-root-causes` untuk mencari penyebabnya. Pemilihan tambahan dilakukan oleh Codex berdasarkan konteks. Skill Codex di luar katalog PStack tetap bergantung pada lingkungan agen. Ork tidak mengaktifkan plugin global.
+Panduan awal tidak membatasi pilihan selanjutnya. Misalnya, worker FE dapat membaca `playbooks/investigation` untuk menelusuri masalah dan `principle-fix-root-causes` untuk mencari penyebabnya. Pemilihan tambahan dilakukan oleh Codex berdasarkan konteks.
+
+## Aplikasi, plugin dan server MCP Codex
+
+Saat memulai atau memperbarui Claudia dan worker, Ork menambahkan server MCP `ork` untuk sesi itu dan hanya menonaktifkan fitur `multi_agent`. Aplikasi, plugin, skill dan server MCP lain mengikuti konfigurasi Codex CLI di folder kerja masing-masing. Ork tidak memasang plugin atau mengaktifkan layanan yang dinonaktifkan. Daftar alat dapat berbeda antaragen dan bergantung pada dukungan CLI, izin serta koneksi akun.
+
+Untuk melihat alat yang dimuat, ketik `/mcp` di tab Codex saat agen siaga. Cari server `ork` dan periksa layanan yang kamu perlukan. Ketik `/plugins` untuk memeriksa plugin Codex. Perintah `ork tools` di terminal kontrol hanya menampilkan sumber sinkronisasi Inbox.
+
+Jika [Playwright MCP](qa-browser.md#playwright-mcp-di-herdr) dipasang, daftar ini juga memuat `ork_browser` dan `ork_chrome`. Claudia dan worker diarahkan memakai `ork_browser` untuk penjelajahan biasa. Minta Chrome secara eksplisit untuk menggunakan akun yang sudah login. Setujui koneksi Playwright Extension hanya untuk sesi yang diminta. Bila profil tidak terhubung, agen harus melaporkan kendala dan mempertahankan profil pilihan. Pemeriksaan QA yang diwajibkan oleh tugas tetap berlaku.
+
+Contoh permintaan bila Context7 tersedia pada worker
+
+> Di proyek latihan, minta worker DOCS memakai Context7 untuk membaca dokumentasi Python tentang `tomllib`. Ringkas cara membaca konfigurasi dari teks tanpa mengubah file atau mengirim isi proyek.
+
+Worker melaporkan hasil atau kendala akses. Agen hanya boleh membaca sumber eksternal yang diminta dan diizinkan. Ketersediaan alat tidak memperluas izin menulis, menerbitkan hasil atau mengakses produksi.
 
 ## Cara kerja MCP
 
 1. Claudia memanggil `status`. Worker memanggil `assignment` lalu `ack`. Respons MCP memuat `pstack.skills`, `pstack.playbooks`, isi panduan di `pstack.auto_loaded` dan nama panduan awal yang gagal dibaca di `pstack.missing`. Daftar ini berasal dari instalasi lokal, terpisah dari referensi tiket dan isi proyek.
-2. Panggilan berulang dalam proses MCP yang sama mengembalikan nama di `already_sent` jika isi panduan masih sama. Worker menerima isi lengkap lagi saat revisi tugas berubah. Arahan baru tetap melalui `steer`. Untuk setiap konfirmasi pekerjaan, Claudia dan worker memakai [diskusi Inbox](kolaborasi.md#keputusan-pengguna-di-inbox) lewat `request_decision`. Ork meneruskan keputusan akhir secara otomatis.
+2. Panggilan berulang dalam proses MCP yang sama mengembalikan nama di `already_sent` jika isi panduan masih sama. Worker menerima isi lengkap lagi saat revisi tugas berubah. Arahan baru tetap melalui `steer`. Claudia dan worker memakai [diskusi Inbox](kolaborasi.md#keputusan-pengguna-di-inbox) lewat `request_decision` bila perlu keputusan pengguna. Jika [pengujian dan QA sudah cocok 100%](kolaborasi.md#persetujuan-cek-ulang-pengujian-dan-qa), agen melanjutkan tanpa meminta persetujuan cek ulang. Ork meneruskan keputusan akhir secara otomatis.
 3. Kedua peran dapat memanggil `pstack_read` di server `ork` dengan argumen seperti `{"name":"playbooks/investigation"}` atau `{"name":"architect"}`. Alat ini hanya membaca Markdown dari katalog lokal. Nama file bebas, symlink, file dengan tautan keras tambahan dan dokumen di atas 48 KiB ditolak. Panduan yang gagal dibaca tidak memberikan izin tambahan.
 4. Ork mengambil aturan pemilihan prinsip dari Poteto Mode. Untuk `swarm`, Ork memakai langkah perencanaan dan pelaporan serta menyesuaikan pelaksanaan dengan `create_task`, `schedule`, `report`, `review_dependency` dan `review`. Panduan lain dapat memuat perintah untuk lingkungan lain. Agen harus mengikuti aturan Ork dan proyek, termasuk batas mode, daftar file, Inbox dan tes gabungan.
 
-Dari sisi agen, hanya Claudia dapat menugaskan worker. Pengguna juga dapat menjadwalkan [workflow](workflow.md). Ork menjadwalkan reviewer independen untuk tugas yang mengaktifkan [review kode otomatis](review.md). Ork tidak menjalankan launcher PStack, memuat MCP `pstack_herdr` atau mengaktifkan subagent Codex. Sinkronisasi Inbox tetap berjalan melalui [proses konektor terpisah](connectors.md). Ork tidak menerapkan perubahan ke sumber, commit, push atau deploy secara otomatis. Proses Codex tetap memakai [Full Access](../README.md#full-access).
+Dari sisi agen, hanya Claudia dapat menugaskan worker. Pengguna juga dapat menjadwalkan [workflow](workflow.md). Ork menjadwalkan reviewer independen untuk tugas yang mengaktifkan [review kode otomatis](review.md). Semua penugasan agen tetap melalui MCP `ork`. Instruksi Ork melarang penggunaan launcher PStack, MCP `pstack_herdr`, subagent Codex atau alat lain untuk mendelegasikan pekerjaan, sekalipun alatnya tersedia. Sinkronisasi Inbox tetap berjalan melalui [proses konektor terpisah](connectors.md). Setelah review akhir, hanya Claudia yang mendapat alat MCP untuk [membuat branch dan commit, melakukan push serta membuka PR atau MR](pengiriman-git.md). Penerapan ke sumber, persetujuan PR atau MR, merge dan deploy tetap di luar alur ini. Proses Codex tetap memakai [Full Access](../README.md#full-access).
 
 ## Periksa instalasi dan sesi
 
@@ -48,7 +62,7 @@ Jalankan `ork doctor`. Pada bagian `pstack`, periksa `available`, direktori `roo
 | `pstack.available=false` | Baca `reason`. Pastikan instalasi lokal PStack tepercaya tersedia di `~/.local/share/pstack-herdr/upstream/skills` dan `poteto-mode/SKILL.md` memiliki bagian `## Principles`. Ork tetap berjalan tanpa panduan PStack. |
 | Panduan tertentu hilang atau tidak terbaca | Periksa file skill atau playbook di instalasi PStack. Agen melanjutkan pekerjaan dalam batas tugas dan menyebutkan keterbatasan yang relevan. Katalog dibaca kembali saat permintaan MCP berikutnya. |
 | `coordinator.runtime_current=false` | Simpan draf dan tunggu Claudia siaga. Pilih **Board → Perbarui Claudia → Lanjutkan** atau jalankan `ork start --refresh` untuk melanjutkan percakapan dengan alat terbaru. |
-| `workers[].runtime_current=false` | Worker lama mempertahankan instruksi dan alat sebelumnya. Biarkan tugasnya selesai. Worker yang diluncurkan setelah pembaruan mendapat panduan baru. |
+| `workers[].runtime_current=false` | Worker lama mempertahankan instruksi dan alat sebelumnya. Saat worker siaga, pilih [Perbarui worker → Lanjutkan](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) untuk memuat alat terbaru. |
 | `runtime_current=null` | Identitas sesi belum terverifikasi. Ikuti [panduan pemulihan](recovery.md). |
 
 `pstack --doctor` memeriksa instalasi PStack mandiri. Ork memakai file panduannya secara langsung. Tidak ada perubahan pada konfigurasi PStack atau MCP global.

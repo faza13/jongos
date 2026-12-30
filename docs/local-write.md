@@ -26,6 +26,8 @@ Untuk tugas yang saling bergantung dalam satu permintaan, Claudia memeriksa lapo
 
 Review sementara juga memungkinkan pengguna melepas sesi siaga ketika tugas tulis lain dalam permintaan yang sama masih antre. Ork mempertahankan hasil di salinan semula. Status tugas tetap `review` dan konfirmasi tes gabungan tetap wajib untuk beberapa tugas tulis.
 
+Untuk [QA dengan server sementara](qa-browser.md#menjalankan-server-untuk-salinan-gabungan), operator dapat menguji hasil tugas aktif bersama hasil tulis prasyarat yang terikat review dari proyek dan permintaan yang sama. Ork membuat salinan terpisah dan memeriksa ulang bukti prasyarat saat memeriksa kelulusan. Izin file worker tetap sama. Bila worker QA sudah melapor `BLOCKED`, [lanjutkan tugas di sesi aktif](recovery.md#melanjutkan-laporan-blocked-pada-sesi-qa-yang-sama) setelah memeriksa hasilnya.
+
 ## Tugas tulis lama tanpa daftar file
 
 Jika sesi sudah memakai alat terbaru, Claudia dapat melanjutkan tugas tulis yang diminta pengguna. Kolom `approval=needs_scope` pada status menunjukkan data yang belum lengkap. Claudia menentukan file, lalu memanggil MCP `dispatch` dengan `task_id`, `revision` dan `paths`. Contoh argumen untuk tugas dokumentasi yang sudah terdaftar
@@ -51,7 +53,7 @@ Untuk beberapa tugas tulis, [jalankan tes otomatis](tes-gabungan.md) lewat `ork 
 
 ## Menyiapkan pengiriman
 
-Untuk proyek Git setelah review akhir, jalankan `ork delivery draft R1 api` dengan ID permintaan dan alias yang benar. Pertahankan salinan sampai pengiriman selesai karena Ork memeriksa bukti lagi. [Panduan pengiriman Git](pengiriman-git.md) menjelaskan cara menyunting draf dan menentukan waktu commit, push serta penerbitan PR atau MR.
+Untuk proyek Git yang didukung, sesudah review akhir Claudia membuat branch dan commit dari salinan yang sudah ditinjau, melakukan push dan membuka PR atau MR. Pertahankan salinan sampai pengiriman selesai karena Ork memeriksa bukti lagi. Branch aktif, indeks dan file kerja sumber tetap utuh. Jika ingin mengirim sendiri, minta Claudia berhenti setelah review lokal lalu gunakan `ork delivery draft R1 api`. [Panduan pengiriman Git](pengiriman-git.md) menjelaskan kedua alur.
 
 ## Git worktree
 

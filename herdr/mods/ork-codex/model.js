@@ -1,12 +1,12 @@
 // One dashboard revision is the source for every screen and for action targets.
-export const lanes = [
-  { key: "attention", label: "Perlu perhatian", tone: "blocked" },
-  { key: "active", label: "Berjalan", tone: "working" },
-  { key: "queue", label: "Antrean", tone: "muted" },
-  { key: "done", label: "Selesai", tone: "done" },
-  { key: "other", label: "Lainnya", tone: "muted" },
-];
+const queue = { key: "queue", label: "Antrean", tone: "muted" };
+const attention = { key: "attention", label: "Perlu dijawab", tone: "blocked" };
+const active = { key: "active", label: "Dikerjakan", tone: "working" };
+const done = { key: "done", label: "Selesai", tone: "done" };
+export const lanes = [queue, attention, active, done];
 
+export const needsReply = q => q.status === "open" && q.phase !== "waiting_agent";
+export const qaTarget = q => q.qa_recheck_task_id ? "Cek ulang QA · " + q.qa_recheck_task_id : "";
 const states = {
   attention: "blocked waiting waiting_user waiting_decision needs_input needs_decision awaiting_decision paused failed error issues stuck",
   active: "running active working assigned dispatched starting in_progress review reviewing verifying testing implementing",
@@ -53,7 +53,7 @@ export function agentName(row, fallback) {
 
 export function lane(state) {
   const name = key(state);
-  return lanes.find(l => states[l.key]?.split(" ").includes(name)) ?? lanes[4];
+  return lanes.find(l => states[l.key]?.split(" ").includes(name)) ?? active;
 }
 
 const record = v => v && typeof v === "object" && !Array.isArray(v);
@@ -62,6 +62,7 @@ const validId = v => Number.isSafeInteger(v) || (typeof v === "string" && v.trim
 const validReport = r => !r || (records(r.evidence) && records(r.checks) && Array.isArray(r.gaps));
 const optionalText = value => value == null || typeof value === "string";
 const validDecision = q => validId(q.id) && Number.isSafeInteger(q.revision) && text(q.question) &&
+  (q.qa_recheck_task_id == null || typeof q.qa_recheck_task_id === "string" && validId(q.qa_recheck_task_id)) &&
   [q.context, q.recommendation, q.recommendation_reason, q.impact,
     q.owner_name, q.project, q.custom_answer].every(optionalText) &&
   (q.owner_role == null || ["coordinator", "worker"].includes(q.owner_role)) &&
@@ -104,13 +105,25 @@ export function dashboard(json, minimumRevision = 0) {
   }
   d.byId = new Map(d.tasks.map(t => [t.id, t]));
   d.open = d.decisions.filter(q => q.status === "open");
-  const pending = new Set(d.open.map(q => q.task_id));
+  const pending = new Set(), waiting = new Set();
+  for (const q of d.open) {
+    const task = d.byId.get(q.task_id);
+    if (!task || (task.attempt_id && q.attempt_id && task.attempt_id !== q.attempt_id)) continue;
+    (needsReply(q) ? pending : waiting).add(task.id);
+  }
   const workers = new Map(d.workers.map(w => [w.task_id, w]));
   for (const t of d.tasks) {
     const w = workers.get(t.id);
     const linked = w && w.project === t.project && (!t.terminal || w.terminal === t.terminal);
     t.agent = agentName(t, linked ? w : null);
-    t.lane = pending.has(t.id) ? lanes[0] : lane(t.state);
+    // Only an open question awaiting the user belongs in Perlu dijawab.
+    // needs_decision can persist until the agent acknowledges the final answer.
+    const state = lane(t.state);
+    if (state === done || ["failed", "error"].includes(t.state)) t.lane = done;
+    else if (pending.has(t.id)) t.lane = attention;
+    else t.lane = state === queue ? queue : active;
+    if (t.lane === active && waiting.has(t.id)) t.threadStatus = "Menunggu agen";
+    else if (t.lane === active && t.state === "needs_decision") t.threadStatus = "Menunggu konfirmasi agen";
     t.stamp = time(t.updated_at);
   }
   d.tasks.sort((a, b) => b.stamp - a.stamp);
@@ -145,7 +158,7 @@ export function workerRefreshKey(d, w) {
 
 export function decisionKey(q) {
   return JSON.stringify([q.id, q.revision, q.status, q.task_id, q.attempt_id, q.owner_role,
-    q.owner_name, q.project, q.phase, q.context, q.question, q.recommendation,
+    q.owner_name, q.project, q.qa_recheck_task_id, q.phase, q.context, q.question, q.recommendation,
     q.recommendation_reason, q.impact, q.options, q.messages]);
 }
 
@@ -211,7 +224,7 @@ export function filterData(d, project, query, source = "") {
       t?.terminal, t?.agent, t?.job, ...fields);
   const decisionMatch = q => {
     const task = d.byId.get(q.task_id);
-    const fields = [q.id, q.task_id, q.question, q.answer, q.custom_answer, q.owner_name, q.project,
+    const fields = [q.id, q.task_id, q.qa_recheck_task_id, q.question, q.answer, q.custom_answer, q.owner_name, q.project,
       q.phase && label(q.phase), q.context, q.recommendation, q.recommendation_reason, q.impact,
       q.recommendation_reason && q.options.find(o => o.id === q.recommendation)?.label,
       ...(q.messages || []).map(m => m.body),

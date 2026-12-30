@@ -73,12 +73,42 @@ ork verify status TASK --compare RUN_A RUN_B
 ork verify cancel RUN
 ```
 
-1. Untuk QA, jalankan aplikasi dari isi tugas saat ini. Gunakan `input.content_hash` dari `status` untuk mengidentifikasi build saat membuat aplikasi uji. Pastikan server mengembalikan identitas build yang benar pada header `X-Ork-Build` untuk halaman dan respons API. Jangan menyalin hash ke server versi lain. Gunakan [langkah QA lokal](qa-browser.md). Setelah tindakan terakhir, periksa dampaknya dengan `expect_text`, `expect_visible` atau `expect_in_viewport`.
+1. Untuk QA pada aplikasi yang sudah berjalan, bangun aplikasi uji dari isi tugas saat ini dengan identitas `input.content_hash`. Pastikan server mengembalikan `X-Ork-Build` yang sesuai pada halaman dan respons API. Jangan menyalin hash ke server versi lain. Jika aplikasi memerlukan hasil tugas prasyarat, gunakan [server salinan gabungan](#memeriksa-qa-dengan-hasil-prasyarat). Setelah tindakan terakhir, periksa dampaknya dengan `expect_text`, `expect_cell`, `expect_visible` atau `expect_in_viewport`.
 2. Buka **Board → Detail tugas → Riwayat verifikasi**. Pilih dua ID untuk membandingkan harapan, hasil, jenis bukti, kasus dan lokasi laporan. Klik **Muat ulang bukti** setelah tes. Gunakan **Linimasa** untuk menelusuri event. MCP `verification_status` membaca bukti yang sama. Periksa juga `lab`, `browser` dan `integration` untuk bukti terkait.
 3. Cocokkan `task_id`, `attempt_id`, revisi arahan `revision`, `base_sha`, `content_hash`, `plan_hash`, `scenario_id` dan `run_id`. Periksa `duration_ms`, `exit_code`, `cases`, `counts` dan `cause`. Nilai `mode` membedakan `simulation`, `direct` dan `manual`. Kasus bernama memerlukan satu hasil TAP atau `unittest -v` yang cocok dan lulus. Rangkaian `unittest` tanpa `case` dan perintah umum tanpa format kasus dihitung sebagai satu cek. Pada `unittest`, nol tes atau kasus dilewati tidak meluluskan cek.
 4. Untuk membatalkan, gunakan `cancel` selama tes atau Ctrl+C di terminal pelaksana. Tunggu hasil akhir. Bila proses Ork terputus dan status tertinggal di `RUNNING`, [batalkan eksekusi yang tertinggal](recovery.md#memulihkan-tes-yang-terputus) sebelum mengulang. Eksekusi perintah dan lab memeriksa permintaan pembatalan saat berjalan. Pemeriksaan lain dapat menyelesaikan operasi aktif lebih dahulu. Perintah `run` dan `manual` keluar dengan kode 0 untuk `PASS`, 2 untuk hasil lainnya dan 1 untuk kesalahan permintaan.
 
 Perintah berjalan tanpa ekspansi shell di salinan sementara tanpa metadata Git. Siapkan dependensi di luar checkout. Setelah tes, Ork membuang salinan sementara dan menyimpan JSON beserta cuplikan keluaran di lokasi privat `$ORK_HOME`. Laporan memuat hingga 4.096 karakter log dan 100 rincian kasus TAP. Angka total mencakup semua kasus yang terbaca. Keluaran TAP atau `unittest` di atas 1 MiB tidak dapat membuktikan kelulusan. Pola kredensial yang dikenali disamarkan. Gunakan hanya data fiktif karena gambar dan keluaran yang tidak dikenali dapat memuat data layar. Laporan dan bukti tetap tersedia setelah sesi dilepas.
+
+## Memeriksa QA dengan hasil prasyarat
+
+Misalnya, tugas DEV mengubah tabel dan tugas QA memperbarui acuan visual. Tugas QA memiliki izin tulis sendiri dan bergantung pada hasil DEV. Sesudah Claudia menerima review dependensi DEV, operator dapat menjalankan server sementara saat tugas QA berstatus `running` dan worker sudah mengakui revisi terbaru.
+
+```sh
+ork qa TASK PLAN.json --server SERVER.json
+ork verify status TASK
+```
+
+Ganti `TASK` dengan ID tugas QA. [Siapkan kedua berkas di luar proyek](qa-browser.md#menjalankan-server-untuk-salinan-gabungan). Jika ada skenario QA terpilih, gunakan rencana persis seperti yang sudah ditinjau. Ork mencatat cek wajib untuk rencana langsung tanpa skenario QA terpilih hanya setelah [pemeriksaan kesiapan server](qa-browser.md#memeriksa-kesiapan-server) berhasil dan pengukuran dimulai.
+
+Jika isi tugas, percobaan, revisi atau status berubah selama pemeriksaan `HEAD` untuk rencana langsung baru, Ork membatalkan persiapan tanpa mencatat cek wajib. Periksa kembali `ork verify status TASK`, siapkan build yang sesuai dan ulangi perintah.
+
+Periksa hasil verifikasi dengan membedakan dua identitas berikut.
+
+- `content_hash` mengidentifikasi isi salinan tugas itu sendiri. Cocokkan dengan `input.content_hash`.
+- `server.build_hash` mengidentifikasi gabungan yang dibuat dari salinan tugas dan dependensi tulis yang sudah ditinjau dalam proyek dan permintaan yang sama. Cocokkan `build_id` dengan nilai ini. Lihat `server.dependencies` untuk ID tugas, ID laporan dan sidik hasil tiap prasyarat. `server.config_digest` mengidentifikasi konfigurasi peluncuran server.
+
+Jika hasil prasyarat berubah, bukti sebelumnya bisa menjadi `STALE`. Tinjau ulang hasil terkait dan ulangi uji. Untuk rencana langsung yang selalu gagal saat membuka halaman tanpa identitas build, operator bisa [memperinci target tabel atau posisi gulir](qa-browser.md#memperinci-rencana-yang-terhenti-saat-membuka-halaman). Hanya bukti baru yang masih sah dan lulus dapat menggantikan penghambat lama. Lihat `refines` pada hasil baru dan `refinements` pada status verifikasi untuk mencocokkan kedua ID percobaan.
+
+Sejak pengukuran pertama dengan `--server` dimulai, ulangi skenario itu dengan `--server`, termasuk bila skenario sudah terpilih dalam rencana tugas. Ork menolak pengulangan melalui `ork verify run`, `run_scenario` atau QA biasa untuk skenario tersebut. Jika versi lama mencatat `PASS` dari satu tugas setelah uji gabungan, hasil itu kini terbaca sebagai `STALE`. Periksa `criteria[].retry` dan ganti nama berkas contoh dengan jalur berkas sebenarnya. Untuk mengulang perincian, pertahankan juga rencana awal.
+
+```sh
+ork qa TASK PLAN.json --server SERVER.json --refine-from LAMA.json
+```
+
+Pada status `review` atau `done`, operator hanya dapat mengulang skenario yang pernah diukur dengan `--server`. Isi salinan harus tetap cocok dengan laporan yang lulus dan belum ada keputusan diff. Uji ulang menyimpan bukti baru tanpa mengubah status tugas atau keputusan review. Skenario baru dan skenario yang baru diuji pada satu tugas memerlukan tugas berstatus `running` untuk pengukuran pertama dengan `--server`.
+
+Alur ini memeriksa satu tugas tulis. Selesaikan [tes gabungan](tes-gabungan.md) dan konfirmasi hasilnya sebelum review akhir bila ada beberapa penulis. Untuk QA yang hanya membaca salinan penulis, gunakan alur `qa_for` di bawah.
 
 ## Menggunakan worker QA terpisah
 
@@ -99,6 +129,14 @@ Sediakan sedikitnya dua slot. Buat kedua tahap sebelum penulis mulai. Contoh ini
 2. Sesudah perubahan siap, penulis memanggil `ready_for_qa`. Operator dapat menjalankan `ork verify ready TASK_PENULIS`. Ork menyiapkan satu salinan baca privat di `$ORK_HOME/qa-inputs` untuk isi tersebut. Batas baca mengikuti aturan Full Access. QA tidak memperoleh grant tulis. Dependensi biasa tetap menunggu review.
 3. QA membaca `dependency_results`, mengakui arahan dan menjalankan `run_scenario`. Untuk mengulang dari CLI, pakai `ork verify run TASK_QA form.save`. Bukti mencantumkan penulis dan percobaan QA. Bila isi atau arahan penulis berubah, siapkan ulang salinan dan ulangi QA.
 4. Periksa bukti sebelum laporan `PASS` dan review. Perubahan isi salinan QA, build yang berbeda dan PNG hilang menahan kelulusan. Gunakan `ISSUES` untuk melaporkan masalah atau `BLOCKED` untuk hambatan.
+
+## Kapan agen langsung melanjutkan
+
+Claudia dan worker melanjutkan pekerjaan tanpa meminta persetujuan cek ulang bila hasil aktual cocok 100% dengan seluruh kriteria yang diminta. Pada [permintaan cek ulang di Inbox](kolaborasi.md#persetujuan-cek-ulang-pengujian-dan-qa), Ork juga memeriksa bukti yang tersimpan untuk rencana tugas.
+
+- Periksa `criteria` di `ork verify status TASK`. Harus ada setidaknya satu cek. Semua kriteria terpilih, termasuk yang opsional, harus memiliki hasil terbaru `PASS` untuk isi dan revisi saat ini. Daftar `blockers` bisa kosong walaupun cek opsional belum berjalan.
+- Cek otomatis memerlukan hasil langsung dengan artefak yang masih sesuai. Simulasi atau pengamatan manual tidak dapat menggantikan eksekusi langsung. Kriteria jenis `manual` yang sudah dikonfirmasi lulus tidak perlu dikonfirmasi lagi. Hasil yang bertentangan perlu diperiksa.
+- Jika penulis atau QA yang ditunjuk sudah melapor, laporan aktif harus lulus dengan semua cek `PASS` dan tanpa kekurangan pada `gaps`. Bila ada `SKIP`, periksa tes yang belum dijalankan dan jelaskan kendalanya. Persyaratan review, tes gabungan dan penerapan tetap berlaku.
 
 ## Konfirmasi manual dan penghambat review
 
@@ -121,4 +159,4 @@ ork verify heal TASK RUN 'Status lama masih dipakai sesudah penyimpanan'
 
 Batas awal 0. Pilih 1–5 sebelum perbaikan pertama. Hanya satu tugas tulis dalam permintaan yang boleh memakai jalur ini. Bila tes gagal, periksa penyebab sebelum penulis mengirim laporan. Claudia memakai `heal_task` dengan `task_id`, `run_id` dan `diagnosis` saat penyebab perilaku sudah jelas. Ork meneruskan diagnosis, hasil aktual dan harapan ke sesi yang sama. Percobaan itu hanya dapat dipakai sekali.
 
-Worker membaca arahan baru, memanggil `ack`, memperbaiki dalam daftar file semula dan mengulang tes. Periksa `parent`, `repairs.history` dan `repairs.remaining`. Perintah, batas waktu, cakupan, rencana dan kewajiban reviewer tetap sama. Hentikan perbaikan bila jatah habis, diagnosis meragukan, bukti usang atau lingkungan bermasalah. Setelah lulus, selesaikan review. Keputusan penerapan, push dan publikasi tetap terpisah.
+Worker membaca arahan baru, memanggil `ack`, memperbaiki dalam daftar file semula dan mengulang tes. Periksa `parent`, `repairs.history` dan `repairs.remaining`. Perintah, batas waktu, cakupan, rencana dan kewajiban reviewer tetap sama. Hentikan perbaikan bila jatah habis, diagnosis meragukan, bukti usang atau lingkungan bermasalah. Setelah lulus, selesaikan review. Untuk permintaan perubahan Git, setelah review akhir Claudia bisa [mengirim hasil ke PR atau MR](pengiriman-git.md) tanpa menerapkan perubahan ke folder asal.

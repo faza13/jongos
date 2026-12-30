@@ -1,4 +1,112 @@
-# Verifikasi Ork di Herdr · 29 Desember 2026
+# Verifikasi Ork di Herdr · 29–30 Desember 2026
+
+## Regresi QA, pemasangan, Git dan Inbox
+
+Pada 30 Desember, dua uji tambahan mengulang masalah pencampuran bukti dengan Git sementara, HTTP lokal dan Playwright. Uji pertama memakai rencana langsung, uji kedua memakai skenario wajib `table.first`. Keduanya mengharapkan `FK-101` di sel pertama.
+
+| Langkah | Hasil pada kedua rencana |
+|---|---|
+| Sajikan `FK-999` pada salinan gabungan DEV dan QA | Asersi menghasilkan `FAIL` dan satu penghambat. |
+| Coba ulangi pada salinan QA saja | Ork menolak sebelum browser berjalan. Riwayat tetap satu percobaan dan perintah uji ulang memuat `--server`. |
+| Sajikan `FK-101` dengan `--server` | `PASS`, identitas build cocok dan `qa_recheck_complete` bernilai `True`. |
+| Ubah hasil DEV setelah pengujian | Bukti menjadi `STALE` dan verifikasi kembali menahan review. |
+
+[Tes server](../tests/test_qa_local.py) juga menyimulasikan hasil lulus satu tugas yang dicatat versi lama. [Tes kesiapan](../tests/test_qa_preflight.py) mengubah berkas atau menyerahkan laporan tepat sesudah respons `HEAD`. Ork tidak menambahkan cek wajib untuk keadaan baru tersebut.
+
+**Pemasangan.** Di direktori pengguna sementara dengan `umask 022`, `install.py --playwright-mcp --chrome-profile "Profile 1"` berhasil sejak pemasangan pertama. npm memakai cache lokal. Dua pemasangan ulang tanpa opsi profil memulihkan `cli.js` dan `playwright-core` yang sengaja dipindahkan secara bergantian. Pemasangan keempat memakai kembali paket sehat. CLI melaporkan versi `0.0.88`, direktori data berizin `0700` dan pengaturan berizin `0600`. `ork doctor` tetap mengenali profil contoh. Tidak ada koneksi ke profil Chrome pribadi.
+
+**Git.** [Tes pengiriman](../tests/test_delivery.py) dengan repo bare sementara memeriksa benturan nama sebelum commit dan benturan yang baru muncul sebelum push. Pada kasus kedua, branch pengganti menunjuk SHA yang sama dan branch lama tetap ada. Tes juga menolak revisi usang dan menghentikan Claudia saat operator mengambil alih draf. Respons GitHub dan GitLab disimulasikan. Tidak ada publikasi ke akun nyata.
+
+**Inbox.** [Gambar terbaru](inbox.png) berasal dari Herdr App dengan data fiktif. [Catatan visual](../design-qa.md) memisahkan tampilan enam folder dari perbandingan awal. [Tes panel](../tests/panel.mjs) menyimulasikan pencarian dua pertanyaan identik berdasarkan ID tugas QA serta jawaban atas pesan yang tersembunyi oleh pencarian atau filter proyek. Sinkronisasi akun tidak dijalankan.
+
+### Hasil pengujian ulang
+
+Pengujian memakai Python 3.12.13 dengan Playwright dan Node.js 24.15.0. Ganti `python` dengan jalur interpreter lingkungan QA saat mengulangi perintah.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `python -B -m unittest discover -s tests -v` | 552 lulus dalam 345,711 detik. Tidak ada yang dilewati. |
+| `node --test tests/panel.mjs` | 78 lulus tanpa tes yang dilewati. API panel disimulasikan. |
+| `python -B -m tests.local_guides` | Empat skenario simulasi lulus di folder kerja dan di salinan paket. Audit paket tidak melewati berkas dan tidak menemukan masalah. |
+| `python -B -m tests.local_capacity` | 12 tugas simulasi lulus, masing-masing empat tugas dengan 1, 2 dan 4 worker. |
+| `herdr-app check herdr/mods/ork-codex` | Lulus pada sumber dan instalasi sementara. Seluruh 17 berkas Herdr terpasang cocok dengan sumber. |
+| `ruff check .`, `ruff format --check .` dan `git diff --check` | Lulus. Ruff memeriksa format 156 berkas. |
+
+Di folder kerja, pemindai katalog melewati `gpui-kit.d.ts` lokal karena melebihi batas 256 KiB. Berkas itu dikecualikan dari paket oleh `.gitignore`. Pengulangan memakai salinan 202 berkas dalam `SHA256SUMS` dan menghasilkan `Audit {} []`.
+
+## Pengiriman PR dan MR oleh Claudia
+
+Untuk [pengiriman Git](pengiriman-git.md), [tes lokal](../tests/test_delivery.py) memakai repo sementara, worktree, Git dan remote bare. Proses membuat branch serta commit, melakukan push dan mencocokkan SHA. Branch tujuan dan folder kerja sumber tetap utuh. Pada simulasi GitHub, pemanggilan ulang mengembalikan URL tersimpan tanpa push atau publikasi kedua. Pada simulasi GitLab, pengiriman bisa dilanjutkan setelah CLI sempat tidak tersedia.
+
+Uji tambahan melalui `tools/call` memakai terminal dan respons penyedia simulasi. Ork menolak ID terminal yang salah, penggantian remote, revisi bertipe boolean dan opsi merge. Satu pengiriman berhasil dengan satu push, satu permintaan publikasi dan tanpa keputusan di Inbox. [Tes peluncuran](../tests/test_startup.py) memeriksa bahwa worker tetap berjalan saat versi alat Claudia berubah.
+
+Kedua CLI melaporkan login aktif saat pemeriksaan langsung. Izin tulis proyek tertentu dan penerbitan di penyedia belum diuji. Untuk mengulang tes otomatis secara lokal, jalankan `python3 -B -m unittest tests.test_delivery.GitDelivery tests.test_startup tests.test_skill_routing tests.test_mcp`.
+
+## QA browser pada salinan gabungan
+
+Pada 30 Desember, percobaan langsung `v-7d5d06b67f53bc19` gagal saat membuka halaman lokal. Server belum mengirim identitas build. Pemeriksaan isi tabel belum dimulai. Laporan `BLOCKED` tetap tersedia setelah operator melanjutkan sesi QA yang sama dan worker mengakui revisi kedua.
+
+Ork menyiapkan salinan sementara dari 173 perubahan DEV dan 13 keluaran QA. Server uji menjalankan aplikasi lokal dengan API berisi data fiktif. Sebelum dan sesudah membangun aplikasi, pelaksana uji mencocokkan 2.549 berkas dengan indeks yang diperiksa worker. Identitas gabungan pada respons server sama dengan `server.build_hash`.
+
+Sebagai pembanding, pada tes gabungan, aplikasi Next.js dijalankan langsung tanpa pembungkus server QA. Permintaan `HEAD` ke `http://admin.localhost:3194/master-data/fakultas` menghasilkan `200 OK` tanpa `X-Ork-Build`. Pemeriksaan ini hanya dilakukan di mesin lokal. Sumber asli aplikasi tetap bersih dan server produksi tidak diakses.
+
+Pada percobaan `v-5d65fb7a2c22591c`, browser membuka halaman Fakultas pada 768 × 800 piksel, mencocokkan teks persis `FK-101` pada sel data pertama, menggulir ke area tabel dan memeriksa seluruh kotak area tersebut. Lebar halaman dan lebar tersedia sama-sama 768 piksel. Delapan langkah lulus, termasuk dua tangkapan layar. `ork verify status` menghubungkan kedua percobaan melalui `refinements` dan menunjukkan daftar penghambat kosong.
+
+Tes gabungan resmi `run-93f640ccd7041a17` lulus pada salinan baru. Seluruh 2.549 berkas input dan 13 keluaran QA cocok sebelum dan sesudah pengujian. Pemeriksaan peran, build, 5 tes komponen, 20 tes desain, 273 tampilan DS-08, 35 tes visual dan 707 tes browser lulus tanpa memperbarui acuan. Pemeriksaan DS-08 memakai 273 JSON dan 564 PNG rekaman QA. Pembandingan terhadap revisi desain awal terbatas pada data desain dan dimensi karena berkas PNG asli revisi itu tidak tersedia.
+
+Setelah konfirmasi hasil otomatis melalui ID tes pada event 232, Claudia menyelesaikan review DEV dan QA. Pada 30 Desember pukul 01.00.21 WIB, event 234 mencatat tugas QA `te6f5649ed5890545` berstatus `done` dengan laporan `bea-ds08-r2-301226` dan 10 pemeriksaan lulus. Status ini menandai selesainya review. Hasil tetap berada di salinan tugas.
+
+Tes regresi memakai proyek dan sesi simulasi. `tests.test_qa_local` juga menjalankan proses server HTTP dan browser sungguhan. Uji negatif mencakup server tanpa header, perubahan hasil prasyarat, perubahan teks yang diharapkan dan percobaan memperinci asersi yang sudah gagal. [Cara mengulangi pengujian](qa-browser.md#menjalankan-server-untuk-salinan-gabungan).
+
+## Inbox, Kanban dan alat Codex di Herdr
+
+### Uji langsung pada 29 Desember 2026
+
+Ork meluncurkan sesi Claudia terpisah di Herdr Core 0.1.23 dengan Codex CLI 0.180.0, runtime `worker-tools-v9` dan lokasi data uji sementara. Sesi memanggil MCP `ork` dan alat `cua_repl`. Dua halaman lokal yang berbeda disiapkan untuk membuktikan apakah masing-masing peramban benar-benar mencapai halaman tujuan.
+
+| Kemampuan | Percobaan dalam sesi Herdr | Hasil |
+|---|---|---|
+| Computer Use | Mengambil antarmuka Calculator dengan `cua.getApp` | Berhasil membaca kontrol **All Clear**. Tidak ada operasi hitung yang dimasukkan. |
+| Browser Use | Meminta tab `iab` membuka halaman lokal `/browser` | Terblokir dengan `The browser access host is unavailable`. |
+| Chrome Use | Meminta tab `chrome` membuka halaman lokal `/chrome` | Terblokir dengan pesan yang sama. |
+
+Log server lokal memuat nol permintaan. Hasil ini hanya berlaku pada sesi uji tersebut. Alat terdaftar, tetapi kemampuan membuka halaman belum terbukti. Uji berakhir dengan menutup sesi dan server uji. Sesi kerja pengguna tidak dimulai ulang.
+
+Di Herdr App, tombol **Inbox**, **Kanban** dan **Ork** tampil berdampingan. Inbox dan Kanban dibuka langsung. [Perbandingan Inbox dengan acuan pengguna](../design-qa.md) memakai salinan mod dengan data contoh. Pada pratinjau awal, memilih opsi dan menggulir riwayat mempertahankan area balasan tanpa mengirim keputusan. Gambar akhir memperlihatkan tiga kolom pada folder **Sudah dijawab**. Mod sumber dan terpasang lulus `herdr-app check`, berkas terpasang sama dengan sumber, dan `ork doctor` melaporkan `database=ok`.
+
+### Pemeriksaan otomatis
+
+Sebanyak 497 tes Python dan 76 tes panel lulus. [Tes peluncur](../tests/test_skill_routing.py) memeriksa argumen Claudia dan worker serta dukungan percakapan pada v8. [Simulasi panel](../tests/panel.mjs) memeriksa empat kolom Kanban, urutan antrean, perpindahan folder, draf, tautan, penolakan tombol kedaluwarsa dan sinkronisasi manual. Tes panel memakai pengganti API native. Koneksi akun penyedia, pengiriman jawaban nyata lewat dialog baru dan interaksi pada jendela sempit belum diuji langsung.
+
+Untuk mengulang pemeriksaan lokal dari root proyek, jalankan `"$HOME/.local/share/ork/qa-venv/bin/python" -B -m unittest discover -s tests -v`, `node --test tests/panel.mjs` dan `herdr-app check herdr/mods/ork-codex`. Periksa [konfigurasi sesi](pstack.md#aplikasi-plugin-dan-server-mcp-codex) sebelum menguji alat di Codex.
+
+### Perbandingan akses browser pada 30 Desember 2026
+
+Uji ulang pada Mac yang sama memakai Herdr Core 0.1.23, Codex CLI 0.180.0 dan ChatGPT Desktop 26.1218.102019. Pemeriksaan hanya mencatat ada atau tidaknya pengaturan koneksi. Tidak ada nilai koneksi yang disalin ke terminal lain.
+
+| Jalur | Bukti langsung |
+|---|---|
+| ChatGPT Desktop | `cua.listBrowsers()` menemukan `iab` dan ekstensi Chrome. Keduanya membuka halaman uji loopback dan mengeklik tombol. Kode acak pada tombol cocok dengan catatan server untuk masing-masing halaman. |
+| Codex CLI melalui `hc exec` tanpa peluncur Ork | `codex --disable multi_agent exec --ephemeral --sandbox read-only` memuat `cua_repl`. Daftar peramban dan permintaan `chrome` serta `iab` masing-masing menghasilkan `The browser access host is unavailable` sebelum membuka halaman. Hasilnya sama seperti pada sesi Ork sebelumnya. |
+| Ork QA melalui Herdr Core | Delapan tes `tests.test_qa` lulus. Pengulangan tes formulir dengan direktori browser Playwright kosong meluncurkan Google Chrome lokal dan lulus. Tes mengisi formulir, memeriksa hasil dan dua tangkapan layar pada data sementara. |
+
+Fitur `apps`, `plugins`, `browser_use`, `browser_use_external` dan `in_app_browser` aktif di CLI Herdr. Konfigurasi plugin mengharapkan `BROWSER_USE_ACCESS_PIPE_PATH`, `BROWSER_USE_ACCESS_VERIFYING_IDENTITY` dan `BROWSER_USE_ACCESS_EXECUTOR_ID`. Ketiganya tersedia pada lingkungan sesi Desktop dan tidak tersedia pada proses uji baru lewat `hc run` dan `hc exec`. Manifest host ekstensi Chrome lolos pemeriksaan. Pemeriksaan berkas profil Chrome terhalang izin macOS, tetapi uji klik langsung lewat ekstensi berhasil.
+
+Hasil ini menunjukkan kegagalan saat Codex CLI mencari host akses browser. Mengaktifkan plugin saja tidak menyediakan koneksi itu. Saat uji pembanding berlangsung, Playwright MCP belum dipasang. Uji Chrome melalui Ork QA memakai profil baru, tanpa akses ke tab pribadi.
+
+## Playwright MCP di Herdr
+
+Pada 30 Desember 2026, [pemasang Ork](qa-browser.md#playwright-mcp-di-herdr) memasang `@playwright/mcp` 0.0.88 dengan Node.js 24.15.0. Pengujian memakai Herdr Core 0.1.23, Codex CLI 0.180.0, Google Chrome lokal dan server HTTP di loopback. Seluruh nilai uji dibuat khusus untuk pengujian. Sesi kerja yang sedang aktif tidak diperbarui.
+
+| Jalur | Bukti langsung |
+|---|---|
+| Dua worker Codex di Herdr dengan `ork_browser` | Gemma dan Marta membuka halaman pada origin yang sama. Kedua halaman menampilkan cookie dan penyimpanan lokal kosong. Sesudah mengeklik **Uji sesi**, Gemma melihat `0400d05117` dan Marta melihat `180e4e3a52`. Server menerima kedua klik. Setelah membuka `/check`, setiap worker tetap melihat nilai sendiri. Permintaan ikon `/favicon.ico` menerima 404. |
+| Dua klien MCP bersamaan melalui `hc exec` | Klien memakai argumen yang dihasilkan peluncur. Klien kedua mulai kosong sesudah klien pertama menyimpan data. Keduanya mempertahankan nilai yang berbeda saat navigasi. Setelah proses pertama ditutup dan dibuat kembali dengan ID yang sama, halaman kembali menampilkan dua nilai kosong. |
+| Uji awal `ork_chrome` melalui `hc exec` | Server menawarkan 25 alat. Percobaan pertama melaporkan `Playwright Extension not found` pada `Default`. macOS menolak pemeriksaan direktori profil dengan `EPERM`. Saat menggunakan jalur aplikasi Google Chrome, Playwright menunggu koneksi ekstensi selama 90 detik lalu berhenti. Server lokal tidak menerima kunjungan ke `/chrome` pada percobaan itu. |
+| Percobaan awal worker dengan `ork_chrome` | Tamara menjalankan `ork_chrome.browser_navigate`. Koneksi ekstensi berakhir setelah 90 detik. Pada uji ulang setelah pemasangan ekstensi, permintaan pertama dari Gemma juga melewati batas waktu. |
+| Uji ulang Chrome setelah pengguna mengizinkan koneksi | **Lulus.** Worker Marta Ortega di Herdr membuka halaman lokal melalui `ork_chrome` dengan `--extension` pada profil Chrome `Default`. Server menerima `GET /chrome` (200). Setelah satu klik pada **Uji sesi**, server menerima `POST /clicked` (204). Kode `32aeae9cf177` di server cocok dengan teks tombol pada snapshot Chrome dan laporan worker. Uji ini membuktikan kendali tab di profil yang sudah ada. Status login ke layanan tertentu tidak diperiksa. |
+
+[Tes konfigurasi](../tests/test_browser_mcp.py) menyimulasikan npm dan memeriksa argumen, pemilihan profil, keluaran terpisah, kegagalan instalasi dan pemasangan ulang. [Tes peluncur](../tests/test_skill_routing.py) mencakup kompatibilitas Inbox dengan sesi lama. Sebanyak 503 tes Python dalam 54 modul dan 76 tes panel lulus. Hasil otomatis ini tidak membuktikan persetujuan ekstensi Chrome.
 
 ## ORK-028 sampai ORK-047
 

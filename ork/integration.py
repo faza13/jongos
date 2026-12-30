@@ -64,7 +64,7 @@ def latest(s, request_id):
     return json.loads(row["body"]) if row else None
 
 
-def _assemble(s, group, base):
+def _assemble(s, group, base, *, pending_qa=None):
     scopes = []
     projects = {}
     tasks = []
@@ -81,14 +81,18 @@ def _assemble(s, group, base):
             projects[alias] = (project, grant["base_sha"], paths, [])
         need(projects[alias][1] == grant["base_sha"], "Basis tugas berbeda.")
         projects[alias][3].extend(edits)
-        report = s.one("SELECT id FROM reports WHERE attempt_id=?", task["attempt_id"])
+        report = s.one(
+            "SELECT id FROM reports WHERE attempt_id=?",
+            task["attempt_id"],
+            optional=task["id"] == pending_qa,
+        )
         tasks.append(
             {
                 "task_id": task["id"],
                 "project": alias,
                 "base_sha": grant["base_sha"],
                 "revision": task["revision"],
-                "report_id": report["id"],
+                "report_id": report and report["id"],
                 "files": [e.path for e in edits],
             }
         )

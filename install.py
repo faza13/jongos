@@ -1,5 +1,6 @@
 """Install an independent launcher and an additional Herdr layout."""
 
+import argparse
 import hashlib
 import json
 import os
@@ -28,7 +29,7 @@ def put(path, data, mode):
     os.replace(f.name, path)
 
 
-def install():
+def install(*, playwright_mcp=False, chrome_profile=None):
     if sys.version_info < (3, 12):  # noqa: UP036 - check before importing the runtime
         raise SystemExit("Gunakan Python 3.12 atau lebih baru")
     if not (target / "AGENTS.md").is_file():
@@ -53,6 +54,13 @@ def install():
             p.exists() and p.read_bytes() != b and old.get(str(p)) != digest(p.read_bytes())
         ):
             raise SystemExit(f"File berbeda, dipertahankan: {p}")
+    if playwright_mcp:
+        from ork import browser_mcp
+
+        try:
+            browser_mcp.install(chrome_profile)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise SystemExit(f"Pemasangan Playwright MCP gagal. {exc}") from None
     subprocess.run(
         [sys.executable, "-I", str(src / "bin/ork.py"), "doctor"],
         check=True,
@@ -66,4 +74,12 @@ def install():
 
 
 if __name__ == "__main__":
-    install()
+    parser = argparse.ArgumentParser(description="Pasang Ork di Herdr")
+    parser.add_argument(
+        "--playwright-mcp", action="store_true", help="Pasang Browser dan Chrome MCP"
+    )
+    parser.add_argument("--chrome-profile", help="Nama folder profil Chrome, misalnya Profile 1")
+    args = parser.parse_args()
+    if args.chrome_profile is not None and not args.playwright_mcp:
+        parser.error("--chrome-profile memerlukan --playwright-mcp")
+    install(playwright_mcp=args.playwright_mcp, chrome_profile=args.chrome_profile)

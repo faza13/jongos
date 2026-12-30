@@ -7,11 +7,14 @@ import sys
 import time
 from pathlib import Path
 
-from . import models
+from . import browser_mcp, models
 from .identity import COORDINATOR
-from .store import need, slug, uid
+from .store import need, uid
 
-RUNTIME = "worker-tools-v8"
+BROWSERS = browser_mcp.diagnostics()
+# Long-lived MCP processes must reload the combined QA checks and Git tools.
+RUNTIME = browser_mcp.runtime(BROWSERS) + "-qa2"
+COORDINATOR_RUNTIME = RUNTIME + "-pr2"
 ROOT = Path(__file__).resolve().parents[1]
 HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
 CODEX = shutil.which("codex") or str(Path.home() / ".local/bin/codex")
@@ -109,6 +112,11 @@ def flags(s, a):
         "XDG_CACHE_HOME",
     ]
     args = ["-I", str(ROOT / "bin/ork.py"), "--home", str(s.home), "mcp", a["id"]]
+    # Publication can include multiple remote Git checks plus a provider API call.
+    timeout = 100
+    if not a.get("task_id"):
+        env.extend(("SSH_AUTH_SOCK", "GH_CONFIG_DIR", "GLAB_CONFIG_DIR"))
+        timeout = 360
     cfg = (
         "mcp_servers.ork={command="
         + json.dumps(sys.executable)
@@ -116,27 +124,17 @@ def flags(s, a):
         + json.dumps(args)
         + ",env_vars="
         + json.dumps(env)
-        + ",tool_timeout_sec=100}"
+        + f",tool_timeout_sec={timeout}}}"
     )
-    result = [
+    # Inherit Codex's configured tools. Ork owns delegation and its session binding.
+    return [
         "--no-daemon",
         "--disable",
-        "apps",
-        "--disable",
-        "plugins",
-        "--disable",
         "multi_agent",
+        *browser_mcp.flags(s.home, a, BROWSERS),
         "-c",
         cfg,
     ]
-    for item in json.loads(
-        subprocess.check_output(
-            [CODEX, *result[1:7], "mcp", "list", "--json"], cwd=a["root"], text=True, timeout=12
-        )
-    ):
-        if item["enabled"] and item["name"] != "ork":
-            result += ["-c", "mcp_servers." + slug(item["name"]) + ".enabled=false"]
-    return result
 
 
 def _name_tab(s, a, terminal):
@@ -171,10 +169,24 @@ def launch_access(data):
     return "full" if (data.get("labels") or {}).get("ork.access") == "full" else "unknown"
 
 
-def current_runtime(data):
-    return (data.get("labels") or {}).get("ork.runtime") == RUNTIME and launch_access(
+def current_runtime(data, *, coordinator=False):
+    expected = COORDINATOR_RUNTIME if coordinator else RUNTIME
+    return (data.get("labels") or {}).get("ork.runtime") == expected and launch_access(
         data
     ) == "full"
+
+
+def supports_decision_threads(data):
+    # v8 already understands Inbox discussions while waiting for a tools refresh.
+    runtime = (data.get("labels") or {}).get("ork.runtime")
+    compatible = (
+        runtime == "worker-tools-v8"
+        or re.fullmatch(
+            r"worker-tools-v(?:9|10-[0-9a-f]{12})(?:-qa(?:-pr)?|-qa2(?:-pr2)?)?", str(runtime)
+        )
+        is not None
+    )
+    return compatible and launch_access(data) == "full"
 
 
 def saved_thread(s, a):
@@ -287,7 +299,7 @@ def launch_args(s, a, options, prompt, *, resume=None, refresh_id=None):
         "--label",
         "ork.access=full",
         "--label",
-        "ork.runtime=" + RUNTIME,
+        "ork.runtime=" + (RUNTIME if a["task_id"] else COORDINATOR_RUNTIME),
         "--label",
         "herdr.space=" + s.instance,
         "--label",
@@ -667,7 +679,7 @@ def deliver(s, sid):
                     (pending["id"], pending["state"]),
                 )
                 return False
-            if pending["kind"] != "follow_up" and not current_runtime(d):
+            if pending["kind"] != "follow_up" and not supports_decision_threads(d):
                 return False
         if discussion:
             task = s.task(current["task_id"])

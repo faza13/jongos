@@ -43,7 +43,7 @@ Salin nilai lengkap `fingerprint` dari pratinjau yang sudah kamu periksa untuk m
 - Jika `can_apply=true`, jalankan `ork diff ID_TUGAS --apply FINGERPRINT` untuk menerapkan
   perubahan ke sumber. `--accept` memiliki arti yang sama. Hasilnya `decision="applied"`.
   Periksa file di sumber. Untuk Git, gunakan `git status` dan `git diff`. File baru bisa
-  berstatus untracked. Ork tidak melakukan stage, commit, atau push.
+  berstatus untracked. Perintah `ork diff` tidak melakukan stage, commit, atau push.
 - Jika `can_reject=true`, jalankan `ork diff ID_TUGAS --reject FINGERPRINT` untuk menolak.
   Hasilnya `decision="rejected"`. Sumber tetap utuh.
 

@@ -47,7 +47,7 @@
               "content": { "mod": "sheet-tabs" }
             },
             {
-              "id": "ork-toggle", "type": "block", "size": { "px": 76 },
+              "id": "ork-toggle", "type": "block", "size": { "px": 258 },
               "content": { "mod": "ork-codex", "props": { "part": "toggle" } }
             }
           ]

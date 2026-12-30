@@ -8,7 +8,7 @@
 
 Untuk merencanakan pekerjaan, minta Claudia membuat draf. Buka **Board → Alur kerja dan templat → Draf Claudia** untuk [mengedit tahap, memeriksa konflik dan memperkirakan slot](docs/workflow.md#merencanakan-pekerjaan-dengan-claudia). [Smart Queue](docs/smart-queue.md#kapasitas-reviewer) menyisakan kapasitas reviewer. **Monitor** menawarkan pelepasan sesi siaga dengan konfirmasi.
 
-Sebelum penugasan, tinjau [profil worker](docs/pstack.md#profil-worker) dan [pemanggil endpoint](docs/peta-proyek.md). Ikuti **Board → Detail tugas → Linimasa** untuk melihat [aktivitas satu permintaan](docs/kolaborasi.md#linimasa-permintaan). Pantau [anggaran token](docs/monitor.md#anggaran-token) di **Monitor**. Untuk menguji tampilan, gunakan [QA browser lokal](docs/qa-browser.md). Setelah review, siapkan [draf pengiriman Git](docs/pengiriman-git.md) di terminal kontrol.
+Sebelum penugasan, tinjau [profil worker](docs/pstack.md#profil-worker) dan [pemanggil endpoint](docs/peta-proyek.md). Ikuti **Board → Detail tugas → Linimasa** untuk melihat [aktivitas satu permintaan](docs/kolaborasi.md#linimasa-permintaan). Pantau [anggaran token](docs/monitor.md#anggaran-token) di **Monitor**. Untuk menguji tampilan, gunakan [QA browser lokal](docs/qa-browser.md). Untuk perubahan di GitHub.com dan GitLab.com, setelah review akhir Claudia mengirim [tautan PR atau MR](docs/pengiriman-git.md) untuk kamu tinjau.
 
 Untuk melanjutkan tugas terhambat, buka **Board → Detail tugas → [Serah terima](docs/serah-terima.md)**. Di **Monitor** kamu bisa mengaktifkan [notifikasi macOS](docs/notifikasi.md), membuat [jadwal berkala](docs/jadwal-berkala.md) dan memilih [model Codex per peran](docs/model.md). Semua pengaturan ini berlaku di lokasi data Ork yang dipakai.
 
@@ -37,7 +37,8 @@ Ork menjalankan Claudia dan semua worker baru dengan **Full Access**. Ini berlak
 - `ork start` dan `ork status` menampilkan `launch_access`. Nilai `full` mencatat pengaturan saat peluncuran. Perubahan manual sesudah itu bisa dilihat lewat `/status` di Codex. Nilai `unknown` berarti informasi belum tersedia atau sesi berasal dari versi lama.
 - Pada `ork status`, nilai `coordinator.runtime_current=false` atau `workers[].runtime_current=false` menandakan sesi masih memakai konfigurasi atau alat lama. Simpan draf dan tunggu sesi siaga. Untuk satu worker, pilih **Ork → Board → Agen → Perbarui worker → Lanjutkan** atau jalankan `ork refresh-worker ID_SESI`. Ork melanjutkan percakapan, penugasan dan folder kerja yang sama. [Cara memperbarui worker dan memulihkan pembaruan yang terputus](docs/recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan).
 - Mode tugas `read` meminta worker hanya membaca. Ork memeriksa perubahan saat review. Untuk tugas perubahan, Claudia menentukan file yang perlu diubah lalu Ork memberikan izin otomatis pada file tersebut. Worktree dan salinan folder memisahkan hasil pekerjaan. Dengan Full Access proses secara teknis dapat menulis ke luar direktori itu. Pemeriksaan Ork tidak mencegah akses tersebut.
-- Alat MCP tetap mengikuti peran koordinator dan worker. Proses sinkronisasi metadata Inbox berjalan terpisah dalam mode baca.
+- Untuk sesi baru dan sesi yang diperbarui, Ork hanya menonaktifkan `multi_agent`. Claudia mengatur worker melalui MCP `ork`. [Aplikasi, plugin dan server MCP lain](docs/pstack.md#aplikasi-plugin-dan-server-mcp-codex) mengikuti konfigurasi dan ketersediaan Codex CLI. Proses sinkronisasi metadata Inbox berjalan terpisah dalam mode baca.
+- [Playwright MCP di Herdr](docs/qa-browser.md#playwright-mcp-di-herdr) menyediakan `ork_browser` dengan sesi sementara per worker dan `ork_chrome` dengan profil Chrome yang sudah login melalui Playwright Extension. Jalankan `python3.12 install.py --playwright-mcp` dengan Python instalasi Ork. Pemasang memeriksa versi paket dan dapat memulihkan berkas yang hilang sambil mempertahankan pilihan profil. Mulai sesi baru atau perbarui agen saat siaga.
 
 ## Nama worker dan tugas
 
@@ -84,7 +85,7 @@ ork project info panduan
 ork project base panduan
 ```
 
-Ork menyimpan jenis proyek sebagai `folder`. Perintah `project base` menampilkan sidik jari `folder:…` untuk folder biasa atau SHA commit untuk repo Git. Tidak ada `git init` atau commit otomatis.
+Ork menyimpan jenis proyek sebagai `folder`. Perintah `project base` menampilkan sidik jari `folder:…` untuk folder biasa atau SHA commit untuk repo Git. Pendaftaran proyek tidak menjalankan `git init` atau membuat commit.
 
 Jika kamu meminta perubahan, Ork menyalin isi folder ke `$ORK_HOME/checkouts/ID_TUGAS`. Worker mengedit salinan tersebut. [Aturan pemeriksaan dan batasan](docs/local-write.md).
 
@@ -105,17 +106,17 @@ Explorer diperbarui saat data Ork berubah. Klik **↻** untuk memeriksa ulang. S
 
 ### Panel Ork di kanan
 
-Klik **Ork** di pojok kanan atas jendela untuk menutup atau membuka sidebar kanan. Panah **›** di samping ikon refresh juga menutupnya. Terminal akan memakai ruang yang tersedia. Herdr mengingat lebar dan posisi buka atau tutup saat jendela dibuka kembali.
+Di kanan atas, pilih **Inbox** atau **Kanban** untuk membuka [jendela tersendiri](docs/panduan-penggunaan.md#inbox-dan-kanban-di-bilah-atas). Tekan **Esc** untuk kembali. Klik **Ork** untuk membuka atau menutup sidebar kanan berisi **Board**, **History** dan **Monitor**. Panah **›** di samping ikon refresh juga menutupnya. Terminal akan memakai ruang yang tersedia. Herdr mengingat lebar dan posisi buka atau tutup saat jendela dibuka kembali.
 
-Ikon **↻** dengan keterangan **Segarkan** membaca ulang data lokal. Untuk mengambil data baru dari GitHub, GitLab dan ClickUp, gunakan **Inbox → Sinkronkan**.
+Ikon **↻** dengan keterangan **Segarkan** membaca ulang data lokal. Untuk mengambil data baru dari GitHub, GitLab dan ClickUp, gunakan **Inbox → Referensi → Sinkronkan**.
 
-![Tombol Ork di kanan atas, ikon Segarkan dan panah penutup di bawahnya](docs/sidebar.png)
+![Tombol Inbox, Kanban dan Ork di kanan atas Herdr](docs/navigation.png)
 
 - **Board** menampilkan agen, tugas, dan pesan yang belum dikonfirmasi. Klik kartu untuk melihat izin tulis otomatis, daftar file, lokasi salinan, hasil tes dan bukti. Status proses bisa siaga sementara tugas masih menunggu keputusan.
 - Dari **Board**, buka [Alur kerja dan templat](docs/workflow.md) untuk menyusun tahap paralel dan dependensi. Gunakan [Memori proyek](docs/kolaborasi.md) untuk menyetujui catatan. Worker dalam satu permintaan dapat bertukar pesan teknis yang juga terlihat oleh Claudia.
-- Di **Detail tugas**, [aktifkan review kode](docs/review.md) sebelum laporan pertama. Setelah review akhir, [Lihat diff](docs/diff.md) untuk menerima atau menolak hasil.
-- **Inbox → Menunggu jawaban** menampilkan konfirmasi pekerjaan dari Claudia dan worker secara otomatis. [Baca konteks, contoh dan dampak](docs/panduan-penggunaan.md#membandingkan-pilihan-jawaban). Gunakan **Tanya lagi → Kirim pertanyaan** untuk berdiskusi dalam percakapan yang sama. Untuk memutuskan, pilih opsi atau isi **Jawaban sendiri**, lalu klik **Konfirmasi & lanjutkan**. Agen asal menerima keputusan dan melanjutkan pekerjaan. Riwayat tersedia di **Sudah dijawab**. Dialog kepercayaan folder dan izin alat tetap muncul di tab Codex terkait.
-- **Kanban** mengelompokkan pekerjaan berdasarkan status. **History** menampilkan durasi rata-rata, waktu tunggu keputusan, token Ork yang tercatat dan riwayat.
+- Di **Detail tugas**, [aktifkan review kode](docs/review.md) sebelum laporan pertama. Untuk meninjau penerapan lokal, pilih [Lihat diff](docs/diff.md) setelah review akhir.
+- **Inbox → Perlu dijawab** menampilkan konfirmasi pekerjaan dari Claudia dan worker secara otomatis. [Baca konteks, contoh dan dampak](docs/panduan-penggunaan.md#membandingkan-pilihan-jawaban). Gunakan **Tanya lagi → Kirim pertanyaan** untuk berdiskusi dalam percakapan yang sama. Untuk pertanyaan cek ulang QA, cocokkan ID pada **Cek ulang QA** dengan tugas yang dimaksud atau cari ID itu. Untuk memutuskan, pilih opsi atau isi **Jawaban sendiri**, lalu klik **Konfirmasi & lanjutkan**. Agen asal menerima keputusan dan melanjutkan pekerjaan. Periksa **Menunggu agen** untuk diskusi aktif dan **Sudah dijawab** untuk riwayat. Buka **Ide** untuk usulan dan **Referensi** untuk daftar konektor. Dialog kepercayaan folder dan izin alat tetap muncul di tab Codex terkait.
+- **Kanban** menampilkan **Antrean → Perlu dijawab → Dikerjakan → Selesai**. **Ork → History** menampilkan durasi rata-rata, waktu tunggu keputusan, token Ork yang tercatat dan riwayat.
 - **Monitor** menampilkan slot worker, ruang disk data Ork, beban CPU komputer, kuota Codex lokal, token per sesi serta durasi, CPU dan RAM tiap worker yang terukur. Pilih [Salinan kerja → Periksa ruang](docs/cleanup.md) untuk melihat salinan yang bisa dihapus. Klik **Atur batas** untuk mengubah kapasitas dan ambang peringatan. Bawaan disk 90% terpakai dan CPU 90% selama sekitar 20 detik. [Panduan Monitor](docs/monitor.md).
 - Gunakan **Segarkan** untuk memperbarui kondisi proses yang berubah di luar Ork. Tombol **Intip** dan **Fokus** memeriksa ulang identitas terminal. Jika ragu, periksa `ork recover --preview`.
 
@@ -123,7 +124,11 @@ Ikon **↻** dengan keterangan **Segarkan** membaca ulang data lokal. Untuk meng
 
 Gunakan `ork catalog scan ALIAS` untuk menemukan petunjuk pengujian. Setelah [menyetujui alat proyek](docs/katalog-proyek.md), jalankan `ork verify preview ALIAS --job FE --path src/form.js`. Sesuaikan alias, peran dan file. Periksa kriteria wajib sebelum membuat tugas.
 
-Di **Board → Detail tugas → Riwayat verifikasi**, pilih dua percobaan untuk membandingkan hasil. `ork verify status TASK` menunjukkan [bukti, penghambat dan cara menguji ulang](docs/verifikasi-tugas.md). Perubahan isi, arahan atau worker dapat membuat hasil lama usang. Untuk beberapa tugas tulis, konfirmasi [tes gabungan](docs/tes-gabungan.md) tetap diperlukan.
+Di **Board → Detail tugas → Riwayat verifikasi**, pilih dua percobaan untuk membandingkan hasil. `ork verify status TASK` menunjukkan [bukti, penghambat dan cara menguji ulang](docs/verifikasi-tugas.md). Perubahan isi, arahan atau worker dapat membuat hasil lama usang.
+
+Jika semua hasil pengujian dan QA cocok 100% dengan kriteria tahap ini dan buktinya lengkap, worker langsung melapor dan Claudia melanjutkan review tanpa [meminta persetujuan cek ulang di Inbox](docs/panduan-penggunaan.md#menentukan-dan-mengulang-tes). Untuk beberapa tugas tulis, konfirmasi [tes gabungan](docs/tes-gabungan.md) tetap diperlukan.
+
+Untuk menguji perubahan QA bersama hasil DEV yang sudah ditinjau, jalankan [`ork qa TASK PLAN.json --server SERVER.json`](docs/qa-browser.md#menjalankan-server-untuk-salinan-gabungan) dari terminal kontrol. Server sementara memakai salinan gabungan lokal. Saat mengulang skenario itu, pertahankan `--server` dan ikuti `criteria[].retry` pada `ork verify status TASK`. Jika QA sudah terhambat, gunakan [`ork resume-qa`](docs/recovery.md#melanjutkan-laporan-blocked-pada-sesi-qa-yang-sama) untuk melanjutkan sesi yang sama.
 
 Gunakan [lab API lokal](docs/laboratorium.md) untuk mengulang laporan dengan data fiktif. [Laporan mutu dan kapasitas](docs/mutu.md) membantu menilai aturan arsitektur, pekerjaan berulang dan waktu tunggu. Semua eksekusi berlangsung di komputer lokal.
 
@@ -164,15 +169,16 @@ Contoh pesan untuk Claudia
 2. Claudia membuat tugas perubahan melalui MCP `create_task` dengan `mode=write` dan daftar file relatif di `paths`. Ork memeriksa lokasi, mencatat basis dan izin, lalu membuat worktree Git terpisah atau salinan folder biasa. Tugas bisa langsung dijalankan tanpa `ork approve-write`.
 3. Lihat **Herdr → Board → Detail tugas**. Label **Izin tulis otomatis** menampilkan jumlah file. Daftar file dan folder kerja ada di bawahnya. Claudia mengulas laporan, bukti dan tes. Ork memeriksa perubahan terhadap cakupan yang dicatat.
 4. Untuk beberapa tugas tulis, tunggu semua laporan siap. Jalankan [tes gabungan](docs/tes-gabungan.md) dengan `ork integration run R1 tes.json`. Tambahkan `--max-repairs 2` untuk mengizinkan dua putaran perbaikan pada workflow. Tinjau **Tes gabungan → Lihat hasil otomatis** lalu pilih **Konfirmasi hasil ini** jika lulus. Jika menjalankan tes sendiri, isi **Tes gabungan** dengan nama tes dan bukti lalu pilih **Catat tes lulus**. Claudia menerima hasilnya. Langkah ini memverifikasi hasil gabungan dan hanya diperlukan untuk beberapa tugas tulis. Satu tugas tulis dapat ditinjau setelah pemeriksaan yang aktif lulus.
-5. Setelah review akhir, pilih **Lihat diff**. Jika ada beberapa hasil untuk proyek yang sama, klik **Tinjau bersama**. Periksa file sebelum memilih **Terima → Terapkan ke sumber** atau **Tolak → Konfirmasi tolak**. Setelah menerapkan, gunakan [Tinjau pemulihan](docs/diff.md#restaurasi-setelah-penerapan) untuk memeriksa perubahan balik.
+5. Untuk permintaan perubahan Git baru dengan `origin` dan akses penyedia yang sesuai, setelah review akhir Claudia membuat branch serta commit, melakukan push, memeriksa SHA dan membuka [PR atau MR](docs/pengiriman-git.md). Tinjau lewat tautan dari Claudia. Jika nama branch sudah dipakai di remote, ikuti [pemulihan benturan branch](docs/pengiriman-git.md#jika-nama-branch-berbenturan) untuk memilih nama baru tanpa menimpa branch lama. Jika hanya ingin hasil lokal, tulis “cukup lokal, jangan push” saat memberikan tugas.
+6. Untuk penerapan ke folder asal, pilih **Lihat diff**. Jika ada beberapa hasil untuk proyek yang sama, klik **Tinjau bersama**. Periksa file sebelum memilih **Terima → Terapkan ke sumber** atau **Tolak → Konfirmasi tolak**. Setelah menerapkan, gunakan [Tinjau pemulihan](docs/diff.md#restaurasi-setelah-penerapan) untuk memeriksa perubahan balik.
 
 **Jika tugas lama tertahan di antrean**, minta Claudia melanjutkan ID tugas yang sama. Untuk tugas tulis dengan `approval=needs_scope`, Claudia menentukan file yang relevan dan menyertakannya saat `dispatch`. Ork menyiapkan izin otomatis dan salinan kerja tanpa tugas pengganti atau persetujuan terminal. Jika worker sudah berjalan, Claudia cukup mengikuti perkembangannya.
 
-Repo Git harus bersih. Jika ada perubahan lokal, Ork berhenti sebelum membuat worktree. Ork mempertahankan file asli, worktree, dan hasil review. Tidak ada penerapan ke folder asal, commit, push, pengiriman PR/MR, merge, atau deploy otomatis. [Rincian untuk operator](docs/local-write.md).
+Repo Git harus bersih. Jika ada perubahan lokal, Ork berhenti sebelum membuat worktree. Ork mempertahankan file asli, worktree, dan hasil review. Pengiriman PR atau MR tidak memerlukan persetujuan tambahan di Inbox. Penerapan ke folder asal, merge dan deploy tetap terpisah. [Rincian untuk operator](docs/local-write.md).
 
 ## GitHub, GitLab, ClickUp
 
-Klik **Herdr → Inbox → Sinkronkan**. Ketiga layanan memakai MCP yang sudah terhubung ke Codex. Lihat status serta daftar alat dengan `ork tools`. Nonaktifkan satu sumber dengan `ork tools disable github` dan aktifkan lagi dengan `ork tools enable github`. Daftar pribadi mencakup MR yang mencantumkanmu sebagai reviewer, tugas ClickUp yang ditugaskan kepadamu dan PR yang meminta review darimu. Pilih sumber atau ketik pencarian, lalu klik **Buka** untuk melihat detail di layanan asal.
+Klik **Herdr → Inbox → Referensi → Sinkronkan**. Ketiga layanan memakai MCP yang sudah terhubung ke Codex. Lihat status serta daftar alat dengan `ork tools`. Nonaktifkan satu sumber dengan `ork tools disable github` dan aktifkan lagi dengan `ork tools enable github`. Daftar pribadi mencakup MR yang mencantumkanmu sebagai reviewer, tugas ClickUp yang ditugaskan kepadamu dan PR yang meminta review darimu. Pilih sumber atau ketik pencarian, lalu klik **Buka** untuk melihat detail di layanan asal.
 
 Dari terminal kontrol, pilih satu perintah sesuai kebutuhan.
 

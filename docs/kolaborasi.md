@@ -48,7 +48,16 @@ Claudia dan worker wajib menggunakan MCP Ork `request_decision` untuk setiap kon
 }
 ```
 
-Semua kolom wajib diisi. Gunakan 2 sampai 6 opsi dengan label berbeda. Ork memberi ID sesuai urutan, mulai dari `"1"`. Isi `recommendation` dengan ID opsi yang disarankan. Batas panjang `context` adalah 600 karakter, `question` 500 dan `label` 160. Setiap `explanation`, `example`, `recommendation_reason` dan `impact` dibatasi 400 karakter.
+Semua kolom pada contoh wajib diisi. Gunakan 2 sampai 6 opsi dengan label berbeda. Ork memberi ID sesuai urutan, mulai dari `"1"`. Isi `recommendation` dengan ID opsi yang disarankan. Batas panjang `context` adalah 600 karakter, `question` 500 dan `label` 160. Setiap `explanation`, `example`, `recommendation_reason` dan `impact` dibatasi 400 karakter.
+
+### Persetujuan cek ulang pengujian dan QA
+
+Bila semua hasil cocok 100% dan bukti terbaru lengkap, worker langsung mengirim laporan dan Claudia memeriksanya. Untuk tugas tanpa rencana terukur, agen membandingkan hasil aktual dengan setiap kriteria yang diminta. Jika masih diperlukan keputusan untuk mengulang atau melengkapi cek dalam rencana, agen menyertakan `qa_recheck_task_id` pada `request_decision`. Claudia memakai ID tugas terkait dan worker memakai ID tugas sendiri. Untuk keputusan lain, termasuk pilihan desain atau perluasan cakupan, abaikan kolom itu.
+
+- Jika [bukti rencana sudah lengkap](verifikasi-tugas.md#kapan-agen-langsung-melanjutkan), Ork mengembalikan `status=not_required` beserta `task_id`. Agen melanjutkan pekerjaan. Ork tidak membuat percakapan, mencatat jawaban atas namamu atau mengubah status tugas.
+- Jika bukti belum lengkap, permintaan yang dikirim tetap masuk ke Inbox dengan `status=open`. Pertanyaan Claudia tetap bersifat global. `ork inbox` menampilkan `qa_recheck_task_id` untuk membedakan pertanyaan yang sama tentang tugas berbeda. Mengirim ulang pertanyaan terbuka untuk tugas yang sama tetap mengembalikan ID percakapan semula.
+
+Jika Claudia mengajukan pertanyaan serupa untuk dua tugas, cari ID tugas di **Inbox** atau **Kanban**. Cocokkan **Cek ulang QA · ID_TUGAS** pada kartu pertanyaan Claudia, daftar pesan dan isi percakapan sebelum mengonfirmasi. Pertanyaan Claudia tetap terlihat saat kamu memilih proyek lain. Setelah kamu mengubah pencarian atau memilih proyek di Inbox, pembaruan mengikuti percakapan yang terlihat. Jika agen atau pengguna menjawab percakapan yang tersembunyi oleh filter, Inbox tetap menampilkan hasil pencarianmu.
 
 ### Bertanya dan memutuskan dari terminal kontrol
 
@@ -72,7 +81,7 @@ Pesan diskusi dan jawaban sendiri dibatasi 2.000 karakter. Jangan memasukkan rah
 - **Claudia** menerima event `decision_confirm` untuk pertanyaannya sendiri. Ia membaca `decision_thread`, memanggil `ack_decision(decision_id, revision)` pada keputusan `answered`, lalu menjalankan langkah yang disepakati. Status menjadi `forwarded`. Event diskusi dan konfirmasi tidak bisa diselesaikan dengan `ack_event`.
 - **Riwayat** menampilkan `phase=decided` selama menunggu tanda terima dan `phase=resumed` setelah agen mengakui keputusan. Periksa hasil pekerjaan di Board. `ork inbox` menampilkan semua pertanyaan terbuka dan hingga 200 percakapan tertutup terbaru. Riwayat yang lebih lama tetap tersimpan di basis data lokal.
 
-Konfirmasi berlaku untuk pekerjaan dalam cakupan yang sudah diberikan. Izin Codex, persetujuan publikasi dan pemeriksaan khusus seperti tes gabungan tetap mengikuti jalurnya masing-masing. Lihat [pemulihan pengiriman](recovery.md#pesan-dan-pembatalan) bila agen belum menerima pesan.
+Konfirmasi berlaku untuk pekerjaan dalam cakupan yang sudah diberikan. Untuk permintaan perubahan Git, Claudia [membuka PR atau MR](pengiriman-git.md) setelah review akhir tanpa konfirmasi tambahan di Inbox. Izin Codex, tes gabungan dan penerapan ke sumber tetap mengikuti jalurnya masing-masing. Lihat [pemulihan pengiriman](recovery.md#pesan-dan-pembatalan) bila agen belum menerima pesan.
 
 ## Menyimpan keputusan proyek
 

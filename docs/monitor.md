@@ -22,7 +22,7 @@ Melipat **Worker aktif** membatalkan pilihan **Perbarui worker** atau **Lepas se
 
 Di **Worker aktif**, cari worker bertanda **Versi lama**. Simpan draf yang belum dikirim, tunggu worker siaga dan pilih **Perbarui worker → Lanjutkan**. Slot tetap terpakai oleh worker yang sama. Bila sesi berganti, konfirmasi **Lepas sesi** yang lama tidak berlaku lagi. [Cara melanjutkan pembaruan yang terputus](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan).
 
-Jika worker sedang menunggu keputusan, buka [Inbox → Menunggu jawaban](panduan-penggunaan.md#membandingkan-pilihan-jawaban). **Tanya lagi** membuka diskusi di percakapan yang sama. Setelah kamu memilih jawaban dan menekan **Konfirmasi & lanjutkan**, periksa **Inbox → Sudah dijawab**. Status **Dilanjutkan** berarti agen sudah mengakui keputusan. Worker tetap memakai slot selama diskusi.
+Jika worker sedang menunggu keputusan, buka [Inbox → Perlu dijawab](panduan-penggunaan.md#membandingkan-pilihan-jawaban). **Tanya lagi** membuka diskusi di percakapan yang sama. Setelah kamu memilih jawaban dan menekan **Konfirmasi & lanjutkan**, periksa **Inbox → Sudah dijawab**. Status **Dilanjutkan** berarti agen sudah mengakui keputusan. Worker tetap memakai slot selama diskusi.
 
 Di bagian **Penggunaan Codex → Token Ork**, cari nama worker. Jalankan `ork usage` untuk melihat angka di `sessions`.
 

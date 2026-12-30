@@ -1,8 +1,10 @@
+import argparse
+import os
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
-from ork import dashboard, hc, jobs, mcp, reviews, testplan, verify
+from ork import cli, dashboard, hc, jobs, mcp, reviews, testplan, verify
 from tests.test_store import Base
 
 
@@ -235,6 +237,99 @@ class Steering(Base):
             [],
             files or [],
         )
+
+    def blocked_qa(self, files):
+        self.setup_worker(
+            self.task("qa", project="ui", job="QA", mode="write", paths=["states.json"])
+        )
+        self.terminal.update(turn=2, status={"app": "codex", "state": "idle"})
+        path = Path(self.terminal["cwd"]) / "states.json"
+        path.write_text("[]")
+        self.agent.submit_report(
+            "blocked-1",
+            "BLOCKED",
+            "Build belum sesuai",
+            self.s.binding(self.sid)["base_sha"],
+            [],
+            [{"name": "QA", "result": "FAIL"}],
+            ["Periksa server"],
+            files,
+        )
+        return argparse.Namespace(
+            cmd="resume-qa",
+            task_id=self.tid,
+            report_id="blocked-1",
+            message_id="uji-ulang",
+            message="Ulangi QA pada build terbaru.",
+        )
+
+    def test_resume_qa_operator_preserves_attempt_history_and_requires_new_ack(self):
+        args = self.blocked_qa(["states.json"])
+        report = self.actions["report"][1]
+        old = report(self.tid)
+        before = self.agent.assignment()
+        with self.assertRaises(ValueError):
+            self.steer(report_id=args.report_id)
+        with (
+            patch.dict(os.environ, HC_TERMINAL_ID="t99"),
+            self.assertRaisesRegex(ValueError, "terminal kontrol"),
+        ):
+            cli.handle(self.s, args)
+        self.assertFalse(self.sends)
+        result = cli.handle(self.s, args)
+        self.assertEqual(result["state"], "sent")
+        self.assertEqual(result["attempt_id"], self.sid)
+        self.assertEqual(cli.handle(self.s, args), result)
+        self.assertEqual(len(self.sends), 1)
+        after = self.agent.assignment()
+        for key in ("task_id", "attempt_id", "request_id", "base_sha", "paths", "mode"):
+            self.assertEqual(before[key], after[key])
+        self.assertEqual(after["state"], "running")
+        self.assertIn(args.message, after["brief"])
+        self.assertEqual(report(self.tid, args.report_id), old)
+        with self.assertRaises(ValueError):
+            self.submit("second", ["states.json"])
+        self.agent.ack(2)
+        self.assertEqual(cli.handle(self.s, args)["state"], "acked")
+        args.message = "Instruksi berbeda."
+        with self.assertRaises(ValueError):
+            cli.handle(self.s, args)
+        self.submit("second", ["states.json"])
+        self.assertEqual(report(self.tid)["report_id"], "second")
+        self.assertEqual(report(self.tid, args.report_id), old)
+        self.assertEqual(len(self.sends), 1)
+
+    def test_resume_qa_rejects_wrong_report_diff_and_unverified_terminal(self):
+        args = self.blocked_qa([])
+        args.report_id = "lama"
+        with self.assertRaisesRegex(ValueError, "report_id"):
+            cli.handle(self.s, args)
+        args.report_id = "blocked-1"
+        with self.assertRaisesRegex(ValueError, "Daftar file"):
+            cli.handle(self.s, args)
+        self.terminal["pid"] = 124
+        with self.assertRaisesRegex(ValueError, "terverifikasi"):
+            cli.handle(self.s, args)
+        self.assertEqual(self.s.task(self.tid)["state"], "blocked")
+        self.assertEqual(self.s.binding(self.sid)["brief_rev"], 1)
+        self.assertEqual(self.actions["report"][1](self.tid)["report_id"], args.report_id)
+        self.assertFalse(self.sends)
+
+    def test_resume_qa_requires_qa_job_and_real_blocked_report(self):
+        self.submit()
+        args = argparse.Namespace(
+            cmd="resume-qa",
+            task_id=self.tid,
+            report_id="first",
+            message_id="qa",
+            message="Periksa ulang.",
+        )
+        with self.assertRaisesRegex(ValueError, "QA"):
+            cli.handle(self.s, args)
+        self.s.sql("UPDATE tasks SET job='QA',state='blocked' WHERE id=?", (self.tid,))
+        with self.assertRaisesRegex(ValueError, "BLOCKED"):
+            cli.handle(self.s, args)
+        self.assertFalse(self.sends)
 
     def test_revise_keeps_session_scope_progress_and_archived_report(self):
         self.assertNotIn("report_id", self.actions["steer"][0]["inputSchema"]["required"])

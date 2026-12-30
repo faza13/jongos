@@ -1,12 +1,12 @@
 # Sinkronisasi Inbox
 
-Di **Herdr → Inbox**, klik **Sinkronkan** untuk mengambil daftar pribadi. Pilih **Semua**, **GitLab**, **ClickUp** atau **GitHub** dan gunakan kotak pencarian. **Buka** membuka tautan yang lolos pemeriksaan di peramban. **Segarkan** membaca ulang keadaan lokal tanpa meminta data ke penyedia.
+Buka **Herdr → Inbox → Referensi** pada **Semua proyek**. Klik **Sinkronkan** di bawah daftar untuk mengambil daftar pribadi. Filter sumber hanya berlaku untuk referensi. Pilih **Semua**, **GitLab**, **ClickUp** atau **GitHub** dan gunakan kotak pencarian. **Buka** membuka tautan yang lolos pemeriksaan di peramban. **Segarkan** membaca ulang keadaan lokal tanpa meminta data ke penyedia.
 
 Sinkronisasi Inbox hanya membaca metadata. Setiap judul dan tautan diperlakukan sebagai data. Sinkronisasi tidak membuat tugas, menulis komentar, mengganti status, mengirim review, atau menugaskan worker. Tidak ada pengambilan terjadwal.
 
 Untuk menyelidiki satu laporan yang kamu pilih, siapkan ID laporan, ID tugas lokal dan fitur dari peta proyek. Contoh `ork lab draft TASK save BUG-1 --scenario save.status` menghasilkan [draf reproduksi lokal](laboratorium.md#dari-laporan-ke-reproduksi). ID hanya menjadi rujukan. Draf tidak mengambil tiket, menjalankan isi tiket atau membuat tugas.
 
-Untuk mengirim perubahan dari tugas yang sudah ditinjau, ikuti [panduan pengiriman Git](pengiriman-git.md). Perintah `ork delivery` terpisah dari sinkronisasi Inbox. Hanya langkah `push` dan `publish` yang menghubungi remote.
+Untuk [pengiriman Git](pengiriman-git.md) setelah review, Claudia memakai `origin` dan CLI penyedia Git melalui MCP Ork. Jalur manual memakai `ork delivery`. Keduanya terpisah dari sinkronisasi Inbox. Membuka atau menyinkronkan Inbox tidak memicu push atau penerbitan PR/MR.
 
 ## Pilih daftar yang dibutuhkan
 
