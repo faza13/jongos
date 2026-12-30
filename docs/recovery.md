@@ -85,11 +85,19 @@ Untuk tugas terjadwal tanpa percobaan, pastikan dependensi siap dan ada slot. `o
 
 ## Memperbarui Claudia tanpa kehilangan percakapan
 
-Bagian ini khusus sesi Codex. Sesudah [memasang ulang panel](../README.md#instalasi-ulang-dan-data), periksa `ork doctor` dan `ork status`. Herdr App memuat ulang mod Ork di tempat. Sesi yang sudah berjalan tetap memakai alat MCP saat peluncuran. Untuk memuat dukungan beberapa provider ke proses MCP, perbarui Claudia dan worker Codex versi lama saat masing-masing siaga. Sesi sebelum [verifikasi tugas](verifikasi-tugas.md) dan [katalog proyek](katalog-proyek.md) dapat menampilkan `runtime_current=false` meskipun panel sudah diperbarui.
+Sesudah [memasang ulang panel](../README.md#instalasi-ulang-dan-data), jalankan `ork doctor` dan `ork status` dari terminal kontrol. Panel yang baru tidak mengganti proses MCP yang sudah berjalan. Periksa `coordinator.runtime_current` dan `workers[].runtime_current` satu per satu.
 
-Sesudah [perbaikan arsitektur](verification.md#regresi-arsitektur-lokal), proses MCP berpenanda `-qa2-mp3` masih memakai kode lama. Di `ork status`, tunggu `coordinator.status` bernilai `idle` atau `done`. Pastikan kotak pesan kosong dan periksa `coordinator.refresh_target`. Untuk mengikat pembaruan ke giliran itu, jalankan `ork start --refresh --refresh-target SESI/GILIRAN` dengan nilai persis dari status. Jika berubah, periksa ulang sebelum melanjutkan. Setelah tersambung, ID terminal dan ID sesi Ork dapat berubah. Pastikan percakapan Codex yang sama dilanjutkan dan `verified`, `registered` serta `runtime_current` bernilai `true`.
+| Nilai | Arti dan tindakan |
+|---|---|
+| `true` | Terminal terverifikasi. Konfigurasi peluncuran, kode dan panduan peran cocok dengan instalasi saat ini. MCP sudah mendaftar dari sesi tersebut. |
+| `false` | Versi atau konfigurasi berbeda, bukti versi tidak lengkap, atau pembaruan worker masih tertunda. Label `mp4` dan `registered=true` saja belum cukup. Simpan draf dan tunggu sesi siaga. |
+| `null` | Terminal belum terverifikasi atau peluncuran baru masih menunggu registrasi. Periksa tab agen dan segarkan status. Jika terminal sudah terverifikasi, minta Claudia membaca `status` atau worker membaca `assignment` lewat MCP Ork. |
 
-Jika ingin mempertahankan semua proses, biarkan sesi tersebut berjalan. `ork start` biasa hanya memfokuskan Claudia yang aktif. Gunakan pembaruan Claudia saat siaga bila perlu memuat alat baru ke percakapan tersebut. Tindakan ini mengganti proses Claudia dan mempertahankan worker. Worker baru langsung memakai alat terbaru.
+Gunakan hasil CLI terbaru untuk memeriksa proses lama yang masih memakai cara deteksi sebelumnya. Perubahan pada panduan khusus worker hanya memengaruhi worker. Perubahan kode bersama memengaruhi kedua peran. [Lihat hasil pengujian](verification.md#deteksi-versi-mcp).
+
+Untuk memperbarui Claudia **Codex**, tunggu `coordinator.status` bernilai `idle` atau `done`. Pastikan kotak pesan kosong dan periksa `coordinator.refresh_target`. Untuk mengikat pembaruan ke giliran itu, jalankan `ork start --refresh --refresh-target SESI/GILIRAN` dengan nilai persis dari status. Jika berubah, periksa ulang sebelum melanjutkan. Setelah tersambung, ID terminal dan ID sesi Ork dapat berubah. Pastikan percakapan Codex yang sama dilanjutkan dan `verified`, `registered` serta `runtime_current` bernilai `true`.
+
+Jika ingin mempertahankan semua proses, biarkan sesi tersebut berjalan. `ork start` biasa hanya memfokuskan Claudia yang aktif. Gunakan pembaruan Claudia saat siaga bila perlu memuat alat baru ke percakapan tersebut. Tindakan ini mengganti proses Claudia dan mempertahankan worker. Perbarui Claudia lebih dulu agar peluncuran worker berikutnya mencatat versi panduan dan alat yang dipakai. Periksa setiap worker yang sudah berjalan secara terpisah.
 
 Jika tugas tulis tertahan dengan pesan lama “Data tidak ditemukan”, lihat **Board → Koordinator global**. Bila ada peringatan versi lama, simpan draf yang belum dikirim dan tunggu sampai Claudia siaga. Segarkan dengan **↻** bila perlu. Pilih **Perbarui Claudia → Lanjutkan** atau gunakan `ork start --refresh`. Jangan membuat tugas baru. Setelah sesi diperbarui, minta Claudia [melanjutkan tugas tulis lama](local-write.md) berdasarkan ID yang sudah ada.
 
@@ -101,11 +109,11 @@ Ork menyimpan acuan percakapan sebelum menutup proses lama. Jika peluncuran peng
 
 Langkah ini khusus worker Codex dan mempertahankan konfigurasi peluncurannya. Setelah memasang Ork terbaru, buka **Herdr → Ork → Board → Agen** atau **Monitor → Worker aktif**. Pilih worker bertanda **Versi lama**, simpan draf yang belum dikirim, lalu pilih **Perbarui worker → Lanjutkan**. Tombol juga tersedia di **Board → Detail tugas → Agen**. Pilih **Batal** untuk membiarkan proses lama berjalan. Sesi pengganti memakai Full Access sesuai pengaturan peluncuran Ork.
 
-Dari terminal kontrol, gunakan `workers[].session_id` pada hasil perintah pertama untuk mengganti `ID_SESI`.
+Dari terminal kontrol, ambil `workers[].session_id` dan `workers[].refresh_target` dari worker yang sama. Ganti `ID_SESI` dan `TARGET` dengan kedua nilai itu. Jika target belum tersedia, tunggu hingga worker siap dan periksa lagi.
 
 ```sh
 ork status
-ork refresh-worker ID_SESI
+ork refresh-worker ID_SESI --refresh-target TARGET
 ork status
 ```
 

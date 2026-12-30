@@ -57,11 +57,11 @@ Untuk satu tugas, buka **Board → Detail tugas → Model tugas → Atur model**
 
 ### Memperbarui worker
 
-Ork dapat melanjutkan percakapan Codex saat memperbarui proses. Setelah memasang dukungan untuk beberapa provider, [perbarui Claudia](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) dan worker Codex lama saat masing-masing siaga agar proses MCP memuat kode baru.
+Jalankan `ork status` setelah memperbarui Ork. Periksa `coordinator.runtime_current` dan `workers[].runtime_current`. Jika nilainya `false`, sesi tetap berjalan. [Perbarui Claudia Codex](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) lebih dulu saat siaga, lalu periksa worker satu per satu. Ork dapat melanjutkan percakapan Codex saat memperbarui proses.
 
 Sesudah pemasangan, pilih **Herdr → Ork → Board → Agen**. Cari nama worker dengan keterangan **Versi lama**. Simpan draf yang belum dikirim. Saat worker siaga, pilih **Perbarui worker → Lanjutkan**. Pilihan yang sama ada di **Board → Detail tugas → Agen** dan **Monitor → Worker aktif**.
 
-Contohnya, jika Gemma sudah menyerahkan laporan, pembaruan melanjutkan percakapan dan folder kerja yang sama. Laporan tetap ditinjau. Setelah worker membaca penugasan, peringatan versi lama hilang. Untuk memeriksa hasil dari terminal, jalankan `ork status`. Pastikan `workers[].verified` dan `runtime_current` bernilai `true`. [Jika pembaruan terputus](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan).
+Contohnya, jika Gemma sudah menyerahkan laporan, pembaruan melanjutkan percakapan dan folder kerja yang sama. Laporan tetap ditinjau. Selama MCP baru menunggu registrasi, `runtime_current` bernilai `null`. Setelah worker membaca `assignment`, jalankan `ork status`. Pastikan `workers[].verified` dan `workers[].runtime_current` bernilai `true` pada worker itu. [Jika pembaruan terputus](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan).
 
 ## 2. Siapkan proyek latihan
 

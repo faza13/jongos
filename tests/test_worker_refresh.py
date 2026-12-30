@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
-from ork import dashboard, hc, inbox, jobs, worker_refresh
+from ork import dashboard, hc, inbox, jobs, mcp, worker_refresh
 from tests.test_store import Base
 
 
@@ -104,7 +104,8 @@ class WorkerRefresh(Base):
             self.assertIn("pstack_read", args[-1])
             self.assertEqual(self.s.binding(self.sid)["terminal"], "t2")
             self.assertFalse(self.s.binding(self.sid)["registered"])
-            self.s.sql("UPDATE sessions SET registered=1 WHERE id=?", (self.sid,))
+            with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
+                mcp.authorize(self.s, self.sid)
             self.terminals[-1]["turn"] = 1
             return {"started": True}
         d = next(item for item in self.terminals if item["address"] == args[0])
@@ -160,6 +161,16 @@ class WorkerRefresh(Base):
         for k, v in self.original.items():
             if k not in ("pid", "created_ms", "terminal"):
                 self.assertEqual(self.s.binding(self.sid)[k], v)
+
+    def test_source_drift_does_not_stop_worker(self):
+        with (
+            patch.dict(hc.LOADED_BUILDS, worker="old"),
+            self.assertRaisesRegex(ValueError, "Sumber Ork"),
+        ):
+            self.refresh()
+        self.assertTrue(set(self.calls).isdisjoint({"kill", "send", "keys", "label", "run"}))
+        self.assertFalse(hc.pending_refresh(self.s, self.sid))
+        self.preserved()
 
     def test_resume_preserves_review_checkout_conversation_and_attempt(self):
         self.s.sql("INSERT INTO model_launches VALUES(?,?)", (self.sid, "my-model"))
@@ -323,6 +334,7 @@ class WorkerRefresh(Base):
         ):
             result = self.refresh()
         self.assertEqual(result["action"], "resumed")
+        self.assertIsNone(result["runtime_current"])
         self.assertEqual(sum(c.args[0] == "send" for c in core.call_args_list), 1)
         self.assertTrue(self.worker()["awaiting_registration"])
         self.assertNotIn("refresh_target", self.worker())

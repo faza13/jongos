@@ -1,12 +1,13 @@
 import json
 import os
+import shutil
 import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from ork import dashboard, hc, models, startup
+from ork import dashboard, hc, mcp, models, startup
 from ork.operations import approve_scope
 from ork.store import Store
 from tests.test_store import Base
@@ -71,6 +72,10 @@ class GlobalStart(Base):
         self.pool.append(d)
         return d
 
+    def register(self, terminal):
+        with patch.dict(os.environ, HC_TERMINAL_ID=terminal["address"]):
+            mcp.authorize(self.s, terminal["labels"]["ork.session"])
+
     def test_repeated_start_with_different_callers(self):
         from contextlib import chdir
 
@@ -95,6 +100,8 @@ class GlobalStart(Base):
         grant = approve_scope(self.s, tid, 1, self.s.project_base("api"), ["states.json"])
         hc.dispatch(self.s, tid, 1)
         self.assertEqual([d["cwd"] for d in self.pool[1:]], [str(self.ui), grant["checkout"]])
+        for terminal in self.pool:
+            self.register(terminal)
         status = dashboard.status(self.s, True)
         for agent in [status["coordinator"], *status["workers"]]:
             self.assertEqual(agent["launch_access"], "full")
@@ -112,6 +119,8 @@ class GlobalStart(Base):
         self.assertEqual(self.pool[0]["labels"]["ork.runtime"], hc.COORDINATOR_RUNTIME)
         self.assertTrue(hc.supports_decision_threads(self.pool[0]))
         self.assertEqual(self.pool[1]["labels"]["ork.runtime"], hc.RUNTIME)
+        for terminal in self.pool:
+            self.register(terminal)
         self.pool[0]["labels"]["ork.runtime"] = hc.RUNTIME
         self.assertTrue(hc.supports_decision_threads(self.pool[0]))
         state = dashboard.status(self.s, True)
@@ -121,6 +130,130 @@ class GlobalStart(Base):
         self.assertEqual(result["id"], first["id"])
         self.assertIn("PR/MR", result["notice"])
         self.assertTrue(set(self.calls).isdisjoint({"kill", "send", "keys"}))
+
+    def test_unstamped_mp4_sessions_stay_open_but_need_refresh(self):
+        lead = startup.start(self.s)
+        worker = hc.dispatch(self.s, self.task()["id"], 1)
+        for terminal in self.pool:
+            terminal["turn"] = 1
+            terminal["labels"].pop("ork.build", None)
+            self.assertTrue(hc.supports_decision_threads(terminal))
+        self.s.sql("UPDATE sessions SET registered=1, ack=brief_rev")
+        status = dashboard.status(self.s, True)
+        self.assertFalse(status["coordinator"]["runtime_current"])
+        self.assertFalse(status["workers"][0]["runtime_current"])
+        self.assertEqual(status["coordinator"]["refresh_target"], lead["id"] + "/1")
+        self.assertIn("refresh_target", status["workers"][0])
+        self.assertEqual(status["workers"][0]["session_id"], worker["attempt_id"])
+        self.assertFalse(startup.start(self.s)["runtime_current"])
+        self.assertTrue(set(self.calls).isdisjoint({"kill", "send", "keys", "label"}))
+
+    def test_legacy_launcher_cannot_confirm_the_role_instructions(self):
+        startup.start(self.s)
+        hc.dispatch(self.s, self.task()["id"], 1)
+        for terminal in self.pool:
+            self.register(terminal)
+        worker = self.pool[1]
+        worker["labels"].pop("ork.build")
+        result = dashboard.status(self.s, True)
+        self.assertIs(result["coordinator"]["runtime_current"], True)
+        self.assertIs(result["workers"][0]["runtime_current"], False)
+        self.assertNotIn("kill", self.calls)
+
+    def test_runtime_requires_registration_by_the_serving_process(self):
+        lead = startup.start(self.s)
+        worker = hc.dispatch(self.s, self.task()["id"], 1)
+        self.assertIsNone(lead["runtime_current"])
+        status = dashboard.status(self.s, True)
+        self.assertIsNone(status["workers"][0]["runtime_current"])
+        self.assertNotIn("refresh_target", status["coordinator"])
+        self.assertEqual(startup.start(self.s, refresh=True)["action"], "focused")
+        self.assertNotIn("kill", self.calls)
+        for terminal in self.pool:
+            terminal["turn"] = 1
+            with patch.dict(hc.LOADED_BUILDS, coordinator="old", worker="old"):
+                self.register(terminal)
+        self.s.sql("UPDATE sessions SET ack=brief_rev")
+        status = dashboard.status(self.s, True)
+        for row in (status["coordinator"], status["workers"][0]):
+            self.assertIs(row["runtime_current"], False)
+            self.assertIn("refresh_target", row)
+        self.assertEqual(worker["attempt_id"], status["workers"][0]["session_id"])
+        for terminal in self.pool:
+            self.register(terminal)
+            changes = self.s.db.total_changes
+            self.register(terminal)
+            self.assertEqual(self.s.db.total_changes, changes)
+        status = dashboard.status(self.s, True)
+        for row in (status["coordinator"], status["workers"][0]):
+            self.assertIs(row["runtime_current"], True)
+            self.assertNotIn("refresh_target", row)
+        self.assertTrue(set(self.calls).isdisjoint({"kill", "send", "keys", "label"}))
+
+    def test_build_registration_is_bound_to_terminal_identity(self):
+        lead = startup.start(self.s)
+        self.register(self.pool[0])
+        self.assertTrue(dashboard.status(self.s, True)["coordinator"]["runtime_current"])
+        for field in ("terminal", "created_ms", "pid"):
+            with self.subTest(field=field):
+                session = self.s.binding(lead["id"])
+                session[field] = "new"
+                self.assertFalse(hc.session_current(self.s, session, self.pool[0]))
+
+    def test_live_mcp_detects_source_drift_without_restarting(self):
+        source = self.home / "source"
+        for name in ("ork", "bin", "prompts"):
+            shutil.copytree(
+                hc.ROOT / name, source / name, ignore=shutil.ignore_patterns("__pycache__")
+            )
+        with patch.object(hc, "ROOT", source):
+            startup.start(self.s)
+            hc.dispatch(self.s, self.task()["id"], 1)
+            for terminal in self.pool:
+                self.register(terminal)
+                terminal["status"]["state"] = "working"
+                terminal["turn"] = 1
+
+            def check(lead, worker):
+                result = dashboard.lead_view(self.s)
+                for row, expected in (
+                    (result["coordinator"], lead),
+                    (result["workers"][0], worker),
+                ):
+                    self.assertIs(row["runtime_current"], expected)
+                    self.assertNotIn("refresh_target", row)
+
+            check(True, True)
+            (source / "SHA256SUMS").write_text("only documentation changed")
+            (source / "README.md").write_text("note")
+            (source / "tests").mkdir()
+            (source / "tests/extra.py").write_text("# test")
+            check(True, True)
+            new_module = source / "ork/extra.py"
+            new_module.write_text("# new")
+            check(False, False)
+            new_module.unlink()
+            check(True, True)
+            for name, lead, worker in (
+                ("ork/jobs.py", False, False),
+                ("bin/ork.py", False, False),
+                ("ork/schema.sql", False, False),
+                ("prompts/pstack.md", False, False),
+                ("prompts/worker.md", True, False),
+                ("prompts/coordinator.md", False, True),
+            ):
+                with self.subTest(name=name):
+                    path = source / name
+                    original = path.read_bytes()
+                    old = path.stat()
+                    path.write_bytes(b"!" + original[1:])
+                    os.utime(path, ns=(old.st_atime_ns, old.st_mtime_ns))
+                    check(lead, worker)
+                    path.unlink()
+                    check(lead, worker)
+                    path.write_bytes(original)
+                    check(True, True)
+            self.assertTrue(set(self.calls).isdisjoint({"kill", "send", "keys", "label"}))
 
     def test_pre_pstack_sessions_stay_open_until_requested_refresh(self):
         first = startup.start(self.s)
@@ -154,6 +287,17 @@ class GlobalStart(Base):
         self.assertIn("konteks keputusan Inbox", focused["notice"])
         self.assertEqual(len(self.launches), 2)
         self.assertTrue(set(self.calls).isdisjoint({"kill", "send", "keys"}))
+
+    def test_source_drift_aborts_refresh_before_closing(self):
+        first, probe, _, _ = self.stale_session()
+        with (
+            patch.dict(hc.LOADED_BUILDS, coordinator="old"),
+            self.assertRaisesRegex(ValueError, "Sumber Ork"),
+        ):
+            startup.start(self.s, refresh=True)
+        probe.assert_not_called()
+        self.assertNotIn("kill", self.calls)
+        self.assertEqual(self.s.lead()["id"], first["id"])
 
     def test_refresh_prechecks_the_shared_guide_before_closing(self):
         first, probe, _, _ = self.stale_session()
@@ -197,7 +341,9 @@ class GlobalStart(Base):
         first, probe, _, thread = self.stale_session()
         new = startup.start(self.s, brief="continue", refresh=True)
         self.assertEqual(new["action"], "refreshed")
-        self.assertTrue(new["runtime_current"])
+        self.assertIsNone(new["runtime_current"])
+        self.register(self.pool[-1])
+        self.assertTrue(dashboard.status(self.s, True)["coordinator"]["runtime_current"])
         self.assertEqual(new["root"], first["root"])
         self.assertEqual(self.launches[1][5:-1], ("resume", thread))
         self.assertIn("pstack_read", self.launches[1][-1])

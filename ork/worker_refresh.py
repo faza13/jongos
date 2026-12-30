@@ -27,18 +27,21 @@ def handle(s, a):
     return refresh(s, a.session_id, a.refresh_target)
 
 
-def _target(s, a, d):
+def _target(s, a, d, *, current=None):
     if not (
         a["task_id"]
         and a["registered"]
         and hc.session_provider(s, a) == "codex"
         and hc.verified(s, a, d)
-        and not hc.current_runtime(d)
         and d.get("turn")
         and not d.get("records")
         and d["status"]["state"] in ("idle", "done")
         and a["ack"] == a["brief_rev"]
     ):
+        return None
+    if current is None:
+        current = hc.session_current(s, a, d)
+    if current is not False:
         return None
     task = s.task(a["task_id"])
     if task["attempt_id"] != a["id"] or s.one(
@@ -56,7 +59,7 @@ def describe(s, a, d, row):
     pending = hc.pending_refresh(s, a["id"])
     if pending:
         row.update(refresh_pending=True, refresh_target=pending["token"], runtime_current=False)
-    elif target := _target(s, a, d):
+    elif target := _target(s, a, d, current=row["runtime_current"]):
         row["refresh_target"] = target
     elif row["verified"] and not a["registered"] and d["labels"].get("ork.refresh"):
         row["awaiting_registration"] = True
@@ -233,7 +236,7 @@ def _connect(s, a, pending, candidate, instructions):
         "task_id": a["task_id"],
         "display_name": a["display_name"],
         "terminal": d["address"],
-        "runtime_current": True,
+        "runtime_current": None,
     }
     try:
         d = hc.active(s, candidate)
@@ -249,8 +252,8 @@ def _connect(s, a, pending, candidate, instructions):
             _CHANGED,
         )
         if current["registered"]:
-            need(hc.current_runtime(hc.active(s, current)), _CHANGED)
-            return dict(result, action="refreshed")
+            need(hc.session_current(s, current, hc.active(s, current)), _CHANGED)
+            return dict(result, action="refreshed", runtime_current=True)
         if time.monotonic() >= deadline:
             return dict(
                 result,
@@ -287,6 +290,7 @@ def refresh(s, sid, target=None):
             + "\nAkhir petunjuk. Sekarang hanya baca assignment sekali lalu berhenti."
         )
         _check_log(a, pending)
+        hc.require_current_source(a)
         _stop(s, a, pending, retry=retry)
         replacement = _replacement(s, a, pending, options)
         return _connect(s, a, pending, replacement, instructions)

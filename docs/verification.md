@@ -1,5 +1,50 @@
 # Verifikasi Ork di Herdr · 29–30 Desember 2026
 
+## Deteksi versi MCP
+
+Jalankan dari root Ork dengan Python 3.12 atau lebih baru.
+
+```sh
+python3 -B -m unittest tests.test_startup tests.test_worker_refresh tests.test_skill_routing
+```
+
+Pada 30 Desember 2026, dua tes regresi mereproduksi kesalahan pada sesi
+`mp4` tanpa bukti versi dan pada proses yang tetap hidup saat berkas berubah.
+Setelah perbaikan, tes dengan terminal simulasi juga memeriksa perubahan isi
+dengan ukuran dan waktu modifikasi yang sama, registrasi tertunda, pergantian
+terminal dengan ID penugasan yang sama dan pembatalan pembaruan sebelum
+penutupan jika sumber berubah. Seluruh 653 tes Python dan 96 tes panel lulus.
+Pemeriksaan layout Herdr berhasil.
+
+Pada salinan terpisah, tiga proses `bin/ork.py mcp` berjalan melalui stdio.
+Dua worker membaca `assignment` secara paralel. Proses koordinator membaca
+`status`. Herdr Core dan provider disimulasikan. Hasil CLI dan MCP sama
+pada setiap langkah berikut dengan PID ketiga proses tetap.
+
+| Perubahan di salinan uji | Claudia | Kedua worker |
+|---|---|---|
+| Sebelum registrasi, diperiksa dari CLI | `null` | `null` |
+| Sesudah registrasi | `true` | `true` |
+| Hanya `ork/jobs.py` | `false` | `false` |
+| Hanya `prompts/worker.md` | `true` | `false` |
+| Hanya `prompts/coordinator.md` | `false` | `true` |
+| Hanya README atau sumber dipulihkan | `true` | `true` |
+
+**Pemeriksaan langsung.** Pada sesi Claudia harian yang sama, CLI lama
+menampilkan `runtime_current=true` dan CLI baru menampilkan `false` karena
+proses lama belum mencatat sidik versi. Keduanya menunjukkan `verified=true`.
+PID agen, PID MCP dan seluruh 1.460.832 byte percakapan tetap sama. Data
+sesi, tugas, laporan, izin tulis dan keputusan juga cocok. Tidak ada worker
+harian aktif. Pemeriksaan ini tidak memperbarui sesi.
+
+Pada Herdr Core terpisah, terminal uji menyimpan label `ork.build` kedua
+peran sepanjang 64 karakter tanpa pemotongan. Pada instalasi harian,
+`ork dashboard --json` mengembalikan status Claudia yang sama dengan
+`ork status`. Pengujian mod terpasang dengan komponen antarmuka simulasi
+menampilkan peringatan versi lama dan tombol **Perbarui Claudia**. Jendela
+Herdr tidak tersedia saat pemeriksaan akhir sehingga tampilan langsung
+belum diperiksa.
+
 ## Regresi arsitektur lokal
 
 Dari root sumber Ork, gunakan Python 3.12 atau lebih baru dan Git lokal. Jalankan ketiga tahap dengan satu perintah.

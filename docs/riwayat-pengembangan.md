@@ -6,6 +6,22 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Deteksi versi MCP pada Claudia dan worker
+
+Dua proses dengan label `mp4` yang sama bisa menjalankan kode berbeda.
+Sekarang [status sesi](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan)
+mencocokkan sidik SHA-256 saat peluncuran dan saat proses MCP dimulai
+dengan berkas yang terpasang. Ork memeriksa modul Python di `ork/`, kedua
+titik masuk Python di `bin/`, skema SQLite, panduan PStack serta panduan
+peran masing-masing. Perubahan dokumentasi, tes atau panel saja tidak
+membuat sesi kedaluwarsa.
+
+Saat mengotorisasi akses, MCP mencatat sidik proses beserta ID sesi, terminal,
+waktu pembuatan terminal dan PID agen. Sesi lama tanpa bukti lengkap tetap
+berjalan. Pembacaan status tidak mengganti proses atau melengkapi bukti
+dari berkas baru. Jika sumber berubah saat menyiapkan pembaruan, Ork menolak
+penutupan pada pemeriksaan awal. Lihat [uji deteksi versi MCP](verification.md#deteksi-versi-mcp).
+
 ### Gangguan saat menyiapkan izin file
 
 Sebelumnya, saat Ork berhenti sebelum mengatur izin file kedua, file pertama
@@ -37,7 +53,7 @@ sistem file dan perlindungan direktori lokal. Jalankan
 
 ### Pembaruan MCP untuk perbaikan arsitektur
 
-Proses lama dan baru memakai penanda yang sama sehingga Claudia yang masih memuat kode lama bisa tampak mutakhir. Penanda MCP sekarang memakai `-qa2-mp4` untuk worker dan `-qa2-mp4-pr2-release-maint` untuk Claudia. Sesi `mp3` tetap dapat memakai diskusi Inbox. Pembaruan tidak menutup sesi otomatis. [Lanjutkan percakapan saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan), lalu periksa `verified`, `registered` dan `runtime_current` melalui `ork status`. Uji kompatibilitas dengan `python3 -B -m unittest tests.test_skill_routing tests.test_startup tests.test_worker_refresh`.
+Proses lama dan baru memakai penanda yang sama sehingga Claudia yang masih memuat kode lama bisa tampak mutakhir. Pada tahap itu Ork mulai memakai `-qa2-mp4` untuk worker dan `-qa2-mp4-pr2-release-maint` untuk Claudia. Sesi `mp3` tetap dapat memakai diskusi Inbox. Pembaruan tidak menutup sesi otomatis. [Lanjutkan percakapan saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan), lalu periksa `verified`, `registered` dan `runtime_current` melalui `ork status`. Uji kompatibilitas dengan `python3 -B -m unittest tests.test_skill_routing tests.test_startup tests.test_worker_refresh`.
 
 ### Pemulihan perubahan file dan konsistensi tugas
 

@@ -21,6 +21,7 @@ from . import (
     profiles,
     quality,
     recurring,
+    runtime,
     scheduler,
     timeline,
     verify,
@@ -626,9 +627,7 @@ def authorize(s, sid):
         "Terminal MCP salah atau belum siap",
     )
     hc.active(s, a)
-    if not a["registered"]:
-        with s.tx():
-            s.sql("UPDATE sessions SET registered=1 WHERE id=?", (sid,))
+    runtime.register(s, a, hc.LOADED_BUILDS)
 
 
 def rpc(s, sid, actions, msg):

@@ -214,6 +214,7 @@ class SkillRouting(Base):
         ):
             with self.subTest(runtime=runtime):
                 data = {"labels": {"ork.access": "full", "ork.runtime": runtime}}
+                data["labels"]["ork.build"] = hc.LOADED_BUILDS["worker"]
                 self.assertEqual(hc.current_runtime(data), current)
                 self.assertEqual(hc.supports_decision_threads(data), inbox)
                 del data["labels"]["ork.access"]

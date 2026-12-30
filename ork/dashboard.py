@@ -4,7 +4,7 @@ import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import conflicts, hc, limits, models, scheduler, worker_refresh
+from . import conflicts, hc, limits, models, runtime, scheduler, worker_refresh
 from .inbox import decisions
 from .store import clean, uid
 
@@ -141,6 +141,7 @@ def _explorer(s, probes):
 
 
 def _sessions(s, probes):
+    builds = runtime.builds(hc.ROOT) if probes else {}
     workers = []
     lead = None
     sessions = s.rows("""SELECT a.*,t.project,t.job,
@@ -154,9 +155,7 @@ def _sessions(s, probes):
         row, d = _session(s, a, probes)
         valid = row["verified"]
         row["launch_access"] = hc.launch_access(d) if valid else "unknown"
-        row["runtime_current"] = (
-            hc.current_runtime(d, coordinator=not a["task_id"]) if valid else None
-        )
+        row["runtime_current"] = hc.session_current(s, a, d, builds=builds) if valid else None
         if a["task_id"]:
             worker_refresh.describe(s, a, d, row)
             row.update(
@@ -182,7 +181,7 @@ def _sessions(s, probes):
             if (
                 valid
                 and row["provider"] == "codex"
-                and not row["runtime_current"]
+                and row["runtime_current"] is False
                 and a["registered"]
                 and row["status"] in ("idle", "done")
                 and d.get("turn")

@@ -9,7 +9,7 @@ import time
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
-from . import browser_mcp, limits, models, providers
+from . import browser_mcp, limits, models, providers, runtime
 from .identity import COORDINATOR
 from .store import need, uid
 
@@ -17,6 +17,8 @@ BROWSERS = browser_mcp.diagnostics()
 RUNTIME = browser_mcp.runtime(BROWSERS) + "-qa2-mp4"
 COORDINATOR_RUNTIME = RUNTIME + "-pr2-release-maint"
 ROOT = Path(__file__).resolve().parents[1]
+# Keep the launcher and MCP fingerprints fixed for their entire process lifetimes.
+LOADED_BUILDS = runtime.builds(ROOT)
 HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
 CODEX = shutil.which("codex") or str(Path.home() / ".local/bin/codex")
 
@@ -207,11 +209,34 @@ def launch_access(data):
     return "full" if (data.get("labels") or {}).get("ork.access") == "full" else "unknown"
 
 
-def current_runtime(data, *, coordinator=False):
+def current_runtime(data, *, coordinator=False, builds=None):
     expected = COORDINATOR_RUNTIME if coordinator else RUNTIME
-    return (data.get("labels") or {}).get("ork.runtime") == expected and launch_access(
-        data
-    ) == "full"
+    labels = data.get("labels") or {}
+    if labels.get("ork.runtime") != expected or launch_access(data) != "full":
+        return False
+    if builds is None:
+        builds = runtime.builds(ROOT)
+    build = builds.get("coordinator" if coordinator else "worker")
+    return bool(build and labels.get("ork.build") == build)
+
+
+def session_current(s, a, data, *, builds=None):
+    if builds is None:
+        builds = runtime.builds(ROOT)
+    if not current_runtime(data, coordinator=not a["task_id"], builds=builds):
+        return False
+    if not a["registered"]:
+        return None  # Launch labels alone cannot confirm which MCP process answered.
+    return runtime.matches(s, a, builds[runtime.role(a)])
+
+
+def require_current_source(a):
+    role = runtime.role(a)
+    build = LOADED_BUILDS.get(role)
+    need(
+        build and build == runtime.builds(ROOT).get(role),
+        "Sumber Ork berubah atau tidak lengkap. Periksa instalasi sebelum memperbarui sesi.",
+    )
 
 
 def supports_decision_threads(data):
@@ -328,6 +353,8 @@ def launch(s, a, *, resume=None):
 
 
 def launch_args(s, a, options, prompt, *, resume=None, refresh_id=None, provider="codex"):
+    build = LOADED_BUILDS.get(runtime.role(a))
+    need(build, "Periksa instalasi Ork sebelum meluncurkan sesi.")
     if provider == "codex":
         command = [
             CODEX,
@@ -376,6 +403,8 @@ def launch_args(s, a, options, prompt, *, resume=None, refresh_id=None, provider
         "ork.access=full",
         "--label",
         "ork.runtime=" + (RUNTIME if a["task_id"] else COORDINATOR_RUNTIME),
+        "--label",
+        "ork.build=" + build,
         "--label",
         "herdr.space=" + s.instance,
         "--label",
