@@ -1,5 +1,13 @@
 # Verifikasi Ork di Herdr · 29–30 Desember 2026
 
+## Pelepasan otomatis sesi worker
+
+**Uji terminal langsung dengan data simulasi.** Dua proses Codex dalam mode baca-saja berjalan di Herdr Core 0.1.23 dengan lokasi data Ork sementara. Kebijakan persetujuan sesi uji menolak panggilan MCP dari Codex. Skrip uji menyiapkan registrasi, ACK, laporan dan review di basis data sementara. Setelah `ork limits --auto-release on`, proses MCP koordinator yang berjalan memeriksa worker, menutup terminalnya dan mencatat satu event `closed` dengan keterangan *dilepas otomatis*. Core melaporkan `finished`. Koordinator tetap aktif sampai ditutup secara manual setelah pengujian. Alur dari penugasan hingga laporan mandiri oleh agen belum diuji penuh pada percobaan ini.
+
+**Uji draf di terminal nyata.** Pada pasangan sesi uji lain, skrip menyiapkan registrasi, ACK dan status tugas `done` di lokasi data terpisah. Skrip mengetik `draf` tanpa menekan Enter. Setelah **Lepas otomatis** aktif selama enam detik, worker masih berjalan dan teksnya tetap ada. Setelah empat kali Backspace, jumlah worker aktif turun dari satu ke nol. Hanya ada satu event penutupan otomatis. Koordinator uji tetap berjalan sampai ditutup secara manual. Pemeriksaan ini memakai Codex CLI 0.180.0 dengan penanda input kosong `Ask Codex to do anything`.
+
+**Simulasi.** Jalankan `python3 -B -m unittest tests.test_auto_release tests.test_limits tests.test_worker_refresh tests.test_scheduler` dan `node --test tests/panel.mjs`. Tes memakai basis data dan repo sementara. Cakupannya meliputi slot penuh, penjadwalan tepat sekali, pergantian terminal, draf, pesan tertunda, respons penutupan yang hilang, perubahan pengaturan dan penolakan tombol usang. [Tampilan Monitor](lepas-otomatis.png) dirender oleh Herdr App dengan data simulasi di jendela terpisah. Klik dan pembatalan diuji lewat Node.
+
 ## Regresi QA, pemasangan, Git dan Inbox
 
 Pada 30 Desember, dua uji tambahan mengulang masalah pencampuran bukti dengan Git sementara, HTTP lokal dan Playwright. Uji pertama memakai rencana langsung, uji kedua memakai skenario wajib `table.first`. Keduanya mengharapkan `FK-101` di sel pertama.

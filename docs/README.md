@@ -28,6 +28,7 @@ Ork menjalankan beberapa agen Codex di Herdr. **Claudia** adalah koordinator yan
 | Memeriksa perubahan, menerapkan, menolak atau memulihkan hasil | [Diff per tugas dan gabungan](diff.md) |
 | Memeriksa ruang dan menghapus salinan yang aman | [Pembersihan salinan](cleanup.md) |
 | Menjalankan BE lalu FE, mengatur prioritas atau menjeda jadwal | [Smart Queue dan review dependensi](smart-queue.md) |
+| Membebaskan slot worker secara otomatis setelah tugas selesai | [Lepas otomatis di Monitor dan CLI](monitor.md#melepas-sesi-secara-otomatis) · [Jika sesi masih aktif](recovery.md#saat-slot-worker-penuh) |
 | Mengatur jumlah worker dan peringatan, melihat kuota Codex dan token | [Monitor, kapasitas dan penggunaan](monitor.md) |
 | Menyimpan instruksi spesialis dan meninjau skill sebelum penugasan | [Profil worker](pstack.md#profil-worker) |
 | Melihat aktivitas worker lintas proyek untuk satu permintaan | [Linimasa permintaan](kolaborasi.md#linimasa-permintaan) |

@@ -176,7 +176,9 @@ Kode keluar `1` dari `diff` menunjukkan kedua file berbeda. Sumber tetap berisi 
 
 ## 5. Selesaikan sesi latihan
 
-Jalankan `ork status`. Cocokkan `workers[].task_id` dengan tugas latihan dan ambil `session_id` milik worker tersebut. Jika tugas sudah selesai, terminal siaga dan kamu tidak lagi membutuhkannya, ganti `ID_SESI` lalu jalankan perintah berikut untuk setiap worker latihan.
+Jika [Lepas otomatis](monitor.md#melepas-sesi-secara-otomatis) aktif, lihat **Board → Detail tugas → Linimasa**. Jika tertulis *dilepas otomatis*, sesi sudah ditutup.
+
+Untuk melepas sesi sendiri, jalankan `ork status`. Cocokkan `workers[].task_id` dengan tugas latihan dan ambil `session_id` milik worker tersebut. Jika tugas sudah selesai, terminal siaga dan kamu tidak lagi membutuhkannya, ganti `ID_SESI` lalu jalankan perintah berikut untuk setiap worker latihan.
 
 ```sh
 ork release ID_SESI
@@ -233,6 +235,8 @@ Gunakan `ork project add ALIAS PATH --no-git` seperti pada latihan. Pilih folder
 
 Buka **Herdr → Ork → Monitor**. Pilih **Worker aktif → Atur batas**, gunakan **−** atau **+**, lalu tekan **Simpan**. Misalnya, ubah **Maksimum worker** dari 4 ke 6. Jika satu worker aktif, angka menjadi **1 / 6** dengan lima slot tersedia. Claudia tidak memakai slot. **Batal** membuang perubahan. Batas berlaku untuk semua proyek di lokasi data Ork yang sama.
 
+Untuk membebaskan slot tanpa konfirmasi per sesi, simpan draf worker dan pastikan Claudia sudah memakai versi terbaru. Pilih **Monitor → Worker aktif → Atur batas → Lepas otomatis → Aktifkan → Simpan** atau jalankan `ork limits --auto-release on`. Pilihan ini awalnya nonaktif. Worker siaga dengan tugas `done`, `failed` atau `cancelled` dapat langsung ditutup, termasuk sesi yang sudah ada. Tugas yang masih ditinjau atau terhambat tetap terbuka. Smart Queue dapat langsung memakai slotnya. Untuk menonaktifkan, jalankan `ork limits --auto-release off`. [Syarat dan contoh hasil](monitor.md#melepas-sesi-secara-otomatis).
+
 Perintah berikut menampilkan pengaturan, mengubah batas menjadi enam worker dengan ambang disk dan CPU masing-masing 90%, lalu memeriksa kondisi komputer dan penggunaan Codex.
 
 ```sh
@@ -283,7 +287,7 @@ Untuk satu tugas tulis, Claudia bisa meninjau hasil setelah pemeriksaan lulus. J
 | Panel kanan tertutup | Klik [tombol Ork](navigation.png) di kanan atas. Explorer di kiri tetap tersedia. |
 | Worker terlihat siaga tetapi tugas belum selesai | Periksa **Board**, `ork inbox` dan dialog pada tab worker. Status proses dan status tugas bisa berbeda. |
 | Slot worker penuh | Periksa `ork limits`. Worker yang menunggu keputusan atau belum dilepas tetap memakai slot. Saat slot tersedia, tugas terjadwal yang siap akan mulai. Untuk antrean manual, minta Claudia menjadwalkan ID yang sama. |
-| Peringatan CPU atau disk | Periksa **Monitor**. Kurangi penugasan baru jika CPU sibuk atau tinjau ruang kosong di volume data Ork. Ork tidak menghentikan proses atau menghapus file. |
+| Peringatan CPU atau disk | Periksa **Monitor**. Kurangi penugasan baru jika CPU sibuk atau tinjau ruang kosong di volume data Ork. Peringatan ini tidak menghentikan proses atau menghapus file. |
 | Claudia memakai versi lama | Panel baru bisa dipakai tanpa mengganti sesi. Untuk memuat alat verifikasi baru di Claudia, simpan draf, tunggu Claudia siaga, lalu pilih **Board → Perbarui Claudia → Lanjutkan** atau jalankan `ork start --refresh`. |
 | Sesi hilang atau identitasnya meragukan | Mulai dengan `ork recover --preview`. Ikuti [panduan pemulihan](recovery.md) sebelum mengambil tindakan. |
 | Ingin melihat pekerjaan dari GitHub, GitLab atau ClickUp | Cek `ork tools`, lalu pilih **Inbox → Referensi → Sinkronkan** atau jalankan `ork sync --mine`. **Segarkan** hanya membaca data lokal. [Rincian konektor](connectors.md). |

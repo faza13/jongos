@@ -1,6 +1,5 @@
 """Resume an idle worker's Codex conversation without retiring the Ork attempt."""
 
-import fcntl
 import os
 import subprocess
 import time
@@ -264,11 +263,7 @@ def _connect(s, a, pending, candidate, instructions):
 
 
 def refresh(s, sid, target=None):
-    with (s.home / "refresh-worker.lock").open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise ValueError("Pembaruan worker lain sedang berlangsung. Tunggu sebentar.") from None
+    with hc.worker_lock(s):
         a = s.binding(sid)
         need(
             a["task_id"] and a["terminal"] and s.task(a["task_id"])["attempt_id"] == sid,

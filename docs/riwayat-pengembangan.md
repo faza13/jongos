@@ -6,6 +6,14 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Pelepasan otomatis sesi worker
+
+Worker yang sudah selesai bisa menahan seluruh slot hingga pengguna menutup terminal satu per satu. [Lepas otomatis](monitor.md#melepas-sesi-secara-otomatis) di Monitor dan `ork limits --auto-release on` kini memberi izin untuk menutup sesi siaga pada tugas `done`, `failed` dan `cancelled`. Pilihan awalnya nonaktif. Setelah pelepasan, Smart Queue memeriksa ulang tugas yang siap. Riwayat, laporan dan salinan kerja tetap tersedia.
+
+MCP Claudia memeriksa kandidat meski semua slot penuh. Ork memeriksa kembali tugas, sesi, giliran, pesan dan kotak input sebelum menutup terminal. Pembaruan dan pelepasan worker memakai kunci yang sama. Saat perintah penutupan sudah berlangsung, penyimpanan pilihan nonaktif menunggu perintah itu selesai. Sesi yang masih ditinjau atau terhambat tetap terbuka. MCP `release` tetap hanya mengusulkan pelepasan manual. [Pembaruan Claudia](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) memuat mekanisme baru tanpa mengganti worker.
+
+[Verifikasi pelepasan](verification.md#pelepasan-otomatis-sesi-worker) mencakup simulasi antrean dan panel serta uji terminal Herdr terpisah.
+
 ### Perbaikan verifikasi QA, pemasangan, pengiriman Git dan Inbox
 
 - **Bukti QA.** Setelah pengukuran dengan [server salinan gabungan](verifikasi-tugas.md#memeriksa-qa-dengan-hasil-prasyarat), hasil dari satu tugas tidak bisa meluluskan skenario yang sama. Perintah uji ulang mempertahankan `--server` dan, bila diperlukan, `--refine-from`. Ork juga memeriksa ulang isi, percobaan, revisi dan status tugas sesudah `HEAD` agar perubahan selama persiapan tidak membuat cek wajib yang keliru.

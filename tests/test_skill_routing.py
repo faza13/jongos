@@ -184,7 +184,7 @@ class SkillRouting(Base):
 
     def test_tools_refresh_preserves_v8_inbox_support(self):
         self.assertTrue(hc.RUNTIME.endswith("-qa2"))
-        self.assertTrue(hc.COORDINATOR_RUNTIME.endswith("-qa2-pr2"))
+        self.assertTrue(hc.COORDINATOR_RUNTIME.endswith("-qa2-pr2-release"))
         for runtime, current, inbox in (
             ("worker-tools-v7", False, False),
             ("worker-tools-v8", False, True),
@@ -194,6 +194,7 @@ class SkillRouting(Base):
             ("worker-tools-v9-qa-pr", False, True),
             ("worker-tools-v10-000000000000-qa-pr", False, True),
             (hc.RUNTIME.removesuffix("2"), False, True),
+            (hc.RUNTIME + "-pr2", False, True),
             (hc.COORDINATOR_RUNTIME, False, True),
             ("worker-tools-v10-invalid", False, False),
             (hc.RUNTIME, True, True),

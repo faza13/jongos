@@ -135,9 +135,7 @@ def _sessions(s, live):
                 valid
                 and not row.get("refresh_pending")
                 and not row.get("awaiting_registration")
-                and row["status"] in ("idle", "done")
-                and d.get("turn")
-                and not d.get("records")
+                and hc.idle_turn(d)
                 and hc.can_release_worker(s, a["task_id"])
             ):
                 row["release_turn"] = d["turn"]
@@ -145,6 +143,7 @@ def _sessions(s, live):
             workers.append(row)
         else:
             row["root"] = a["root"]
+            row["registered"] = bool(a["registered"])
             if (
                 valid
                 and not row["runtime_current"]

@@ -73,6 +73,8 @@ def handle(s, a):
         return reading
     if cmd == "limits":
         changes = {k: v for k, v in vars(a).items() if k in limits.DEFAULTS and v is not None}
+        if "auto_release" in changes:
+            changes["auto_release"] = changes["auto_release"] == "on"
         if not changes:
             return limits.current(s)
     if cmd not in ("mcp", "doctor", "dashboard", "explorer", "status", "metrics", "inbox"):
@@ -280,6 +282,11 @@ def main():
     p.add_argument("--max-workers", type=int, help=f"Sesi worker aktif (1–{limits.MAX_WORKERS})")
     p.add_argument("--disk-percent", type=int, help="Persentase disk terpakai (1–100)")
     p.add_argument("--cpu-percent", type=int, help="Persentase beban CPU (1–100)")
+    p.add_argument(
+        "--auto-release",
+        choices=("on", "off"),
+        help="Lepas otomatis worker siaga untuk tugas done, failed atau cancelled (bawaan off)",
+    )
     p.add_argument("--expected-version", type=int, help=argparse.SUPPRESS)
     add("monitor")
     add("usage")

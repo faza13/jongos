@@ -6,7 +6,7 @@
 
 [Hasil dan batas pengujian](docs/verification.md) · [Claudia dan dua worker di Herdr](docs/team-checks.json) · [Panduan pemulihan](docs/recovery.md) · [Sumber pekerjaan](docs/connectors.md)
 
-Untuk merencanakan pekerjaan, minta Claudia membuat draf. Buka **Board → Alur kerja dan templat → Draf Claudia** untuk [mengedit tahap, memeriksa konflik dan memperkirakan slot](docs/workflow.md#merencanakan-pekerjaan-dengan-claudia). [Smart Queue](docs/smart-queue.md#kapasitas-reviewer) menyisakan kapasitas reviewer. **Monitor** menawarkan pelepasan sesi siaga dengan konfirmasi.
+Untuk merencanakan pekerjaan, minta Claudia membuat draf. Buka **Board → Alur kerja dan templat → Draf Claudia** untuk [mengedit tahap, memeriksa konflik dan memperkirakan slot](docs/workflow.md#merencanakan-pekerjaan-dengan-claudia). [Smart Queue](docs/smart-queue.md#kapasitas-reviewer) menyisakan kapasitas reviewer. **Monitor** menyediakan pelepasan manual dan [Lepas otomatis](docs/monitor.md#melepas-sesi-secara-otomatis) untuk worker yang tugasnya sudah berakhir.
 
 Sebelum penugasan, tinjau [profil worker](docs/pstack.md#profil-worker) dan [pemanggil endpoint](docs/peta-proyek.md). Ikuti **Board → Detail tugas → Linimasa** untuk melihat [aktivitas satu permintaan](docs/kolaborasi.md#linimasa-permintaan). Pantau [anggaran token](docs/monitor.md#anggaran-token) di **Monitor**. Untuk menguji tampilan, gunakan [QA browser lokal](docs/qa-browser.md). Untuk perubahan di GitHub.com dan GitLab.com, setelah review akhir Claudia mengirim [tautan PR atau MR](docs/pengiriman-git.md) untuk kamu tinjau.
 
@@ -138,7 +138,7 @@ Misalnya, jika daftar alias berisi `proyek` dan `repository`, tulis di tab koord
 
 > Analisis alias `proyek` dan `repository` secara paralel. Untuk setiap proyek jalankan dua worker baca. Worker pertama periksa alur utama. Worker kedua periksa tes dan risiko regresi. Sertakan SHA, bukti dan hasil tes. Tinjau empat laporan itu dan rangkum per proyek.
 
-Batas awal empat worker aktif per basis data. Ubah ke 1–32 lewat **Ork → Monitor → Atur batas → Maksimum worker → Simpan** atau jalankan `ork limits --max-workers 6` untuk enam slot. Claudia tidak memakai slot. Sesi yang menunggu dan yang belum dilepas masih memakai slot. Gunakan `ork status` untuk melihat `session_id`. Setelah meninjau laporan, jalankan `ork release ID_SESI` pada terminal kontrol untuk melepas sesi yang sudah selesai. Riwayat tetap disimpan.
+Batas awal empat worker aktif per basis data. Ubah ke 1–32 lewat **Ork → Monitor → Atur batas → Maksimum worker → Simpan** atau jalankan `ork limits --max-workers 6` untuk enam slot. Claudia tidak memakai slot. Sesi yang menunggu dan yang belum dilepas masih memakai slot. Gunakan `ork status` untuk melihat `session_id`. Untuk satu sesi yang sudah selesai, jalankan `ork release ID_SESI` dari terminal kontrol. Pilihan **Monitor → Worker aktif → Atur batas → Lepas otomatis** awalnya nonaktif. Aktifkan dengan **Aktifkan → Simpan** atau `ork limits --auto-release on`. Selama MCP Claudia terbaru berjalan, pilihan ini juga berlaku untuk sesi lama yang memenuhi syarat. Riwayat dan salinan kerja tetap tersedia.
 
 **[Smart Queue](docs/smart-queue.md)** menjalankan tugas yang dijadwalkan Claudia ketika dependensi siap dan ada slot. Lihat **Ork → Board → Detail tugas** untuk prioritas dan dependensi. Tugas manual tetap menunggu instruksi. Untuk alur BE lalu FE, Claudia memeriksa hasil BE lewat `review_dependency` agar FE dapat membacanya di salinan kerja. Review akhir kedua tugas tetap menunggu bukti tes gabungan dari pengguna.
 

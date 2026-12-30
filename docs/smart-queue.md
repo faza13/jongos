@@ -36,7 +36,7 @@ Smart Queue menghitung kebutuhan dari tugas terjadwal yang prasyaratnya siap. Re
 
 Jika batas worker dua atau lebih dan hanya ada satu slot kosong, pelaksana baru dengan review kode menunggu dua slot. Jika batas hanya satu, pelaksana dapat berjalan tetapi reviewer menunggu penambahan kapasitas. Buka **Monitor → Atur batas** dan sediakan dua slot untuk pasangan ini. Ork mempertahankan semua sesi yang aktif.
 
-Periksa `queue_plan` di `ork status`. `ready` menghitung tugas dengan prasyarat siap sebelum pemeriksaan file. `next_tasks` memperkirakan giliran berikutnya. `reserved_for_review` menunjukkan slot kosong yang disisihkan untuk reviewer. Jika perlu, [lepaskan sesi siaga melalui Monitor](monitor.md#saat-slot-penuh). Tidak ada pelepasan otomatis.
+Periksa `queue_plan` di `ork status`. `ready` menghitung tugas dengan prasyarat siap sebelum pemeriksaan file. `next_tasks` memperkirakan giliran berikutnya. `reserved_for_review` menunjukkan slot kosong yang disisihkan untuk reviewer. Secara bawaan, [lepaskan sesi siaga melalui Monitor](monitor.md#saat-slot-penuh). Jika [Lepas otomatis](monitor.md#melepas-sesi-secara-otomatis) aktif, MCP Claudia memeriksa worker pada tugas `done`, `failed` dan `cancelled`, termasuk saat semua slot penuh. Smart Queue dapat langsung mengisi slot yang bebas. Tugas manual tetap menunggu instruksi. Review dependensi saja belum cukup untuk melepas sesi otomatis.
 
 ## Dari terminal kontrol
 

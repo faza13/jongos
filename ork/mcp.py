@@ -603,7 +603,7 @@ def tools(s, sid):
     )
     add(
         "release",
-        "Propose release of a finished worker. Only the user can close it in Monitor or CLI",
+        "Propose manual release of a finished worker. This tool never closes a session.",
         release,
         {"attempt_id": STR},
     )
@@ -667,12 +667,18 @@ def rpc(s, sid, actions, msg):
 
 def resume_queue(s, sid):
     """Catch a missed post-commit trigger, only from the verified coordinator."""
-    if not recurring.due(s) and not scheduler.has_ready(s):
+    candidates = hc.auto_release_candidates(s)
+    if not candidates and not recurring.due(s) and not scheduler.has_ready(s):
         return
     lead = s.lead()
     if lead and lead["id"] == sid and lead["registered"]:
         authorize(s, sid)
         recurring.tick(s)
+        for candidate in candidates:
+            try:
+                hc.release_automatic(s, candidate)
+            except (ValueError, OSError, subprocess.SubprocessError, sqlite3.Error):
+                continue
         scheduler.drain(s)
 
 

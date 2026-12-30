@@ -172,7 +172,8 @@ def start(s, override=None, brief="", *, refresh=False, target=None):
             notices.append(
                 "Claudia memakai sesi lama. Perbarui untuk meminta revisi saat ditinjau, "
                 "memuat konteks keputusan Inbox, melanjutkan pekerjaan setelah konfirmasi, "
-                "verifikasi tugas, pengiriman PR/MR, katalog proyek dan panduan PStack terbaru. "
+                "verifikasi tugas, pengiriman PR/MR, pelepasan otomatis worker, "
+                "katalog proyek dan panduan PStack terbaru. "
                 "Simpan draf dan jalankan ork start --refresh saat idle untuk melanjutkan percakapan, "
                 "atau /exit lalu ork start untuk sesi baru."
             )

@@ -315,7 +315,7 @@ export default class OrkCodex extends View {
       try {
         if ((await ork(args)).code === 0) {
           this.limitDraft = null;
-          this.message = "Batas tersimpan. Sesi yang aktif tetap berjalan.";
+          this.message = "Pengaturan worker tersimpan.";
         }
       } catch {}
       return;
@@ -506,7 +506,7 @@ export default class OrkCodex extends View {
 
   upgradeNotice(t, coord) {
     const target = coord.refresh_target;
-    const box = card(t).child(body("Claudia masih memakai versi lama. Perbarui saat siaga untuk memuat plugin Codex, panduan PStack dan alat verifikasi tugas terbaru.", t.blocked));
+    const box = card(t).child(body("Claudia masih memakai versi lama. Perbarui saat siaga untuk memuat plugin Codex, panduan PStack, verifikasi tugas dan pelepasan otomatis worker.", t.blocked));
     if (!verified(coord) || !/^c[0-9a-f]{16}\/\d+$/.test(target ?? "")) {
       return box.child(body("Segarkan Board saat Claudia sudah siaga.", t.muted));
     }

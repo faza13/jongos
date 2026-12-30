@@ -1147,7 +1147,7 @@ test('Monitor saves staged worker, CPU and disk limits against the original sett
   click('worker-slots')
   assert.equal(view.tab,'Monitor')
   click('edit-limits')
-  assert.ok(texts.includes('Slot penuh. Tugas berikutnya tetap di antrean. Sesi aktif dipertahankan.'))
+  assert.ok(texts.includes('Slot penuh. Tugas berikutnya menunggu.'))
   click('less-max_workers')
   click('more-cpu_percent')
   click('less-disk_percent')
@@ -1163,6 +1163,98 @@ test('Monitor saves staged worker, CPU and disk limits against the original sett
   click('edit-limits')
   render()
   for(const id of ['more-max_workers','less-cpu_percent','more-disk_percent']) assert.ok(!clicks.has(id))
+})
+
+test('Monitor stages automatic release and saves only changed choices with the settings version', async t => {
+  const {render} = await createPanel('Monitor',{limits})
+  const previous = exec, calls = []
+  t.after(() => { exec = previous })
+  let saved = limits, pending
+  exec = async (_,args) => {
+    if (args[0] === 'dashboard') return {code:0,stdout:JSON.stringify({...JSON.parse(panel()),limits:saved})}
+    calls.push(args)
+    return {code:0,stdout:JSON.stringify(saved)}
+  }
+  const cx = {notify(){},spawn(fn){pending=fn(cx)}}
+  async function click(id) { assert.ok(clicks.has(id),id); clicks.get(id)(null,cx); await pending; render() }
+  render()
+  assert.ok(texts.includes('Lepas otomatis') && texts.includes('Nonaktif'))
+  assert.ok(!clicks.has('toggle-auto-release'))
+  await click('edit-limits')
+  assert.ok(!clicks.has('save-limits'))
+  await click('toggle-auto-release')
+  assert.ok(texts.includes('Aktif') && texts.includes('Nonaktifkan'))
+  const hint = texts.find(text => text.includes('sesi siaga'))
+  for (const phrase of ['sudah ada','selesai','gagal','dibatalkan','review','manual','Smart Queue'])
+    assert.ok(hint?.includes(phrase),phrase)
+  assert.deepEqual(calls,[])
+  saved = {...limits,version:5,auto_release:true}
+  await click('save-limits')
+  assert.ok(clicks.has('edit-limits') && texts.includes('Aktif'))
+  await click('edit-limits')
+  await click('toggle-auto-release')
+  await click('toggle-auto-release')
+  assert.ok(!clicks.has('save-limits'))
+  await click('more-max_workers')
+  saved = {...saved,version:6,max_workers:5}
+  await click('save-limits')
+  await click('edit-limits')
+  await click('toggle-auto-release')
+  await click('less-cpu_percent')
+  saved = {...saved,version:7,auto_release:false,cpu_percent:89}
+  await click('save-limits')
+  assert.ok(clicks.has('edit-limits') && texts.includes('Nonaktif'))
+  assert.deepEqual(calls,[
+    ['limits','--expected-version','4','--max-workers','4','--disk-percent','90','--cpu-percent','90','--auto-release','on'],
+    ['limits','--expected-version','5','--max-workers','5','--disk-percent','90','--cpu-percent','90'],
+    ['limits','--expected-version','6','--max-workers','5','--disk-percent','90','--cpu-percent','89','--auto-release','off'],
+  ])
+})
+
+test('Monitor explains when automatic release needs a coordinator or a refresh', async () => {
+  const {view,render} = await createPanel('Monitor',{limits:{...limits,auto_release:true},coordinator:null})
+  render()
+  assert.ok(texts.some(text => text.includes('ork start')))
+  view.data.coordinator = {...named.coordinator,runtime_current:false}
+  render()
+  assert.ok(texts.some(text => text.includes('Perbarui Claudia')))
+  view.data.coordinator.runtime_current = true
+  view.data.coordinator.registered = false
+  render()
+  assert.ok(!texts.some(text => text.includes('Perbarui Claudia')))
+  assert.ok(texts.some(text => text.includes('membaca status lewat MCP Ork')))
+  view.data.coordinator.registered = true
+  render()
+  assert.ok(!texts.some(text => text.includes('membaca status lewat MCP Ork')))
+})
+
+test('Monitor discards cancelled automatic release changes and rejects stale save callbacks', async () => {
+  const {view,render} = await createPanel('Monitor',{limits:{...limits,auto_release:false}})
+  const cx = {notify(){}}
+  view.sync = assert.fail
+  const click = id => { assert.ok(clicks.has(id),id); clicks.get(id)(null,cx); render() }
+  render()
+  click('edit-limits')
+  click('toggle-auto-release')
+  const cancelled = clicks.get('save-limits')
+  click('fold-monitor-workers')
+  cancelled(null,cx)
+  click('fold-monitor-workers')
+  assert.ok(clicks.has('save-limits') && texts.includes('Nonaktifkan'))
+  click('cancel-limits')
+  cancelled(null,cx)
+  assert.ok(texts.includes('Nonaktif') && !clicks.has('save-limits'))
+  click('edit-limits')
+  assert.ok(texts.includes('Aktifkan') && !clicks.has('save-limits'))
+  click('toggle-auto-release')
+  const stale = clicks.get('save-limits')
+  view.data.limits = {...limits,version:5,auto_release:false}
+  stale(null,cx)
+  render()
+  assert.ok(texts.some(text => text.includes('Pengaturan berubah')))
+  assert.ok(!clicks.has('toggle-auto-release') && !clicks.has('save-limits'))
+  click('cancel-limits')
+  assert.ok(clicks.has('edit-limits') && texts.includes('Nonaktif'))
 })
 
 test('Monitor distinguishes local quota, expired periods, missing counters and measured Ork tokens',async t=>{

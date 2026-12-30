@@ -91,13 +91,38 @@ function limitControls(t, view, limits) {
   const draft = view.limitDraft;
   const ready = !view.busy && !view.error;
   const stale = draft && draft.version !== limits.version;
+  const currentDraft = () => view.tab === "Monitor" && !view.folded?.has("monitor-workers") &&
+    !view.closed && !view.busy && !view.error && draft === view.limitDraft && draft.version === view.data.limits?.version;
+  const change = (key, value) => ready && !stale && (() => {
+    if (currentDraft()) view.limitDraft = {...draft, [key]: value};
+  });
+  const autoRelease = limits.auto_release === true;
+  const enabled = draft?.auto_release ?? autoRelease;
   const box = card(t).gap(9)
     .child(row().child(dot(limits.available_workers ? t.done : t.blocked))
-      .child(body(limits.available_workers ? limits.available_workers + " slot tersedia. Claudia tidak menggunakan slot."
-        : "Slot penuh. Tugas berikutnya tetap di antrean. Sesi aktif dipertahankan.", t.muted).flex_1())
+      .child(body(limits.available_workers ? limits.available_workers + " slot tersedia"
+        : "Slot penuh. Tugas berikutnya menunggu.", t.muted).flex_1())
       .when(!draft, el => el.child(button(t, "edit-limits", "Atur batas", ready && (() => {
-        view.limitDraft = {...limits};
+        view.limitDraft = {...limits, auto_release: autoRelease};
       })))));
+  const releaseSetting = row().child(line("Lepas otomatis", t.foreground).flex_1())
+    .child(line(enabled ? "Aktif" : "Nonaktif", enabled ? t.done : t.muted));
+  if (draft) {
+    releaseSetting.child(button(t, "toggle-auto-release", enabled ? "Nonaktifkan" : "Aktifkan",
+      change("auto_release", !enabled)));
+  }
+  box.child(releaseSetting);
+  if (draft) {
+    box.child(body("Tutup sesi siaga setelah tugas selesai, gagal, atau dibatalkan. Berlaku juga untuk sesi yang sudah ada. " +
+      "Saat review, lepas secara manual. Smart Queue bisa langsung mengisi slot.", t.muted));
+  }
+  if (enabled) {
+    const lead = view.data.coordinator;
+    if (!lead) box.child(body("Jalankan ork start agar Claudia bisa melepas sesi.", t.blocked));
+    else if (lead.runtime_current === false) box.child(body("Perbarui Claudia saat siaga di Board agar pelepasan otomatis berjalan.", t.blocked));
+    else if (!lead.verified) box.child(body("Menunggu verifikasi sesi Claudia.", t.blocked));
+    else if (lead.registered === false) box.child(body("Minta Claudia membaca status lewat MCP Ork untuk menyambungkan sesinya.", t.blocked));
+  }
   const plan = view.data.queue_plan;
   if (plan) {
     box.child(body("Siap " + plan.ready + " · Slot untuk reviewer " + plan.reserved_for_review, t.muted));
@@ -143,25 +168,26 @@ function limitControls(t, view, limits) {
   }
   if (!draft) return box;
   for (const [key, name, max] of [["max_workers","Maksimum worker",32], ["disk_percent","Peringatan disk",100], ["cpu_percent","Peringatan CPU",100]]) {
-    const adjust = delta => ready && !stale && draft[key] + delta >= 1 && draft[key] + delta <= max && (() => {
-      draft[key] += delta;
-    });
+    const adjust = delta => draft[key] + delta >= 1 && draft[key] + delta <= max && change(key, draft[key] + delta);
     box.child(row().child(line(name, t.foreground).flex_1())
       .child(button(t, "less-" + key, "−", adjust(-1)))
       .child(line(draft[key] + (key === "max_workers" ? "" : "%"), t.foreground).w(42).text_center())
       .child(button(t, "more-" + key, "+", adjust(1))));
   }
   const fields = ["max_workers","disk_percent","cpu_percent"];
-  const changed = fields.some(key => draft[key] !== limits[key]);
+  const releaseChanged = enabled !== autoRelease;
+  const changed = releaseChanged || fields.some(key => draft[key] !== limits[key]);
   if (stale) box.child(body("Pengaturan berubah. Batalkan dan buka kembali untuk memakai nilai terbaru.", t.blocked));
-  if (draft.max_workers < limits.active_workers) box.child(body("Worker yang sudah aktif akan tetap berjalan.", t.blocked));
+  if (draft.max_workers < limits.active_workers) box.child(body("Menurunkan batas tidak menghentikan tugas yang sedang berjalan.", t.blocked));
   return box.child(row().justify_end()
     .child(button(t, "cancel-limits", "Batal", ready && (() => { view.limitDraft = null; })))
     .child(button(t, "save-limits", "Simpan", ready && !stale && changed && (cx => {
-      if (view.tab !== "Monitor" || view.folded?.has("monitor-workers") || draft !== view.limitDraft) return;
-      view.sync(cx, {args: ["limits", "--expected-version", String(draft.version),
+      if (!currentDraft()) return;
+      const args = ["limits", "--expected-version", String(draft.version),
         "--max-workers", String(draft.max_workers), "--disk-percent", String(draft.disk_percent),
-        "--cpu-percent", String(draft.cpu_percent)]});
+        "--cpu-percent", String(draft.cpu_percent)];
+      if (releaseChanged) args.push("--auto-release", enabled ? "on" : "off");
+      view.sync(cx, {args});
     }), true)));
 }
 

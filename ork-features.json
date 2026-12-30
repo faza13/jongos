@@ -13,7 +13,7 @@
       "scenarios": ["inbox.manual-sync"],
       "sources": [
         {"path": "herdr/mods/ork-codex/main.js", "line": 292},
-        {"path": "docs/panduan-penggunaan.md", "line": 289},
+        {"path": "docs/panduan-penggunaan.md", "line": 293},
         {"path": "tests/panel.mjs", "line": 420, "test": "Inbox sync requires a click, runs once while busy and always reloads locally"}
       ]
     },

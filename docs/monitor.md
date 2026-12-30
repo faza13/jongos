@@ -6,7 +6,7 @@ Buka **Herdr → Ork → Monitor**. Dari **Board** kamu juga bisa mengeklik **Sl
 
 ![Monitor dengan satu worker dan contoh pengaturan batas di sebelah kanan](monitor.png)
 
-Herdr menampilkan data simulasi pada gambar ini. Di kiri, satu dari empat slot terpakai. Di kanan, perubahan batas menjadi enam masih berupa draf.
+Gambar simulasi ini menunjukkan Monitor sebelum pilihan **Lepas otomatis** tersedia. Di kiri, satu dari empat slot terpakai. Di kanan, perubahan batas menjadi enam masih berupa draf.
 
 Klik judul **Worker aktif**, **Komputer**, **Pengaturan tugas** atau **Penggunaan Codex** untuk melipat atau membuka bagian itu. Di dalam **Penggunaan Codex**, kamu juga bisa melipat **Token Ork** dan, bila ada, **Anggaran token**. Semua bagian terbuka saat panel pertama dimuat. Pilihan bertahan selama panel aktif, termasuk ketika data diperbarui atau kamu berpindah tab. Pemantauan tetap berjalan saat bagian dilipat.
 
@@ -46,8 +46,9 @@ Pilih **Worker aktif → Atur batas**, gunakan **−** dan **+**, lalu pilih **S
 | Maksimum worker | 4 | 1–32 | Tugas berikutnya tetap antre selama slot penuh. |
 | Peringatan disk | 90% | 1–100% | Muncul saat ruang yang terpakai atau dicadangkan mencapai ambang pada volume data Ork. |
 | Peringatan CPU | 90% | 1–100% | Muncul saat rata-rata beban CPU seluruh komputer mencapai ambang secara berkelanjutan selama sekitar 20 detik. |
+| Lepas otomatis | Nonaktif | Aktif atau Nonaktif | Menutup sesi siaga yang tugasnya sudah berakhir. |
 
-Semua nilai pengaturan berupa bilangan bulat. Perubahan disimpan di SQLite untuk lokasi data Ork yang dipilih. `--home` dan `ORK_HOME` dapat memilih lokasi yang berbeda. Panel harian memakai lokasi bawaan.
+Ketiga batas angka memakai bilangan bulat. Perubahan disimpan di SQLite untuk lokasi data Ork yang dipilih. `--home` dan `ORK_HOME` dapat memilih lokasi yang berbeda. Panel harian memakai lokasi bawaan.
 
 Untuk mengubah satu nilai saja, jalankan dari terminal kontrol, misalnya `ork limits --max-workers 6`. Perintah berikut menampilkan konfigurasi, mengubah ketiga batas, lalu menampilkan hasilnya.
 
@@ -57,13 +58,48 @@ ork limits --max-workers 6 --disk-percent 92 --cpu-percent 85
 ork limits
 ```
 
-Dengan satu worker aktif dan tanpa tugas terjadwal yang siap, kamu akan melihat `active_workers=1`, `max_workers=6` dan `available_workers=5`. Untuk kembali ke bawaan, jalankan `ork limits --max-workers 4 --disk-percent 90 --cpu-percent 90`.
+Dengan satu worker aktif dan tanpa tugas terjadwal yang siap, kamu akan melihat `active_workers=1`, `max_workers=6` dan `available_workers=5`. Untuk mengembalikan ketiga batas angka ke nilai awal tanpa mengubah **Lepas otomatis**, jalankan `ork limits --max-workers 4 --disk-percent 90 --cpu-percent 90`.
+
+### Melepas sesi secara otomatis
+
+**Lepas otomatis** awalnya nonaktif. Saat aktif, Ork dapat menutup terminal worker lama maupun baru tanpa konfirmasi per sesi, meski masih ada slot kosong. Simpan draf yang ingin dipertahankan sebelum mengaktifkannya. Pengaturan berlaku untuk semua proyek di lokasi data yang sama.
+
+1. Periksa Claudia di **Board**. Jalankan `ork start` jika belum aktif. Untuk sesi lama, simpan draf dan [perbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan).
+2. Buka **Monitor → Worker aktif → Atur batas**.
+3. Pada **Lepas otomatis**, pilih **Aktifkan** lalu **Simpan**. **Batal** membuang draf pengaturan.
+4. Periksa **Worker aktif** atau `ork status`. Setelah sesi dilepas, namanya hilang dari daftar aktif. **Board → Detail tugas → Linimasa** mencatat ID sesi dan tulisan *dilepas otomatis*. Laporan dan salinan kerja tetap tersedia.
+
+![Simulasi Monitor saat nonaktif, saat mengedit pilihan dan setelah satu slot dilepas](lepas-otomatis.png)
+
+Gambar simulasi Herdr menunjukkan satu worker saat pengaturan masih nonaktif di kiri. Di tengah, pilihan **Aktif** belum disimpan. Di kanan, slot sudah bebas dan tidak ada tugas terjadwal yang siap.
+
+Dari terminal kontrol, jalankan perintah berikut untuk mengaktifkan dan memeriksa hasilnya.
+
+```sh
+ork limits --auto-release on
+ork limits
+```
+
+Hasilnya memuat `"auto_release": true`. Untuk menghentikan pelepasan berikutnya, pilih **Nonaktifkan → Simpan** di pengaturan yang sama atau jalankan `ork limits --auto-release off`. Sesi yang sudah ditutup tidak dibuka kembali.
+
+MCP Claudia yang terdaftar dan terverifikasi memeriksa sesi saat menunggu panggilan. Jika Monitor meminta sambungan, minta Claudia membaca status lewat MCP Ork. Panel boleh ditutup. Perintah `ork status`, `ork limits` dan `ork monitor` yang hanya membaca data tidak memicu pelepasan.
+
+| Kondisi | Tindakan Ork |
+|---|---|
+| Tugas `done`, `failed` atau `cancelled` | Periksa worker yang masih terikat pada percobaan tersebut. Hanya terminal Codex siaga dengan giliran selesai dan tanpa proses tertunda yang dapat ditutup. |
+| Tugas `review`, termasuk setelah **Review dependensi** | Pertahankan sesi untuk revisi atau tes gabungan. Pelepasan manual tetap tersedia setelah review dependensi. |
+| Claudia, tugas aktif, terhambat atau menunggu keputusan | Pertahankan sesi. |
+| Registrasi, konfirmasi arahan, pesan, keputusan atau pembaruan belum selesai | Tunggu pemeriksaan berikutnya. |
+
+Ork memeriksa tampilan kotak input dua kali secara lokal melalui `hc read --json`. Herdr dapat menandai giliran sebagai dibaca. Ork tidak menyimpan salinan layar. Ork hanya melanjutkan bila layar lengkap menunjukkan penanda kosong `Ask Codex to do anything` pada posisi yang dikenali. Draf, tampilan lain atau perubahan identitas terminal, giliran maupun revisi tugas saat diperiksa membuat sesi tetap aktif.
+
+Jika ingin memakai lagi terminal worker yang sudah selesai, nonaktifkan **Lepas otomatis** dan tunggu sampai pengaturan tersimpan. Herdr memisahkan pemeriksaan terakhir dari perintah menutup terminal. Teks yang baru diketik di sela keduanya bisa hilang. [Periksa sesi yang belum dilepas](recovery.md#saat-slot-worker-penuh).
 
 ### Saat slot penuh
 
 Periksa **Siap**, **Slot untuk reviewer** dan **Berikutnya** di kartu **Worker aktif**. Slot kosong yang disisihkan untuk reviewer belum tersedia bagi tugas biasa. [Aturan kapasitas](smart-queue.md#kapasitas-reviewer) menjelaskan cara membaca `queue_plan`.
 
-Untuk sesi yang sudah selesai atau sudah melewati review dependensi, klik **Lepas sesi** di samping nama worker dan proyek. Periksa pilihan lalu klik **Ya, lepas** atau **Batal**. Pilihan hanya muncul untuk terminal siaga yang identitasnya terverifikasi dan tanpa proses yang menunggu. Jika gilirannya berubah, Ork mempertahankan sesi. Pelepasan menutup terminal dan bisa langsung menjalankan tugas berikutnya. MCP `release` milik Claudia hanya mengusulkan pelepasan dengan `confirmation_required=true`. Konfirmasikan sendiri di Monitor atau dengan `ork release ID_SESI`. Salinan dan laporan tetap tersedia.
+Untuk sesi yang sudah selesai atau sudah melewati review dependensi, klik **Lepas sesi** di samping nama worker dan proyek. Periksa pilihan lalu klik **Ya, lepas** atau **Batal**. Pilihan hanya muncul untuk terminal siaga yang identitasnya terverifikasi dan tanpa proses yang menunggu. Jika gilirannya berubah, Ork mempertahankan sesi. Pelepasan menutup terminal dan bisa langsung menjalankan tugas berikutnya. MCP `release` milik Claudia hanya mengusulkan pelepasan manual dengan `confirmation_required=true`. Alat tersebut tidak mengubah pengaturan otomatis. Untuk menyetujui usulan, pilih **Ya, lepas** atau jalankan `ork release ID_SESI`. Salinan dan laporan tetap tersedia.
 
 Satu sesi worker aktif memakai satu slot, termasuk saat menunggu keputusan, ditinjau atau sudah selesai tetapi belum dilepas. Claudia tidak memakai slot. Menurunkan batas dari enam ke dua saat tiga worker aktif mempertahankan ketiganya. Tugas baru bisa mulai saat jumlah sesi aktif turun di bawah dua. Lihat `ork status`. Jika sudah tidak diperlukan, lepaskan sesi siaga yang sudah selesai atau sudah melalui **Review dependensi** dengan `ork release ID_SESI`.
 
@@ -75,7 +111,7 @@ Selama layout `ork-codex` aktif, bilah atas Herdr memeriksa komputer setiap 10 d
 
 - **Disk data Ork** menampilkan ruang yang masih tersedia untuk pengguna pada volume tempat Ork menyimpan data dan salinan kerja. GB dihitung dengan basis 1.000.000.000 byte. Volume lain yang hanya memuat sumber proyek tidak ikut diukur. Saat ruang menipis, periksa lokasi data melalui `ork doctor` sebelum membuat salinan besar.
 - **CPU keseluruhan** mengukur waktu sibuk semua inti pada macOS atau Linux. Ork membandingkan penghitung antar-pengukuran. Ambang harus tercapai selama sedikitnya 18 detik, biasanya dua interval 10 detik. Jeda di atas 25 detik, data tidak tersedia, pergantian ambang CPU atau penghitung yang direset memulai pengamatan baru. Kurangi penugasan baru bila CPU terus sibuk.
-- Peringatan bersifat informatif. Ork tidak menghapus file, menghentikan proses atau mengubah jumlah slot secara otomatis. Menutup Herdr atau mengganti layout menghentikan pemantauan oleh panel. Tidak ada layanan latar terpisah.
+- Peringatan disk dan CPU tidak memicu penghapusan file, penghentian proses atau perubahan jumlah slot. Menutup Herdr atau mengganti layout menghentikan pemantauan oleh panel. Tidak ada layanan latar terpisah.
 
 `ork monitor` mengambil satu sampel. Lihat `disk.free_bytes`, `disk.used_percent`, `cpu_percent`, `cpu_high_seconds` dan `alerts`. Saat tidak ada sampel sebelumnya yang sesuai, CPU dibaca selama sekitar 0,2 detik sebagai nilai awal. Satu pengukuran singkat tidak memicu peringatan CPU. Nilai yang tidak dapat diukur tampil sebagai `null`.
 

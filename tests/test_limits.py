@@ -69,6 +69,8 @@ class WorkerLimits(Base):
             ("disk_percent", 101),
             ("cpu_percent", -1),
             ("cpu_percent", 3.5),
+            ("auto_release", 1),
+            ("auto_release", "on"),
         ):
             with self.assertRaises(ValueError):
                 limits.configure(self.s, {"max_workers": 2, key: value})
@@ -99,8 +101,19 @@ class WorkerLimits(Base):
         self.addCleanup(other.close)
         self.assertEqual(limits.current(other)["max_workers"], 4)
         self.assertEqual(limits.current(self.s)["max_workers"], 6)
+        self.assertIs(limits.current(self.s)["auto_release"], False)
+        saved = json.loads(cli("--auto-release", "on").stdout)
+        self.assertIs(saved["auto_release"], True)
+        self.assertIs(dashboard.status(self.s)["limits"]["auto_release"], True)
+        self.assertIs(limits.current(other)["auto_release"], False)
+        self.assertNotEqual(cli("--auto-release", "yes").returncode, 0)
+        self.assertNotEqual(cli("--auto-release", "off", "--expected-version", "0").returncode, 0)
+        self.assertEqual(json.loads(cli("--auto-release", "on").stdout), saved)
         self.assertNotEqual(cli("--max-workers", "0").returncode, 0)
         self.s.reserve(self.task()["id"], 1)
         self.s.sql("UPDATE sessions SET terminal='t5'")
         self.assertNotEqual(cli("--max-workers", "7", terminal="t5").returncode, 0)
+        self.assertNotEqual(cli("--auto-release", "off", terminal="t5").returncode, 0)
+        self.assertIs(limits.current(self.s)["auto_release"], True)
+        self.assertIs(json.loads(cli("--auto-release", "off").stdout)["auto_release"], False)
         self.assertEqual(json.loads(cli(terminal="t5").stdout)["max_workers"], 6)

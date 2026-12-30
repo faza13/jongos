@@ -1,3 +1,4 @@
+import fcntl
 import json
 import os
 import re
@@ -5,16 +6,16 @@ import shutil
 import subprocess
 import sys
 import time
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
-from . import browser_mcp, models
+from . import browser_mcp, limits, models
 from .identity import COORDINATOR
 from .store import need, uid
 
 BROWSERS = browser_mcp.diagnostics()
-# Long-lived MCP processes must reload the combined QA checks and Git tools.
 RUNTIME = browser_mcp.runtime(BROWSERS) + "-qa2"
-COORDINATOR_RUNTIME = RUNTIME + "-pr2"
+COORDINATOR_RUNTIME = RUNTIME + "-pr2-release"
 ROOT = Path(__file__).resolve().parents[1]
 HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
 CODEX = shutil.which("codex") or str(Path.home() / ".local/bin/codex")
@@ -182,7 +183,8 @@ def supports_decision_threads(data):
     compatible = (
         runtime == "worker-tools-v8"
         or re.fullmatch(
-            r"worker-tools-v(?:9|10-[0-9a-f]{12})(?:-qa(?:-pr)?|-qa2(?:-pr2)?)?", str(runtime)
+            r"worker-tools-v(?:9|10-[0-9a-f]{12})(?:-qa(?:-pr)?|-qa2(?:-pr2(?:-release)?)?)?",
+            str(runtime),
         )
         is not None
     )
@@ -377,6 +379,9 @@ def launch_worker(s, a):
     }
 
 
+_FINAL_STATES = ("done", "failed", "cancelled")
+
+
 def can_release_worker(s, task_id, *, allow_blocked=False):
     task = s.one(
         """SELECT t.state, r.task_id IS NOT NULL AS reviewed
@@ -385,7 +390,7 @@ def can_release_worker(s, task_id, *, allow_blocked=False):
     )
     state = task["state"]
     return (
-        state in ("done", "failed", "cancelled")
+        state in _FINAL_STATES
         or (allow_blocked and state == "blocked")
         or (state == "review" and bool(task["reviewed"]))
     )
@@ -395,19 +400,108 @@ def release_target(a):
     return f"{a['id']}/{a['terminal']}/{a['created_ms']}/{a['pid']}"
 
 
+@contextmanager
+def worker_lock(s):
+    with (s.home / "refresh-worker.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError(
+                "Pembaruan atau pelepasan worker sedang berlangsung. Tunggu sebentar."
+            ) from None
+        yield
+
+
+def auto_release_candidates(s, sid=None):
+    if not limits.current(s)["auto_release"]:
+        return []
+    return s.rows(
+        """SELECT a.id,a.task_id,a.terminal,a.created_ms,a.pid,a.root,t.revision
+           FROM sessions a JOIN tasks t ON t.id=a.task_id AND t.attempt_id=a.id
+           WHERE a.active AND a.registered AND a.terminal IS NOT NULL AND a.ack=a.brief_rev
+             AND t.state IN (?,?,?) AND (? IS NULL OR a.id=?)
+             AND NOT EXISTS (SELECT 1 FROM metadata WHERE key='worker_refresh:'||a.id)
+             AND NOT EXISTS (SELECT 1 FROM decisions WHERE attempt_id=a.id
+                             AND status IN ('open','answered'))
+             AND NOT EXISTS (SELECT 1 FROM deliveries WHERE target=a.id
+                             AND state NOT IN ('acked','cancelled'))
+           ORDER BY a.rowid""",
+        *_FINAL_STATES,
+        sid,
+        sid,
+    )
+
+
+def _empty_composer(terminal):
+    screen = call("read", "--json", terminal)
+    if (
+        not isinstance(screen, dict)
+        or screen.get("how") != "screen"
+        or screen.get("complete") is not True
+    ):
+        return False
+    text = screen.get("text")
+    if not isinstance(text, str):
+        return False
+    # Core reports idle even when the operator has an unsent draft.
+    footer = text.splitlines()[-4:]
+    return (
+        len(footer) == 4
+        and footer[0] in ("» Ask Codex to do anything", "› Ask Codex to do anything")
+        and not footer[1].strip()
+        and all(line.startswith("  ") for line in footer[2:])
+    )
+
+
+def idle_turn(d):
+    turn = d.get("turn")
+    if d["status"].get("state") not in ("idle", "done") or d.get("records"):
+        return None
+    return turn if type(turn) is int and turn > 0 else None
+
+
+def release_automatic(s, candidate):
+    with worker_lock(s):
+        if auto_release_candidates(s, candidate["id"]) != [candidate]:
+            return
+        d = active(s, candidate)
+        turn = idle_turn(d)
+        if not turn or d.get("screen") != "exact" or not _empty_composer(candidate["terminal"]):
+            return
+        _close(
+            s,
+            s.binding(candidate["id"]),
+            expected_turn=turn,
+            expected_target=release_target(candidate),
+            candidate=candidate,
+        )
+
+
 def release(s, sid, cancel=False, *, expected_turn=None, expected_target=None):
+    a = s.binding(sid)
+    with worker_lock(s) if a["task_id"] else nullcontext():
+        _close(s, a, cancel=cancel, expected_turn=expected_turn, expected_target=expected_target)
+    if a["task_id"]:
+        from .scheduler import drain
+
+        drain(s)
+
+
+def _close(s, a, *, cancel=False, expected_turn, expected_target, candidate=None):
     from .tracker import capture_model
 
-    a = s.binding(sid)
+    sid = a["id"]
     need(not pending_refresh(s, sid), "Selesaikan pembaruan worker terlebih dahulu.")
-    if a["task_id"]:
-        capture_model(s, sid)
-        need(s.binding(sid) == a, "Sesi berubah. Segarkan status.")
-    d = active(s, a)
     need(
         expected_target is None or expected_target == release_target(a),
         "Terminal worker berubah. Segarkan Monitor.",
     )
+    if a["task_id"]:
+        capture_model(s, sid)
+        need(s.binding(sid) == a, "Sesi berubah. Segarkan status.")
+    if candidate is not None:
+        need(_empty_composer(a["terminal"]), "Kotak input worker belum dipastikan kosong.")
+    d = active(s, a)
     need(
         not (
             a["task_id"]
@@ -421,27 +515,27 @@ def release(s, sid, cancel=False, *, expected_turn=None, expected_target=None):
         expected_turn is None or expected_turn == d.get("turn"),
         "Giliran sesi berubah. Sesi dipertahankan.",
     )
-    if a["task_id"] and not cancel:
+    if candidate is not None:
+        need(d.get("screen") == "exact", "Tampilan worker belum bisa dipastikan.")
+    elif a["task_id"] and not cancel:
         need(
             can_release_worker(s, a["task_id"], allow_blocked=expected_turn is None),
             "Tugas belum selesai",
         )
-    need(
-        d["status"]["state"] in ("idle", "done") and d["turn"] and not d.get("records"),
-        "Terminal belum siap dilepas",
-    )
+    need(idle_turn(d), "Terminal belum siap dilepas")
     need(not pending_refresh(s, sid) and s.binding(sid) == a, "Sesi berubah. Segarkan status.")
-    call("kill", a["terminal"])
+    with limits.auto_release_lock(s) if candidate is not None else nullcontext():
+        if candidate is not None:
+            need(auto_release_candidates(s, sid) == [candidate], "Pilihan atau tugas berubah.")
+        call("kill", a["terminal"])
     ended = call("get", a["terminal"])
+    if candidate is not None:
+        need(same_terminal(s, a, ended), "Terminal yang ditutup belum terkonfirmasi.")
     need(not ended or ended.get("state") == "finished", "Proses masih aktif")
-    retire(s, a)
-    if a["task_id"]:
-        from .scheduler import drain
-
-        drain(s)
+    retire(s, a, automatic=candidate is not None)
 
 
-def retire(s, session, *, missing=False):
+def retire(s, session, *, missing=False, automatic=False):
     sid, tid = session["id"], session["task_id"]
     with s.tx():
         if missing:
@@ -464,14 +558,18 @@ def retire(s, session, *, missing=False):
         # first may close it and change the task, which may since have moved on.
         if not s.sql("UPDATE sessions SET active=0 WHERE id=? AND active", (sid,)).rowcount:
             return False
-        s.event(tid, "detached" if missing else "closed", sid)
+        s.event(
+            tid,
+            "detached" if missing else "closed",
+            f"{sid} dilepas otomatis" if automatic else sid,
+        )
         if not tid:
             return True
         s.sql("UPDATE deliveries SET state='cancelled' WHERE target=? AND state!='acked'", (sid,))
         s.sql(
             "UPDATE decisions SET status='cancelled' WHERE attempt_id=? AND status='open'", (sid,)
         )
-        if s.task(tid)["state"] not in ("done", "review", "failed", "cancelled", "blocked"):
+        if s.task(tid)["state"] not in (*_FINAL_STATES, "review", "blocked"):
             summary = (
                 "Terminal hilang. Periksa laporan dan perubahan."
                 if missing
