@@ -1,11 +1,14 @@
 """Interrupt directory publication and restore cleanup in disposable projects."""
 
+import json
+import os
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from ork import jobs
+from ork import changes, jobs
 from tests import test_changes
 
 _CRASH = """
@@ -27,6 +30,15 @@ if point == "mkdir":
         if Path(path).name in {"nested", "pending.dir"}:
             os._exit(73)
     os.mkdir = interrupt
+elif point in ("manifest", "planned"):
+    replace = os.replace
+    def interrupt(src, dst, **kwargs):
+        if src == "created.tmp" and (root / "nested").exists():
+            if point == "planned":
+                replace(src, dst, **kwargs)
+            os._exit(73)
+        replace(src, dst, **kwargs)
+    os.replace = interrupt
 elif point == "published":
     def trace(frame, event, arg):
         if event == "line" and frame.f_globals.get("__name__") == "ork.changes":
@@ -53,7 +65,7 @@ class DirectoryRecovery(unittest.TestCase):
         self.d.setUp()
         self.diff = self.d.diff
 
-    def crash(self, point, alias="notes"):
+    def reviewed(self, alias):
         path = "nested/sub/new"
         self.d.start(alias, path)
         self.nested = self.d.root / "nested"
@@ -62,7 +74,10 @@ class DirectoryRecovery(unittest.TestCase):
         added.write_text("hasil")
         self.d.report(path)
         jobs.review(self.d.s, self.d.tid, self.d.tid, "Lulus")
-        token = self.diff()["fingerprint"]
+        return self.diff()["fingerprint"]
+
+    def crash(self, point, alias="notes"):
+        token = self.reviewed(alias)
         if point in ("before_cleanup", "after_cleanup"):
             self.diff("--apply", token)
             token = self.diff("--rollback")["fingerprint"]
@@ -129,3 +144,74 @@ class DirectoryRecovery(unittest.TestCase):
         local.write_text("simpan")
         self.recover()
         self.assertEqual(local.read_text(), "simpan")
+
+    def test_interrupted_manifest_rejects_foreign_content_but_accepts_prefix(self):
+        self.crash("manifest")
+        temp = self.backup / "created.tmp"
+        data = temp.read_bytes()
+        temp.write_text("lokal")
+        self.assertFalse(self.diff("--rollback")["can_restore"])
+        temp.write_bytes(data[:-4])
+        unlink = Path.unlink
+
+        def interrupt(path):
+            unlink(path)
+            if path == temp:
+                raise OSError("cleanup")
+
+        with patch.object(Path, "unlink", interrupt), self.assertRaisesRegex(OSError, "cleanup"):
+            self.diff("--restore", self.preview["fingerprint"])
+        self.preview = self.diff("--rollback")
+        self.assertTrue(self.preview["can_restore"], self.preview["violations"])
+        self.recover()
+        self.assertFalse(self.nested.exists())
+
+    def test_crash_before_rename_preserves_new_directory(self):
+        self.crash("planned")
+        sub = self.nested / "sub"
+        self.assertFalse(sub.exists())
+        sub.mkdir()
+        journal = self.backup / "created.json"
+        original = journal.read_bytes()
+        journal.write_text(json.dumps([["../outside", 1, 2]]))
+        self.assertFalse(self.diff("--rollback")["can_restore"])
+        journal.write_bytes(original)
+        self.recover()
+        self.assertTrue(sub.is_dir())
+
+    def test_competing_mkdir_is_not_replaced(self):
+        token = self.reviewed("notes")
+        rename = changes._rename_directory
+
+        def race(backup_fd, parent, part):
+            self.nested.mkdir()
+            self.identity = self.nested.stat()
+            rename(backup_fd, parent, part)
+
+        with patch.object(changes, "_rename_directory", race), self.assertRaises(ValueError):
+            self.diff("--apply", token)
+        self.assertTrue(os.path.samestat(self.identity, self.nested.stat()))
+        self.assertEqual(list(self.nested.iterdir()), [])
+
+    def test_undo_keeps_journal_if_empty_directory_cleanup_fails(self):
+        token = self.reviewed("notes")
+        rmdir = os.rmdir
+        link = os.link
+
+        def fail_install(src, dst, **kwargs):
+            if dst == "new":
+                raise OSError("install")
+            link(src, dst, **kwargs)
+
+        def fail_cleanup(path, **kwargs):
+            if path == "sub":
+                raise PermissionError("cleanup")
+            rmdir(path, **kwargs)
+
+        with patch("os.link", fail_install), patch("os.rmdir", fail_cleanup):
+            with self.assertRaisesRegex(ValueError, "Pemulihan belum lengkap"):
+                self.diff("--apply", token)
+        self.preview = self.diff("--rollback")
+        self.backup = Path(self.preview["backup"])
+        self.recover()
+        self.assertFalse(self.nested.exists())

@@ -90,6 +90,14 @@ def run(s, args):
             "backup": str(backup),
             "token": view["fingerprint"],
             "paths": [e.path for e in edits],
+            "missing_dirs": sorted(
+                {
+                    str(parent)
+                    for e in edits
+                    for parent in Path(e.path).parents
+                    if parent != Path(".") and not os.path.lexists(root / parent)
+                }
+            ),
             "interrupted": "restore" if args.restore is not None else "apply",
         }
         with s.tx():
@@ -180,16 +188,23 @@ def _undo(root, backup, index, edit):
             os.link(old, leaf, dst_dir_fd=parent, follow_symlinks=False)
 
 
-def _inventory(backup, paths):
+def _inventory(backup, paths, missing):
     if not os.path.lexists(backup):
         return [], []
     folders._directory(backup)
     entries = sorted(backup.iterdir())
     known = {"paths.json", "probe", "created.json"}
+    slot, temp = backup / "pending.dir", backup / "created.tmp"
+    if slot in entries:
+        need(
+            missing and not slot.is_symlink() and slot.is_dir() and not any(slot.iterdir()),
+            "Direktori persiapan berubah.",
+        )
+        known.add("created.tmp")
     for index in range(len(paths)):
         known.update((f"{index}.new", f"{index}.old"))
     need(
-        all(p.name in known and not p.is_symlink() and p.is_file() for p in entries),
+        all(p.name in known and not p.is_symlink() and p.is_file() for p in entries if p != slot),
         "Ada file asing di cadangan.",
     )
     paths_file, probe = backup / "paths.json", backup / "probe"
@@ -199,10 +214,32 @@ def _inventory(backup, paths):
         if backup / name in entries:
             need((backup / name).read_text() == encode(paths), "Daftar jalur berubah.")
     created = []
+    parents = {str(p) for name in paths for p in Path(name).parents if p != Path(".")}
+    if missing is not None:
+        parents.intersection_update(missing)
     if backup / "created.json" in entries:
-        created = json.loads((backup / "created.json").read_text())
-        parents = {str(p) for name in paths for p in Path(name).parents if p != Path(".")}
-        need(all(name in parents for name, _, _ in created), "Daftar direktori berubah.")
+        created = json.loads(changes._read(backup / "created.json").data)
+        need(isinstance(created, list), "Daftar direktori berubah.")
+        for name, device, inode in created:
+            need(
+                name in parents and type(device) is int and type(inode) is int,
+                "Daftar direktori berubah.",
+            )
+            parents.remove(name)
+    if temp in entries:
+        # A crash during a manifest write can leave only a prefix of the next snapshot.
+        info = slot.lstat()
+        data = changes._read(temp).data
+        need(
+            any(
+                encode([*created, (name, info.st_dev, info.st_ino)]).encode().startswith(data)
+                for name in parents
+            ),
+            "Daftar direktori sementara berubah.",
+        )
+        # The prefix can only be verified while the previous snapshot and slot exist.
+        entries.remove(temp)
+        entries.insert(0, temp)
     return entries, created
 
 
@@ -226,7 +263,13 @@ def _recover(s, key, plan, tid, expected):
             changes._check_head(root, plan["base_sha"])
         else:
             _plain_root(root)
-        entries, created = _inventory(backup, plan["paths"])
+        entries, created = _inventory(backup, plan["paths"], plan.get("missing_dirs"))
+        if committed:
+            need(backup / "pending.dir" not in entries, "Direktori persiapan tidak dikenal.")
+            if plan["interrupted"] == "restore":
+                receipt = _metadata(s, "diff:" + plan["task_ids"][0])
+                created = receipt.get("created_directories")
+                need(isinstance(created, list), "Daftar direktori tidak tersedia.")
         unfinished = _unfinished_stage(backup, entries, plan.get("version", 1), committed)
         for index, row in enumerate(rows):
             edit = _inspect(root, backup, index, row, committed, unfinished)
@@ -235,7 +278,8 @@ def _recover(s, key, plan, tid, expected):
     except (ValueError, OSError, TypeError) as exc:
         problems.append(str(exc))
     files = [changes._describe(edit) for _, edit in actions]
-    fingerprint = hashlib.sha256(encode([s.instance, plan, committed, files]).encode()).hexdigest()
+    review = [s.instance, plan, committed, files, created]
+    fingerprint = hashlib.sha256(encode(review).encode()).hexdigest()
     if expected is None:
         return {
             "task_id": tid,
@@ -261,11 +305,14 @@ def _recover(s, key, plan, tid, expected):
             _inspect(root, backup, index, row, committed, unfinished) is None,
             "Pemulihan belum lengkap.",
         )
-    if not committed:
-        changes._remove_empty(root, created)
+    if not committed or plan["interrupted"] == "restore":
+        changes._remove_empty(root, created, strict=True)
     # Sorted inventory removes numbered stages before paths.json and probe.
     for entry in entries:
-        entry.unlink()
+        if entry.name == "pending.dir":
+            entry.rmdir()
+        else:
+            entry.unlink()
     if backup.exists():
         backup.rmdir()
     _finish(s, key, plan)

@@ -23,6 +23,16 @@ Sekarang semua hasil tugas baca mewajibkan `changed_files=[]`. Worker bisa
 ID yang ditolak. Laporan tugas tulis yang terhambat tetap dapat mencantumkan
 file. Periksa dengan `python3 -B -m unittest tests.test_report_queue.BlockedReports`.
 
+### Direktori kosong setelah gangguan diff
+
+Proses yang terputus saat membuat direktori atau setelah keputusan `restore`
+tersimpan bisa meninggalkan direktori kosong. Ork mencatat identitas direktori
+sebelum memasangnya di sumber. Saat pemulihan, Ork memakai catatan penerapan
+untuk menyelesaikan pembersihan, termasuk bila cadangan sudah hilang.
+[Petunjuk pemulihan](diff.md#jika-penerapan-terhenti) menjelaskan kebutuhan
+sistem file dan perlindungan direktori lokal. Jalankan
+`python3 -B tests/check_architecture.py p2` untuk menguji direktori dan laporan.
+
 ### Pembaruan MCP untuk perbaikan arsitektur
 
 Proses lama dan baru memakai penanda yang sama sehingga Claudia yang masih memuat kode lama bisa tampak mutakhir. Penanda MCP sekarang memakai `-qa2-mp4` untuk worker dan `-qa2-mp4-pr2-release-maint` untuk Claudia. Sesi `mp3` tetap dapat memakai diskusi Inbox. Pembaruan tidak menutup sesi otomatis. [Lanjutkan percakapan saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan), lalu periksa `verified`, `registered` dan `runtime_current` melalui `ork status`. Uji kompatibilitas dengan `python3 -B -m unittest tests.test_skill_routing tests.test_startup tests.test_worker_refresh`.

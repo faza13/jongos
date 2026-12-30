@@ -84,6 +84,15 @@ file lama sementara di `.ork-diff-*` di akar sumber. Sistem file perlu mendukung
 tautan keras untuk memasang file tanpa menimpa file baru. Ork membuat folder induk
 yang diperlukan dan mempertahankan folder lama setelah penghapusan file.
 
+Jika folder induk belum ada, Ork membuatnya di cadangan, mencatat perangkat
+dan inode di `created.json`, lalu memindahkannya tanpa menimpa folder lain.
+Langkah ini memerlukan `renameatx_np` di macOS atau `renameat2` di Linux
+dengan dukungan pemindahan eksklusif. Jika tidak tersedia, penerapan yang
+memerlukan folder baru berhenti. Saat pemulihan, Ork hanya menghapus folder
+kosong yang identitasnya masih cocok. Folder pengganti dan isi lokal tetap ada.
+Hindari penyuntingan sampai selesai karena pemeriksaan identitas dan penghapusan
+merupakan dua langkah terpisah.
+
 Sebelum memindahkan file pertama pada `--apply` atau `--restore`, Ork mencatat
 rencana dan titik pemulihan di basis data privat. Satu proyek hanya bisa menjalankan
 satu keputusan diff pada satu waktu. Bila penulisan gagal, Ork mencoba membatalkan
@@ -115,8 +124,9 @@ hasil di sumber. Bila panel masih memakai versi lama, gunakan CLI berikut.
    - Jika `committed=false`, tindakan ini akan membatalkan operasi parsial.
      Untuk `interrupted=apply` sumber kembali seperti sebelum penerapan. Untuk
      `interrupted=restore` hasil penerapan dan titik pemulihan sebelumnya tetap tersedia.
-   - Jika `committed=true`, keputusan sudah tersimpan. Ork hanya akan membersihkan
-     sisa cadangan setelah memeriksa hasil. Perubahan yang diterapkan tetap berlaku.
+   - Jika `committed=true`, Ork mempertahankan hasil keputusan dan membersihkan
+     sisa cadangan. Untuk `interrupted=restore`, Ork juga menyelesaikan pembersihan
+     folder kosong dari catatan penerapan, meski cadangan sudah terhapus.
 3. Jika `can_restore=true` dan hasil sesuai, jalankan
    `ork diff ID_TUGAS --restore FINGERPRINT` menggunakan nilai dari langkah 2.
    Jawaban `decision=recovered` menandai selesainya pemulihan gangguan. Lihat

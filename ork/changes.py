@@ -1,11 +1,14 @@
 """Review a write grant and publish one explicitly selected snapshot."""
 
+import ctypes
 import difflib
+import errno
 import hashlib
 import json
 import os
 import shutil
 import stat
+import sys
 import tempfile
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
@@ -337,6 +340,45 @@ def _directory(stack, path, parent=None):
     return fd
 
 
+def _rename_directory(backup_fd, parent, part):
+    """Publish one empty directory. Plain rename could replace an existing directory."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin":
+        rename, flags = getattr(libc, "renameatx_np", None), 4  # RENAME_EXCL
+    elif sys.platform == "linux":
+        rename, flags = getattr(libc, "renameat2", None), 1  # RENAME_NOREPLACE
+    else:
+        rename = None
+    need(rename is not None, "Sistem tidak mendukung pemasangan direktori secara eksklusif.")
+    if rename(backup_fd, b"pending.dir", parent, os.fsencode(part), flags):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), part)
+
+
+def _create_directory(handles, backup_fd, parent, name, created, journal):
+    # Record the identity before the directory can become visible in the source.
+    os.mkdir("pending.dir", dir_fd=backup_fd)
+    child = _directory(handles, "pending.dir", backup_fd)
+    info = os.fstat(child)
+    created.append((name, info.st_dev, info.st_ino))
+    if journal:
+        fd = os.open("created.tmp", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=backup_fd)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(encode(created).encode())
+            stream.flush()
+            os.fsync(fd)
+        os.replace("created.tmp", "created.json", src_dir_fd=backup_fd, dst_dir_fd=backup_fd)
+        os.fsync(backup_fd)
+    part = name.rsplit("/", 1)[-1]
+    need(not os.listdir(child), "Direktori persiapan berubah.")
+    _rename_directory(backup_fd, parent, part)
+    need(
+        os.path.samestat(info, os.stat(part, dir_fd=parent, follow_symlinks=False)),
+        "Direktori berubah saat penerapan.",
+    )
+    return child
+
+
 def _remove_installed(parent, leaf, staged, expected):
     need(
         os.path.samestat(staged.stat(), os.stat(leaf, dir_fd=parent, follow_symlinks=False))
@@ -377,10 +419,11 @@ def publish_files(root, edits, *, backup=None):
         backup.mkdir(mode=0o700)
     with ExitStack() as handles:
         undo = ExitStack()
+        created = []
         try:
             source = _directory(handles, root)
+            backup_fd = _directory(handles, backup)
             folders_open = {}
-            created = []
             (backup / "paths.json").write_text(encode([e.path for e in edits]))
             for index, edit in enumerate(edits):
                 if edit.after:
@@ -404,13 +447,9 @@ def publish_files(root, edits, *, backup=None):
                     try:
                         parent = _directory(handles, part, parent)
                     except FileNotFoundError:
-                        os.mkdir(part, dir_fd=parent)
-                        undo.callback(os.rmdir, part, dir_fd=parent)
-                        parent = _directory(handles, part, parent)
-                        info = os.fstat(parent)
-                        created.append(("/".join(parents[:depth]), info.st_dev, info.st_ino))
-                        if journal:
-                            (backup / "created.json").write_text(encode(created))
+                        parent = _create_directory(
+                            handles, backup_fd, parent, "/".join(parents[:depth]), created, journal
+                        )
                     folders_open[key] = parent
                 need(
                     _read(leaf, parent=parent) == edit.before,
@@ -447,6 +486,16 @@ def publish_files(root, edits, *, backup=None):
         except BaseException:
             try:
                 undo.close()
+                _remove_empty(root, created, strict=True)
+                need(not os.path.lexists(backup / "created.tmp"), "Periksa jurnal sementara.")
+                slot = backup / "pending.dir"
+                if os.path.lexists(slot):
+                    info = slot.lstat()
+                    need(
+                        created and created[-1][1:] == (info.st_dev, info.st_ino),
+                        "Direktori persiapan berubah.",
+                    )
+                    slot.rmdir()
             except (OSError, ValueError) as exc:
                 raise ValueError(
                     f"Pemulihan belum lengkap. Periksa sumber dan cadangan {backup}."
@@ -460,7 +509,7 @@ def publish_files(root, edits, *, backup=None):
             raise ValueError(f"Hasil sudah diterapkan. Periksa sisa cadangan di {backup}.") from exc
 
 
-def _remove_empty(root, created):
+def _remove_empty(root, created, *, strict=False):
     for name, device, inode in reversed(created):
         try:
             with ExitStack() as stack:
@@ -471,8 +520,9 @@ def _remove_empty(root, created):
                 info = os.stat(leaf, dir_fd=parent, follow_symlinks=False)
                 if (info.st_dev, info.st_ino) == (device, inode):
                     os.rmdir(leaf, dir_fd=parent)
-        except OSError:
-            continue
+        except OSError as exc:
+            if strict and exc.errno not in (errno.ENOENT, errno.ENOTEMPTY, errno.EEXIST):
+                raise
 
 
 def _checkpoint(s, token, edits):
