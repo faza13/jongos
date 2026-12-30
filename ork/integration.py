@@ -10,7 +10,6 @@ from types import SimpleNamespace
 
 from . import changes, checkouts, conflicts, folders, jobs, scheduler, workflow, worktrees
 from .common import clean, encode, need, now, slug, uid
-from .store import Store
 
 
 def add_commands(commands):
@@ -216,7 +215,9 @@ def run(s, request_id, plan, *, timeout=300, max_repairs=0, parent=None, backgro
             )
         if background:
             started = json.loads(encode(result))
-            Thread(target=_background, args=(s.home, folder, result, plan), daemon=False).start()
+            Thread(
+                target=_background, args=(type(s), s.home, folder, result, plan), daemon=False
+            ).start()
             return started
     except BaseException:
         folder.cleanup()
@@ -224,8 +225,8 @@ def run(s, request_id, plan, *, timeout=300, max_repairs=0, parent=None, backgro
     return _finish(s, folder, result, plan)
 
 
-def _background(home, folder, result, plan):
-    with closing(Store(home)) as store:
+def _background(open_store, home, folder, result, plan):
+    with closing(open_store(home)) as store:
         _finish(store, folder, result, plan)
 
 

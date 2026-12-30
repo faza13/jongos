@@ -1,16 +1,30 @@
 import json
 import os
-import sqlite3
 import subprocess
-import tempfile
-from contextlib import contextmanager
 from pathlib import Path
 
-from . import limits
+from . import limits, migrations
 from .common import CapacityFull, clean, encode, need, now, scoped_paths, slug, uid
-from .identity import COORDINATOR, job_for, worker_name
-from .sources import _plain_root, git, read_snapshot
-from .sources import git_environment as git_environment
+from .database import Database
+from .identity import job_for, worker_name
+from .sources import _plain_root, git, git_environment, read_snapshot
+
+# Old MCP processes can still resolve these names when they first import a tool.
+__all__ = [
+    "CapacityFull",
+    "Store",
+    "_plain_root",
+    "clean",
+    "encode",
+    "git",
+    "git_environment",
+    "need",
+    "now",
+    "read_snapshot",
+    "scoped_paths",
+    "slug",
+    "uid",
+]
 
 # Keep the original project row for task history and the unique root binding in v2.
 _REMOVED_PROJECT = "project_removed:"
@@ -20,189 +34,18 @@ _ACTIVE_PROJECTS = """
 """
 
 
-class Store:
+class Store(Database):
     def __init__(self, home=None):
-        self.home = (
-            Path(home or os.environ.get("ORK_HOME") or Path.home() / ".local/share/ork")
-            .expanduser()
-            .resolve()
-        )
-        need(self.home != Path.home() and self.home != Path("/"), "Gunakan folder data khusus")
-        self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
-        need(not (self.home.stat().st_mode & 0o077), "Folder data harus privat (0700)")
-        self.notify = self.home / "notify"
-        self.notify.mkdir(mode=0o700, exist_ok=True)
-        path = self.home / "state.sqlite3"
-        self.db = sqlite3.connect(path, timeout=10, isolation_level=None)
-        path.chmod(0o600)
-        self.db.row_factory = sqlite3.Row
-        self.sql = self.db.execute
-        self.sql("PRAGMA foreign_keys=ON")
-        version = self.sql("PRAGMA user_version").fetchone()[0]
-        need(version in (0, 1, 2, 3, 4), "Skema lebih baru. Gunakan versi ork yang cocok.")
-        if version < 2:
-            self.sql("PRAGMA journal_mode=WAL")
-            self.db.executescript(Path(__file__).with_name("schema.sql").read_text())
-        if version < 3:
-            with self.tx():
-                # A concurrent CLI launch may already have applied this migration.
-                if self.sql("PRAGMA user_version").fetchone()[0] < 3:
-                    self.sql("ALTER TABLE projects ADD COLUMN kind TEXT NOT NULL DEFAULT 'git'")
-                    self.sql("ALTER TABLE tasks ADD COLUMN job TEXT NOT NULL DEFAULT 'DEV'")
-                    self.sql("ALTER TABLE sessions ADD COLUMN display_name TEXT")
-                    self.sql(
-                        "UPDATE sessions SET display_name=? WHERE task_id IS NULL", (COORDINATOR,)
-                    )
-                    self.sql("PRAGMA user_version=3")
-        if version < 4:
-            with self.tx():
-                if self.sql("PRAGMA user_version").fetchone()[0] < 4:
-                    # Older, running clients still select projects.mode. Keep that
-                    # column compatible for older active clients.
-                    self.sql("UPDATE projects SET mode='write' WHERE mode='read'")
-                    self.sql(
-                        "ALTER TABLE grants ADD COLUMN approval TEXT NOT NULL DEFAULT 'manual'"
-                    )
-                    self.sql("PRAGMA user_version=4")
-                    self.event(None, "registry", "Persetujuan otomatis berdasarkan file tugas")
-        # Additive so registered workers from v4 can acknowledge a revised brief in place.
-        self.sql("""CREATE TABLE IF NOT EXISTS decision_details(
-            decision_id TEXT PRIMARY KEY REFERENCES decisions, context TEXT NOT NULL,
-            recommendation_reason TEXT NOT NULL, impact TEXT NOT NULL)""")
-        self.sql("""CREATE TABLE IF NOT EXISTS decision_messages(
-            id INTEGER PRIMARY KEY, decision_id TEXT NOT NULL REFERENCES decisions,
-            role TEXT NOT NULL CHECK(role IN ('user','agent')), body TEXT NOT NULL, at TEXT NOT NULL,
-            event_id INTEGER UNIQUE NOT NULL REFERENCES events)""")
-        self.sql("CREATE INDEX IF NOT EXISTS decision_thread ON decision_messages(decision_id,id)")
-        self.sql("""CREATE TABLE IF NOT EXISTS decision_outcomes(
-            decision_id TEXT PRIMARY KEY REFERENCES decisions, custom_answer TEXT,
-            event_id INTEGER UNIQUE NOT NULL REFERENCES events, brief_rev INTEGER)""")
-        self.sql("CREATE INDEX IF NOT EXISTS decision_owner ON decisions(attempt_id,status)")
-        self.sql("""CREATE TABLE IF NOT EXISTS project_notes(
-            id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects,
-            kind TEXT NOT NULL, text TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
-            approved INTEGER NOT NULL DEFAULT 0)""")
-        self.sql(
-            "CREATE INDEX IF NOT EXISTS project_notes_by_alias ON project_notes(project,approved)"
-        )
-        self.sql("""CREATE TABLE IF NOT EXISTS event_context(
-            event_id INTEGER PRIMARY KEY REFERENCES events, request_id TEXT NOT NULL,
-            attempt_id TEXT REFERENCES sessions, detail TEXT)""")
-        self.sql(
-            "CREATE INDEX IF NOT EXISTS events_by_request ON event_context(request_id,event_id)"
-        )
-        self.sql("""CREATE TABLE IF NOT EXISTS worker_profiles(
-            ref TEXT PRIMARY KEY,name TEXT NOT NULL,body TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1)""")
-        self.sql(
-            "CREATE UNIQUE INDEX IF NOT EXISTS active_profile ON worker_profiles(name) WHERE active"
-        )
-        self.sql("""CREATE TABLE IF NOT EXISTS task_profiles(
-            task_id TEXT PRIMARY KEY REFERENCES tasks, ref TEXT NOT NULL REFERENCES worker_profiles)""")
-        self.sql("""CREATE TABLE IF NOT EXISTS messages(
-            event_id INTEGER PRIMARY KEY REFERENCES events, request_id TEXT NOT NULL,
-            sender TEXT NOT NULL REFERENCES sessions, message_id TEXT NOT NULL,
-            target_task TEXT NOT NULL REFERENCES tasks, reply_to INTEGER REFERENCES messages,
-            message TEXT NOT NULL, UNIQUE(sender,message_id))""")
-        self.sql("CREATE INDEX IF NOT EXISTS request_messages ON messages(request_id,event_id)")
-        self.sql("""CREATE TABLE IF NOT EXISTS steering(
-            attempt_id TEXT NOT NULL REFERENCES sessions, message_id TEXT NOT NULL,
-            message TEXT NOT NULL, revision INTEGER NOT NULL, event_id INTEGER NOT NULL UNIQUE REFERENCES events,
-            PRIMARY KEY(attempt_id,message_id), UNIQUE(attempt_id,revision))""")
-        self.sql("""CREATE TABLE IF NOT EXISTS steering_receipts(
-            steer_event INTEGER PRIMARY KEY REFERENCES steering(event_id),
-            ack_event INTEGER NOT NULL UNIQUE REFERENCES events)""")
-        self.sql("""CREATE TABLE IF NOT EXISTS usage_totals(
-            thread TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions,
-            tokens INTEGER NOT NULL, counts TEXT NOT NULL, sampled_at TEXT NOT NULL)""")
-        self.sql("""CREATE TABLE IF NOT EXISTS usage_gaps(
-            session_id TEXT PRIMARY KEY REFERENCES sessions)""")
-        self.sql("""CREATE TABLE IF NOT EXISTS token_budgets(
-            scope TEXT NOT NULL,key TEXT NOT NULL,tokens INTEGER NOT NULL CHECK(tokens>0),
-            PRIMARY KEY(scope,key))""")
-        self.sql("""CREATE TABLE IF NOT EXISTS dependency_reviews(
-            task_id TEXT PRIMARY KEY REFERENCES tasks, report_id TEXT NOT NULL REFERENCES reports,
-            digest TEXT NOT NULL, verdict TEXT NOT NULL)""")
-        # Opt-in per revision. Opening an existing database never schedules old tasks.
-        self.sql("""CREATE TABLE IF NOT EXISTS schedules(
-            task_id TEXT PRIMARY KEY REFERENCES tasks, revision INTEGER NOT NULL,
-            priority INTEGER NOT NULL CHECK(priority BETWEEN 0 AND 100), error TEXT)""")
-        self.sql("""CREATE TABLE IF NOT EXISTS integration_runs(
-            id TEXT PRIMARY KEY,request_id TEXT NOT NULL,body TEXT NOT NULL)""")
-        self.sql("CREATE INDEX IF NOT EXISTS runs_by_request ON integration_runs(request_id)")
-        self.sql("""CREATE TABLE IF NOT EXISTS checkpoints(
-            token TEXT NOT NULL, path TEXT NOT NULL, content BLOB, mode INTEGER,
-            after_hash TEXT, after_mode INTEGER, PRIMARY KEY(token,path))""")
-        from . import catalog, models, recurring, reviews, testplan
-
-        catalog.install(self)
-        testplan.install(self)
-
-        reviews.setup(self)
-        recurring.install(self)
-        models.install(self)
-        self.sql("""CREATE TABLE IF NOT EXISTS handoffs(
-            session_id TEXT PRIMARY KEY REFERENCES sessions,
-            previous_id TEXT NOT NULL UNIQUE REFERENCES sessions, body TEXT NOT NULL)""")
-        # Existing coordinators may still run the four-slot code in memory.
-        # Enforce a lowered limit even before they are refreshed.
-        self.sql("""CREATE TRIGGER IF NOT EXISTS enforce_worker_limit
-            BEFORE INSERT ON sessions WHEN NEW.active AND NEW.task_id IS NOT NULL
-            AND (SELECT count(*) FROM sessions WHERE active AND task_id IS NOT NULL)
-                >= (SELECT CAST(value AS INTEGER) FROM metadata WHERE key='limits:max_workers')
-            BEGIN SELECT RAISE(ABORT, 'Slot worker penuh. Periksa ork limits.'); END""")
-        if not self.sql("SELECT 1 FROM metadata WHERE key='instance'").fetchone():
-            self.sql("INSERT OR IGNORE INTO metadata VALUES('instance',?)", (uid("o"),))
-        self.instance = self.one("SELECT value FROM metadata WHERE key='instance'")["value"]
-
-        # A still-running previous coordinator can reserve a session without a name.
-        if self.sql("SELECT 1 FROM sessions WHERE active AND display_name IS NULL").fetchone():
-            with self.tx():
-                for row in self.rows(
-                    "SELECT id,task_id FROM sessions WHERE active AND display_name IS NULL ORDER BY rowid"
-                ):
-                    name = COORDINATOR
-                    if row["task_id"]:
-                        task = self.task(row["task_id"])
-                        job = task["job"]
-                        if job == "DEV":
-                            job = job_for(None, task["slice_id"])
-                            self.sql("UPDATE tasks SET job=? WHERE id=?", (job, task["id"]))
-                        name = self._next_worker_name(job)
-                    self.sql("UPDATE sessions SET display_name=? WHERE id=?", (name, row["id"]))
+        super().__init__(home)
+        try:
+            self.instance = migrations.install(self)
+        except BaseException:
+            self.close()
+            raise
 
     def _next_worker_name(self, job):
         rows = self.rows("SELECT display_name FROM sessions WHERE active AND task_id IS NOT NULL")
         return worker_name(job, (row["display_name"] for row in rows))
-
-    def close(self):
-        self.db.close()
-
-    def rows(self, query, *args):
-        return [dict(row) for row in self.sql(query, args)]
-
-    def one(self, query, *args, optional=False):
-        row = self.sql(query, args).fetchone()
-        need(row or optional, "Data tidak ditemukan")
-        return dict(row) if row else None
-
-    @contextmanager
-    def tx(self):
-        self.sql("BEGIN IMMEDIATE")
-        try:
-            yield
-            self.sql("COMMIT")
-        except BaseException:
-            self.db.rollback()
-            raise
-        try:
-            with tempfile.NamedTemporaryFile(dir=self.notify, delete=False) as f:
-                f.write(str(self.revision()).encode())
-            os.replace(f.name, self.notify / "revision")
-        except OSError:
-            pass
-
-    def revision(self):
-        return self.sql("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
 
     def event(self, tid, kind, summary, target=None, *, request_id=None, detail=None):
         eid = self.sql(

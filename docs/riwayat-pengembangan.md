@@ -11,6 +11,11 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 Validasi masukan, ID, waktu dan serialisasi JSON memakai [common.py](../ork/common.py).
 Pemeriksaan sumber Git dan folder memakai [sources.py](../ork/sources.py).
 Modul yang memakai fungsi ini tidak perlu lagi mengimpor penyimpanan SQLite.
+
+[Database](../ork/database.py) membuka koneksi dan mengirim notifikasi
+revisi sesudah commit. [Migrasi](../ork/migrations.py) menangani versi
+skema, tabel tambahan dan pengisian nama sesi lama. Skema tetap versi 4.
+Tes gabungan di latar belakang tetap membuka koneksi sendiri.
 [Uji struktur dan transaksi](verification.md#regresi-arsitektur-lokal)
 memeriksa batas impor dan hasil saat penulisan gagal.
 
