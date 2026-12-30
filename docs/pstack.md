@@ -4,6 +4,29 @@
 
 Tulis tujuan pekerjaan di tab Claudia. Ork memuat panduan awal PStack berdasarkan peran. Claudia dan setiap worker memilih panduan tambahan sesuai tugas, termasuk saat menerima arahan baru. Kamu tidak perlu mengetik nama skill atau menjalankan `pstack`.
 
+## Memilih mode PStack
+
+Di instalasi lokal ini, pilih cara menjalankan PStack dari folder proyek. Dua peluncur mandiri dipasang terpisah dari Ork. `install.py` hanya memasang Ork dan integrasi Ork yang dipilih.
+
+| Tujuan | Mulai | Pelaksana tugas paralel | Periksa instalasi |
+|---|---|---|---|
+| Bekerja langsung di Codex | `pstack` atau `pstack-native` | Subagen bawaan Codex | `pstack --doctor` |
+| Membuka worker di terminal Herdr Core | `pstack-herdr` | Worker Codex melalui MCP `pstack_herdr` pada sesi itu | `pstack-herdr --doctor` |
+| Memakai Claudia, Board dan Inbox | `ork start` | Worker yang ditugaskan Claudia melalui MCP `ork` | `ork doctor` |
+
+Di menu tambah agen Herdr, pilih **PStack · Codex native** atau **PStack · Herdr Core**. Mengetik `pstack` di terminal Herdr tetap memakai subagen Codex. Dari luar Herdr, `pstack-herdr` membuka terminal Core dan menyambungkan tampilan. Dari dalam Herdr, perintah itu memakai terminal saat ini.
+
+Untuk membandingkan dua mode mandiri, jalankan salah satu contoh berikut dari folder proyek tepercaya.
+
+```sh
+pstack 'Gunakan satu subagen untuk membaca README.md. Laporkan cara menjalankan tes tanpa mengubah file.'
+pstack-herdr 'Gunakan satu worker baca untuk memeriksa README.md. Laporkan ID terminal dan cara menjalankan tes.'
+```
+
+Pada contoh pertama, hasil subagen muncul di sesi Codex. Pada contoh kedua, worker punya terminal Herdr sendiri. Untuk menjalankan koordinator Herdr di latar belakang, gunakan `pstack-herdr --bg 'tugas'`. Simpan nilai `address` dari JSON dan gunakan `hc attach ID` untuk menyambung. Perintah lama `pstack --bg` menampilkan petunjuk pindah dan tidak memulai sesi.
+
+Di percakapan Codex biasa, `$pstack-native`, `$poteto-mode` dan `$swarm` memakai mode native. Di sesi `pstack-herdr`, `$pstack-herdr` mengatur worker dan dua skill umum itu mengikuti mode Herdr. Jika konektor tidak tersedia, buka sesi baru dengan `pstack-herdr`. Jangan mengirim tugas yang sama dua kali. Claudia dan worker Ork tetap mengikuti peran masing-masing lewat MCP `ork`.
+
 ## Coba pada proyek latihan
 
 Gunakan alias `latihan` dari [panduan penggunaan](panduan-penggunaan.md). Tulis di tab Claudia.
@@ -67,7 +90,7 @@ Jalankan `ork doctor`. Pada bagian `pstack`, periksa `available`, direktori `roo
 | `workers[].runtime_current=false` | Worker lama mempertahankan instruksi dan alat sebelumnya. Saat worker Codex siaga, pilih [Perbarui worker → Lanjutkan](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) untuk memuat alat terbaru. |
 | `runtime_current=null` | Identitas sesi belum terverifikasi. Ikuti [panduan pemulihan](recovery.md). |
 
-`pstack --doctor` memeriksa instalasi PStack mandiri. Ork memakai file panduannya secara langsung. Ork tidak mengubah konfigurasi PStack. Pendaftaran global [MCP AGY](model.md#menghubungkan-agy-sekali) hanya dilakukan saat kamu memilih **Hubungkan MCP AGY**.
+Katalog native ada di `~/.local/share/pstack-native/upstream/skills`. PStack Herdr dan Ork membaca katalog di `~/.local/share/pstack-herdr/upstream/skills`. Kedua salinan dapat diperbarui terpisah. Ork membaca file panduan langsung tanpa menjalankan peluncur mandiri. Konektor `pstack_herdr` tidak didaftarkan secara global. Ork tidak mengubah konfigurasi PStack. Pendaftaran global [MCP AGY](model.md#menghubungkan-agy-sekali) hanya dilakukan saat kamu memilih **Hubungkan MCP AGY**.
 
 ## Profil worker
 

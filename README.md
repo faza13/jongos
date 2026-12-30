@@ -24,6 +24,8 @@ Ork membuka Herdr App bila perlu, mengaktifkan layout `ork-codex` dan memfokuska
 
 Claudia dan semua worker baru mendapat [panduan PStack otomatis](docs/pstack.md) saat katalog lokal tersedia. Cukup jelaskan tujuan pekerjaan. Ork memuat panduan awal sesuai peran, lalu agen memilih skill tambahan melalui MCP `ork`. Periksa `pstack.available` lewat `ork doctor`. Jika PStack tidak tersedia, Ork tetap berjalan tanpa panduan itu.
 
+Jika [PStack mandiri](docs/pstack.md#memilih-mode-pstack) sudah terpasang, gunakan `pstack` untuk subagen bawaan Codex atau `pstack-herdr` untuk worker di terminal Herdr. Untuk bekerja dengan Claudia, tetap gunakan `ork start`.
+
 Koordinator baru memakai `~/.local/share/ork/workspace/`, terpisah dari repo. Direktori ini dibuat otomatis. `ORK_HOME` atau `--home` memindahkan data dan workspace untuk pengujian. Perintah `ork start --cwd /path/khusus` memilih lokasi lain saat membuat sesi baru. Worker tetap menggunakan root alias atau salinan kerja yang disetujui.
 
 - Bila koordinator masih terverifikasi, hasilnya `focused`. Perintah berulang tidak mengirim ulang brief atau memindahkan sesi yang sedang berjalan. Jika memasukkan brief ketika sesi lama aktif, ketik permintaan di tab itu.

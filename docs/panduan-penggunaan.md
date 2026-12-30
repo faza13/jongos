@@ -28,6 +28,8 @@ Pastikan `database` bernilai `ok`, `app` menunjuk ke `herdr-app`, serta versi `c
 
 Periksa juga bagian `pstack` di hasil `ork doctor`. Jika `available=true`, Ork dapat memuat [skill dan playbook PStack](pstack.md) dari instalasi lokal. Jumlah panduan muncul di `skills` dan `playbooks`. Jika `available=false`, lihat `reason`. Latihan tetap bisa dijalankan tanpa PStack.
 
+Untuk latihan dengan Claudia, lanjutkan ke langkah berikutnya. Jika ingin [memakai PStack secara mandiri](pstack.md#memilih-mode-pstack), jalankan `pstack` untuk subagen bawaan Codex atau `pstack-herdr` untuk worker di terminal Herdr. Keduanya berjalan di luar Board dan Inbox Ork.
+
 Launcher `~/.local/bin/ork` merujuk ke folder sumber. Jika folder dipindahkan, jalankan ulang installer dari lokasi baru. Jika muncul pesan **File berbeda, dipertahankan**, periksa file yang disebut sebelum memperbarui instalasi.
 
 ### Memilih provider, model dan tingkat penalaran

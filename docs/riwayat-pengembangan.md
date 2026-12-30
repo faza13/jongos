@@ -14,6 +14,16 @@ Identitas terminal tetap diperiksa terhadap sesi, label, PID, waktu pembuatan, f
 
 [Verifikasi beberapa provider](verification.md#provider-dan-model-agen) membedakan uji CLI dan terminal, simulasi panel serta bagian yang belum diuji. Pengukuran token dan model aktual, pelepasan otomatis dan pembaruan percakapan tetap khusus Codex.
 
+### PStack native dan PStack Herdr di instalasi lokal
+
+Sebelumnya, perintah `pstack` dan skill umum PStack selalu mengarahkan pekerjaan paralel ke Herdr. Kini [dua peluncur mandiri](pstack.md#memilih-mode-pstack) memisahkan subagen bawaan Codex (`pstack` atau `pstack-native`) dari worker di terminal Core (`pstack-herdr`). Untuk menjalankan tugas di latar belakang gunakan `pstack-herdr --bg`. Peluncur, skill dan menu agen ini merupakan konfigurasi pengguna di luar paket Ork. Claudia tetap memakai MCP `ork` dan katalog yang sama.
+
+**Uji langsung.** Pada Core terpisah, `pstack` memakai satu subagen Codex yang membaca `TANJUNG-931`. Di folder lain, `pstack-herdr --bg` memakai MCP `pstack_herdr` untuk membuat satu worker baca yang mengembalikan `KELAPA-273` lalu melepasnya. Di luar Core, `$poteto-mode` dan `$swarm` pada `codex exec --ephemeral` menghasilkan satu subagen native yang membaca `MERANTI-187` setelah percobaan pertama gagal memuat konteks. Berkas contoh tetap sama. Pengujian ini hanya mencakup tugas baca.
+
+Pada jendela uji Herdr App terpisah, menu **Start an agent** menampilkan **PStack · Herdr Core** dan **PStack · Codex native** dengan ikon Codex. Keduanya terdeteksi terpasang. Peluncuran diuji dari terminal, tanpa mengeklik pilihan menu.
+
+**Simulasi.** Dengan `hc` dan `codex` tiruan, kedua peluncur diperiksa saat mode lain tidak terpasang, termasuk penerusan argumen, sesi latar belakang dan pilihan sandbox worker. Untuk memeriksa batas penugasan Ork jalankan `python3 -B -m unittest tests.test_pstack tests.test_skill_routing tests.test_startup`.
+
 ### Pelepasan otomatis sesi worker
 
 Worker yang sudah selesai bisa menahan seluruh slot hingga pengguna menutup terminal satu per satu. [Lepas otomatis](monitor.md#melepas-sesi-secara-otomatis) di Monitor dan `ork limits --auto-release on` kini memberi izin untuk menutup sesi siaga pada tugas `done`, `failed` dan `cancelled`. Pilihan awalnya nonaktif. Setelah pelepasan, Smart Queue memeriksa ulang tugas yang siap. Riwayat, laporan dan salinan kerja tetap tersedia.

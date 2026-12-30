@@ -37,7 +37,7 @@ Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koo
 | Menggunakan browser terpisah per worker atau profil Chrome yang sudah login | [Pasang Playwright MCP](qa-browser.md#playwright-mcp-di-herdr) · [Uji langsung di Herdr](verification.md#playwright-mcp-di-herdr) |
 | Menguji formulir lokal atau mengatasi host browser yang tidak tersedia | [Pilihan browser di Herdr](qa-browser.md#memilih-browser-di-herdr) · [Hasil uji perbandingan](verification.md#perbandingan-akses-browser-pada-30-desember-2026) |
 | Meninjau PR atau MR dari Claudia atau mengatur pengiriman sendiri | [Pengiriman Git](pengiriman-git.md) · [Nama branch berbenturan](pengiriman-git.md#jika-nama-branch-berbenturan) |
-| Memahami pemilihan skill untuk Claudia dan worker | [PStack melalui MCP Ork](pstack.md) |
+| Memilih PStack native, PStack Herdr atau Claudia | [Perintah dan mode PStack](pstack.md#memilih-mode-pstack) · [Skill untuk Claudia dan worker](pstack.md#panduan-awal) |
 | Memahami izin per file, worktree Git, salinan folder dan tes gabungan | [Perubahan lokal](local-write.md) |
 | Mengambil daftar PR, MR atau tugas pribadi | [Sinkronisasi GitHub, GitLab dan ClickUp](connectors.md) |
 | Memperbarui satu worker Codex tanpa kehilangan progres atau percakapan | [Perbarui worker](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) |

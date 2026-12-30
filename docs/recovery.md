@@ -180,4 +180,4 @@ Pertanyaan lanjutan disimpan sampai sesi mendukung alat diskusi. Ork memeriksa u
 
 ## Kembali ke Herdr biasa
 
-Jalankan `herdr-app do layout.switch --name main`. PStack tetap dapat dipakai secara mandiri. Periksa `pstack --doctor` bila diperlukan. Ork tidak menambahkan daemon. Jika kamu pernah memilih **Hubungkan MCP AGY**, [pendaftaran global AGY](model.md#menghubungkan-agy-sekali) tetap tersimpan saat berpindah layout. Riwayat disimpan di `~/.local/share/ork`. Hindari menghapus database atau checkout saat ada proses aktif.
+Jalankan `herdr-app do layout.switch --name main`. Untuk [PStack mandiri](pstack.md#memilih-mode-pstack), periksa `pstack-herdr --doctor` jika worker Herdr tidak muncul atau `pstack --doctor` untuk mode native Codex. Periksa terminal yang sudah ada sebelum mengulangi tugas. Ork tidak menambahkan daemon. Jika kamu pernah memilih **Hubungkan MCP AGY**, [pendaftaran global AGY](model.md#menghubungkan-agy-sekali) tetap tersimpan saat berpindah layout. Riwayat disimpan di `~/.local/share/ork`. Hindari menghapus database atau checkout saat ada proses aktif.
