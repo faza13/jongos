@@ -6,6 +6,18 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Explorer dan panel Ork pada jendela sempit
+
+Di **Explorer**, penanda status dan durasi kini berada di baris yang sama agar nama agen mendapat lebih banyak ruang. Sorotan hijau tetap menandai terminal yang dibuka. Arahkan kursor ke ikon atau baris agen untuk membaca rincian lengkap. [Pilihan lipatan](panduan-penggunaan.md#melipat-bagian-sidebar) tetap berlaku saat daftar disegarkan.
+
+Sebelumnya, petunjuk pencarian dan jumlah tugas terhambat bisa terpotong pada lebar 320 poin. Di [Board dan History](panduan-penggunaan.md#menyaring-tugas-dan-membaca-riwayat), petunjuk pencarian kini lebih singkat. **Board** menyatukan nama koordinator, terminal dan tombolnya. Jika keempat filter status tersedia, panel di bawah 448 poin menampilkannya dalam dua baris. **History → Ringkasan lokal** menampilkan satu angka per baris untuk semua proyek. Di **Monitor**, pengaturan jadwal sejajar dengan pengaturan lain dan tidak ada baris kosong untuk kontrol yang tidak tersedia.
+
+**Pemeriksaan tampilan.** [Simulasi di Herdr App](sidebar-ork.png) memakai data contoh dalam profil terpisah. Lebar yang diperiksa mencakup 44–400 poin untuk Explorer dan 320–920 poin untuk panel kanan. Pemeriksaan native dengan daftar jadwal kosong menemukan elemen yang masih diubah setelah dipasang. Setelah urutannya diperbaiki, `herdr-app check` lulus pada contoh tersebut dan pada `herdr/mods/ork-codex`.
+
+**Regresi.** Jalankan `node --test tests/panel.mjs` untuk memeriksa perpindahan mode ikon, verifikasi agen, filter status, ringkasan lintas proyek dan jadwal kosong. Tes menyimulasikan interaksi. Pemeriksaan ini tidak memindahkan fokus ke terminal agen nyata atau menyinkronkan konektor.
+
+**Pemasangan langsung.** Pemasang memperbarui lima berkas JavaScript tanpa memulai ulang Herdr App, Core atau agen. Seluruh 18 berkas Herdr yang terpasang cocok dengan sumber. Pemeriksaan `herdr-app check` lulus dan `herdr-app status` tidak melaporkan galat. Sebelum dan sesudah pemasangan, Claudia tetap terverifikasi di terminal yang sama dengan ID sesi, PID, waktu mulai dan fokus yang sama. Satu terminal worker sudah berstatus `finished` sejak sebelum pemasangan.
+
 ### Provider, model dan penalaran Claudia serta worker
 
 Sebelumnya setiap peran memakai bawaan Codex secara terpisah. Kini [Model agen](model.md) di **Monitor** dan **Model tugas** di **Board** mendukung Codex, Claude Code dan AGY. Worker mengikuti pilihan peluncuran Claudia kecuali ada pengaturan peran atau tugas. Ork memeriksa revisi, status antrean dan pilihan sebelumnya, lalu menyimpan kombinasi saat reservasi. Mengganti pilihan tidak menutup terminal, mengganti percakapan atau mengubah jadwal.

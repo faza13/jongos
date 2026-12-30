@@ -37,10 +37,10 @@ export function foldHeader(view, t, key, title, count, onClose) {
   const folded = view.folded ??= new Set();
   const closed = folded.has(key);
   const hint = (closed ? "Buka " : "Lipat ") + title;
-  const heading = row(6).h(28).flex_none().px(4).rounded(5)
+  const heading = row(6).h(28).flex_none().px(4).rounded(6).role("button")
     .child(icon(closed ? "chevron-right" : "chevron-down", t.muted, 12))
-    .child(line(title, t.foreground, 12).font_semibold().flex_1())
-    .when(count != null, el => el.child(line(count, t.muted, 11)))
+    .child(line(title, t.foreground, view.overlay ? 12 : 13).font_semibold().flex_1())
+    .when(count != null, el => el.child(line(count, t.muted, 11).flex_none()))
     .tooltip(hint).accessibility_label(hint + (count == null ? "" : ", " + count));
   return click(heading, t, "fold-" + key, () => {
     if (view.closed || folded.has(key) !== closed) return;
@@ -53,9 +53,9 @@ export function foldHeader(view, t, key, title, count, onClose) {
 }
 
 export function fold(view, t, key, title, count, render, onClose) {
-  const group = col(5).child(foldHeader(view, t, key, title, count, onClose));
+  const group = col(4).child(foldHeader(view, t, key, title, count, onClose));
   if (!view.folded.has(key)) {
-    const content = col(7);
+    const content = col(view.explorer ? 4 : 8);
     render(content);
     group.child(content);
   }

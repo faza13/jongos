@@ -1,9 +1,9 @@
 import { modelSettings } from "./providers.js";
-import { automationView } from "./automation.js";
+import { automationSettings } from "./automation.js";
 import { cleanupView } from "./changes.js";
 import { div } from "gpui-kit";
 import { notify, shared, setShared } from "herdr";
-import { row, col, card, fold, line, body, dot, button, stamp } from "./ui.js";
+import { row, col, card, fold, line, body, dot, button, stamp, scroll } from "./ui.js";
 
 const HOST = "ork-codex.system";
 const percent = n => Number.isFinite(n) && n >= 0 && n <= 100;
@@ -80,12 +80,12 @@ export function pollUsage(view, cx, ork) {
 
 function meter(t, title, value, suffix, warning) {
   const color = warning ? t.blocked : t.accent;
-  return col(5)
+  return col(4)
     .child(row().child(line(title, t.foreground).flex_1().font_medium())
       .child(line(percent(value) ? decimal(value) + "%" : "Belum tersedia", percent(value) ? color : t.muted).font_semibold()))
-    .when(percent(value), el => el.child(div().h(5).rounded(3).bg(t.hover).overflow_hidden()
-      .child(div().h(5).w(value + "%").rounded(3).bg(color))))
-    .when(!!suffix, el => el.child(body(suffix, t.muted)));
+    .when(percent(value), el => el.child(div().h(4).rounded(2).bg(t.hover).overflow_hidden()
+      .child(div().h(4).w(value + "%").rounded(2).bg(color))))
+    .when(!!suffix, el => el.child(body(suffix, t.muted).text_size(12)));
 }
 
 function limitControls(t, view, limits) {
@@ -99,7 +99,7 @@ function limitControls(t, view, limits) {
   });
   const autoRelease = limits.auto_release === true;
   const enabled = draft?.auto_release ?? autoRelease;
-  const box = card(t).gap(9)
+  const box = card(t).gap(8)
     .child(row().child(dot(limits.available_workers ? t.done : t.blocked))
       .child(body(limits.available_workers ? limits.available_workers + " slot tersedia"
         : "Slot penuh. Tugas berikutnya menunggu.", t.muted).flex_1())
@@ -213,7 +213,7 @@ function workerStats(t, session) {
 
 function usageCard(t, view) {
   const data = view.usage, quota = data?.quota;
-  const box = card(t).gap(9);
+  const box = card(t).gap(8);
   if (view.usageError) box.child(body("Gagal memperbarui penggunaan. Segarkan untuk mencoba lagi.", t.blocked));
   if (!data) return box.child(line(view.readingUsage ? "Memuat penggunaan…" : "Belum ada data Codex.", t.muted));
   if (data.budgets?.length) {
@@ -266,7 +266,7 @@ function usageCard(t, view) {
 export function monitorView(t, view) {
   const system = hostState(), disk = system?.disk;
   const limits = view.data.limits;
-  const panel = col(7).size_full().min_h(0).id("monitor").p(12).overflow_y_scrollbar();
+  const panel = scroll("monitor").gap(12);
   if (!limits) return panel.child(body("Segarkan untuk membaca batas worker.", t.muted));
   panel.child(fold(view, t, "monitor-workers", "Worker aktif", limits.active_workers + " / " + limits.max_workers,
     el => el.child(limitControls(t, view, limits)), () => {
@@ -281,7 +281,9 @@ export function monitorView(t, view) {
         .child(meter(t, "CPU keseluruhan", system?.cpu_percent,
           "Batas " + limits.cpu_percent + "% selama sekitar 20 detik", system?.alerts.includes("cpu"))))))
     .child(fold(view, t, "monitor-settings", "Pengaturan tugas", null,
-      el => el.child(modelSettings(t, view)).child(automationView(t, view)).child(cleanupView(t, view)), () => {
+      el => el.child(modelSettings(t, view))
+        .children(automationSettings(t, view))
+        .child(cleanupView(t, view)), () => {
         if (view.typing && Object.values(view.automation || {}).includes(view.typing)) view.typing.blur();
         if (view.cleanup) view.cleanup.confirm = false;
         view.modelEditor = null;

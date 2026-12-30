@@ -112,13 +112,15 @@ function createSchedule(t, view) {
 
 function schedules(t, view) {
   const data = view.data.recurring;
-  const box = col(5).child(row()
+  const heading = card(t).child(row()
     .child(line("Jadwal berkala",t.foreground,13).font_semibold().flex_1())
     .child(button(t,"new-schedule",view.addSchedule ? "Batal" : "Tambah jadwal",ready(view) && (() => {
       view.addSchedule = !view.addSchedule;
     }))));
+  if (!data.length && !view.addSchedule)
+    return heading.child(body("Belum ada jadwal. Claudia memeriksa jadwal saat aktif.", t.muted));
+  const box = col(8).child(heading);
   if (view.addSchedule) box.child(createSchedule(t,view));
-  if (!data.length && !view.addSchedule) box.child(body("Belum ada jadwal. Claudia memeriksa jadwal saat aktif.", t.muted));
   for (const entry of data) {
     const name = entry.name;
     const open = view.runHistory?.name === name;
@@ -157,8 +159,8 @@ function schedules(t, view) {
   return box;
 }
 
-export function automationView(t, view) {
-  const box = col(8);
+export function automationSettings(t, view) {
+  const controls = [];
   const state = view.data.notifications;
   if (state) {
     const cardView = card(t).child(row()
@@ -170,8 +172,8 @@ export function automationView(t, view) {
         }});
       }))))
       .child(body(state.last_error || "Saat aktif, alias proyek dan ID tugas bisa tampil di layar terkunci.",state.last_error ? t.blocked : t.muted));
-    box.child(cardView);
+    controls.push(cardView);
   }
-  if (view.data.recurring) box.child(schedules(t,view));
-  return box;
+  if (view.data.recurring) controls.push(schedules(t,view));
+  return controls;
 }

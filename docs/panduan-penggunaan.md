@@ -148,17 +148,27 @@ Pertanyaan dan jawaban bebas masing-masing dibatasi 2.000 karakter. Hindari kred
 | **Dilanjutkan** | Agen sudah mengakui keputusan. Periksa perkembangan dan laporan di **Board**. |
 | **Dibatalkan** | Percakapan ditutup. Riwayatnya bisa dibaca di **Inbox → Dibatalkan**. |
 
-Angka pada tombol **Inbox** dan **PUTUSAN** di Explorer menghitung pertanyaan yang menunggu jawabanmu. Percakapan yang menunggu balasan ada di **Menunggu agen**. Cari nama agen atau potongan pesan untuk menemukan kembali percakapan. Pilih **Semua proyek** dan kosongkan pencarian jika pertanyaan worker tidak terlihat.
+Angka pada tombol **Inbox** dan **Putusan** di Explorer menghitung pertanyaan yang menunggu jawabanmu. Percakapan yang menunggu balasan ada di **Menunggu agen**. Cari nama agen atau potongan pesan untuk menemukan kembali percakapan. Pilih **Semua proyek** dan kosongkan pencarian jika pertanyaan worker tidak terlihat.
 
 Jika ada balasan baru saat kamu menulis, baca revisi terbaru dan periksa kembali draf atau pilih ulang opsi. Jika pengiriman belum terkonfirmasi, klik **Segarkan**, periksa `ork inbox` dan buka tab agen sebelum mencoba lagi. Jika jawaban sudah tersimpan, jangan kirim ulang atau buat tugas pengganti. Saat agen masih memakai versi lama, simpan draf lalu [perbarui sesi saat siaga](recovery.md). Periksa juga [status pengiriman](recovery.md#pesan-dan-pembatalan).
 
 Pertanyaan lama tetap bisa dijawab dengan informasi yang tersedia saat dibuat. [Format pertanyaan dan cara memeriksa jawaban lewat CLI](kolaborasi.md#keputusan-pengguna-di-inbox).
 
+### Menyaring tugas dan membaca riwayat
+
+![Explorer, Board, History dan Monitor dengan dua worker contoh di Herdr](sidebar-ork.png)
+
+Gambar simulasi ini menyandingkan **Explorer** di kiri dengan tiga tampilan panel kanan. Di Herdr, klik **Ork**, lalu pilih satu tab yang ingin kamu lihat.
+
+Di **Ork → Board**, cari judul tugas, nama agen, peran atau ID. Untuk melihat tugas proyek contoh, klik **Semua proyek → latihan**. Di bagian **Tugas**, pilih **Selesai** jika tersedia. Daftar kini hanya memuat tugas yang sudah berakhir di proyek itu, termasuk yang gagal atau dibatalkan. Klik **Selesai** lagi untuk menghapus filter status tanpa mengubah pilihan proyek. Saat panel sempit, keempat filter status tersusun dua per baris.
+
+Di **Ork → History**, pencarian dan pilihan proyek hanya menyaring **Aktivitas terbaru**. **Ringkasan lokal** tetap menampilkan jumlah tugas selesai, gagal dan terhambat, durasi rata-rata, waktu tunggu keputusan serta token Ork yang tercatat untuk semua proyek.
+
 ### Melipat bagian sidebar
 
 Klik judul bertanda panah untuk melipat isinya. Klik lagi untuk membukanya. Bagian terbuka saat panel pertama dimuat. Pilihan lipatan bertahan saat data disegarkan atau kamu berpindah tab selama panel tetap dimuat.
 
-- Di kiri, lipat **EXPLORER**, **Koordinator**, **Proyek** atau satu proyek. Saat sidebar sangat sempit, ikon agen tetap tersedia. Lebarkan sidebar untuk melihat kembali judul dan pilihan lipatan.
+- Di kiri, lipat **Explorer**, **Koordinator**, **Proyek** atau satu proyek. Saat sidebar sangat sempit, arahkan kursor ke ikon agen untuk membaca rinciannya. Klik ikon agen yang sudah terverifikasi untuk membuka terminalnya. Lebarkan sidebar untuk melihat kembali judul dan pilihan lipatan.
 - Di kanan, lipat bagian di **Board**, **History** dan **Monitor**, atau **Agen** dan **Aktivitas tugas** di detail tugas. Di jendela **Kanban**, klik judul kolom untuk melipat isinya.
 - Melipat bagian tidak mengirim keputusan, menyinkronkan konektor atau menghentikan agen. Jika kamu melipat bagian yang memuat konfirmasi pembaruan agen atau pelepasan sesi, pilih ulang tindakan itu saat dibuka kembali.
 

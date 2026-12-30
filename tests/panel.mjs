@@ -82,9 +82,17 @@ export const shared = key => hostValues.get(key)
 export const setShared = (key, value) => hostValues.set(key, value)
 export const notify = notification => notifications.push(notification)
 const clicks = new Map(), texts = [], tooltips = [], labels = []
+// GPUI consumes an element when it becomes a child. Late edits fail during native rendering.
+const attached = new WeakSet()
 function element() {
   let id
   const el = new Proxy({}, {get: (_, name) => (value, apply) => {
+    if (name === 'child' || name === 'children') {
+      assert.ok(!attached.has(el), 'Cannot append to an element already attached to its parent')
+      for (const child of name === 'child' ? [value] : value) {
+        if (child && typeof child === 'object') attached.add(child)
+      }
+    }
     if (name === 'id') id = value
     if (name === 'on_click') clicks.set(id, value)
     if (name === 'child' && typeof value === 'string') texts.push(value)
@@ -276,6 +284,26 @@ test('Inbox attributes open and answered decisions, History prefers the recorded
   history.render()
   for (const value of [martina, 'Peninjau', 'Claudia', 'Mulai', 'Hasil', 'Siap']) assert.ok(texts.includes(value), value)
   assert.ok(!texts.includes(bea))
+})
+
+test('History keeps each local metric readable and independent of the project filter', async () => {
+  const metrics = {tasks:{done:124,failed:12,blocked:21},avg_task_seconds:263.5,avg_decision_seconds:null,tokens:1500450}
+  const {view, render} = await createPanel('History', {...named, metrics})
+  view.width = 320
+  view.project = 'ui'
+  view.sync = assert.fail
+  render()
+  for (const text of ['Tugas selesai', '124', 'Gagal', '12', 'Terhambat', '21', '263,5 dtk', '—', '1.500.450']) {
+    assert.ok(texts.includes(text), text)
+  }
+  assert.ok(texts.includes('Mulai') && !texts.includes('Siap'))
+  view.usage = {total_tokens:2030405}
+  view.width = 402
+  render()
+  assert.ok(texts.includes('2.030.405') && !texts.includes('1.500.450'))
+  clicks.get('fold-history-summary')(null, {notify(){}})
+  render()
+  assert.ok(!texts.includes('Terhambat') && texts.includes('Mulai'))
 })
 
 test('Legacy and mixed rows keep available identifiers without fabricated names', async () => {
@@ -1068,24 +1096,43 @@ test('Left Explorer stays separate from Spaces and the right panel and only load
   const {render,calls,press,view,native}=await leftPanel(t)
   render()
   assert.deepEqual(calls,[['explorer','--json']])
-  for (const v of ['Claudia','EXPLORER','proyek · academic','2','api','Gemma Triay [DEV]','Martina [FE]','Bea González [QA]','Tabel Academic','Memeriksa ponsel','Verifikasi','KERJA','PUTUSAN 1','DIBUKA','SELESAI']) assert.ok(texts.includes(v), v)
-  assert.equal(texts.filter(v => v==='DIBUKA').length,1)
+  for (const v of ['Claudia','Explorer','proyek · academic','2','api','Gemma Triay [DEV]','Martina [FE]','Bea González [QA]','Tabel Academic','Memeriksa ponsel','Verifikasi','Kerja','Putusan 1','Dibuka','Selesai']) assert.ok(texts.includes(v), v)
+  assert.equal(texts.filter(v => v==='Dibuka').length,1)
   assert.equal([...clicks.keys()].filter(k => k.startsWith('agent-')).length,4)
   native[1].status = 'blocked'
   render()
-  assert.ok(texts.includes('INPUT 1') && texts.includes('INPUT'))
+  assert.ok(texts.includes('Input 1') && texts.includes('Input'))
   await press('project-proyek')
   render()
   assert.ok(!texts.includes('Gemma Triay [DEV]') && texts.includes('Bea González [QA]'))
   view.width=76
   render()
-  assert.ok(clicks.has('agent-a2') && !texts.includes('EXPLORER'))
+  assert.ok(clicks.has('agent-a2') && !texts.includes('Explorer'))
   view.width=288
   render()
   await press('project-proyek')
   render()
   assert.ok(texts.includes('Gemma Triay [DEV]'))
   assert.equal(calls.length,1)
+})
+
+test('Explorer keeps agent identities and verification guards across rail and list widths', async t => {
+  const {view, render, calls, actions} = await leftPanel(t)
+  const name = 'Martina González de la Fuente [FE]'
+  view.data.workers[1].display_name = name
+  view.data.workers[2].verified = false
+  for (const width of [288, 44, 160, 288]) {
+    view.width = width
+    render()
+    assert.equal(clicks.has('fold-explorer'), width >= 160)
+    for (const id of ['agent-c1', 'agent-a2', 'agent-a3']) assert.ok(clicks.has(id), id)
+    assert.ok(!clicks.has('agent-a4'))
+    assert.ok(tooltips.some(text => text.includes(name) && text.includes('Perbarui filter')))
+    assert.ok(labels.some(text => text.startsWith(name + ', Putusan,')))
+    assert.ok(labels.some(text => text.startsWith('Bea González [QA], Belum terverifikasi,')))
+  }
+  assert.deepEqual(calls, [['explorer', '--json']])
+  assert.deepEqual(actions, [])
 })
 
 test('Explorer revalidates both agent identities before focus, including reused terminal addresses',async t=>{
@@ -1114,7 +1161,7 @@ test('Explorer targets neither a shell nor an unverified worker and handles a st
   view.data.workers[1].verified=false
   render()
   assert.ok(!clicks.has('agent-a2') && !clicks.has('agent-a3'))
-  assert.ok(texts.includes('BELUM TERVERIFIKASI'))
+  assert.ok(texts.includes('Belum terverifikasi'))
   data.revision=1
   await press('agent-a4')
   assert.match(view.error,/Data lama/)
@@ -1777,6 +1824,14 @@ test('Notification waits for navigation while editing and Monitor changes alerts
   assert.deepEqual(view.detail,{id:'job'})
 })
 
+test('Monitor shows the empty schedule alongside notification and cleanup settings', async () => {
+  const {view, render} = await createPanel('Monitor', {limits, notifications:{enabled:false}, recurring:[]})
+  view.sync = assert.fail
+  render()
+  assert.ok(texts.some(text => text.startsWith('Belum ada jadwal.')))
+  for (const id of ['desktop-alerts', 'new-schedule', 'preview-cleanup']) assert.ok(clicks.has(id), id)
+})
+
 test('Monitor creates a read schedule explicitly, pauses and reads history without a tick',async ()=>{
   const entry={name:'audit',project:'api',every_minutes:1440,brief:'Periksa',next_at:'2027-01-01T08:00:00+07:00',paused:false}
   const {view,render}=await createPanel('Monitor',{limits,projects:[{alias:'api'}],recurring:[entry]})
@@ -2113,7 +2168,7 @@ test('Explorer folds preserve project choices through refresh and rail mode, and
   data.decisions[0].phase = 'waiting_agent'
   data.decisions.push({task_id:null, status:'open', phase:'waiting_user'})
   await toggle('refresh-agents')
-  assert.ok(texts.includes('PUTUSAN 1') && !clicks.has('fold-explorer-projects'))
+  assert.ok(texts.includes('Putusan 1') && !clicks.has('fold-explorer-projects'))
   view.width = 90
   render()
   assert.ok(clicks.has('agent-a2') && clicks.has('agent-c1'))
@@ -2124,11 +2179,32 @@ test('Explorer folds preserve project choices through refresh and rail mode, and
   await toggle('fold-explorer-projects')
   assert.ok(clicks.has('agent-a4') && !clicks.has('agent-a2'))
   await toggle('project-proyek')
-  assert.ok(texts.includes('DISKUSI') && !texts.includes('PUTUSAN'))
+  assert.ok(texts.includes('Diskusi') && !texts.includes('Putusan'))
   await toggle('fold-explorer-lead')
-  assert.ok(texts.includes('PUTUSAN'))
+  assert.ok(texts.includes('Putusan'))
   assert.equal(calls.length, 2)
   assert.deepEqual(actions, [])
+})
+
+test('Board keeps all four filters available while resizing and clears the selected lane locally', async () => {
+  const tasks = [...named.tasks, {id:'next', title:'Antre', project:'ui', state:'queued'},
+    {id:'done', title:'Selesai', project:'ui', state:'done'}]
+  const {view, render} = await createPanel('Board', {...named, tasks})
+  view.sync = assert.fail
+  const list = (width, visible) => {
+    view.width = width
+    render()
+    for (const lane of ['queue', 'attention', 'active', 'done']) assert.ok(clicks.has('stage-' + lane), lane)
+    for (const {id} of tasks) assert.equal(clicks.has('task-' + id), visible.includes(id), id)
+  }
+  const all = tasks.map(task => task.id)
+  list(320, all)
+  clicks.get('stage-attention')(null, {notify(){}})
+  list(320, ['job'])
+  list(402, ['job'])
+  list(600, ['job'])
+  clicks.get('stage-attention')(null, {notify(){}})
+  list(320, all)
 })
 
 test('Board, Kanban, task details and history keep separate folds without syncing or changing filters', async () => {
@@ -2202,30 +2278,30 @@ test('Explorer counts only open user turns while a final answer awaits worker ac
     data.revision++
     await press('refresh-agents')
     render()
-    assert.ok(texts.includes('PUTUSAN ' + count))
+    assert.ok(texts.includes('Putusan ' + count))
   }
   render()
-  assert.ok(labels.some(s => s.startsWith('Martina [FE], PUTUSAN,')))
+  assert.ok(labels.some(s => s.startsWith('Martina [FE], Putusan,')))
   assert.equal(data.tasks.find(task => task.id === 'tt3').state, 'needs_decision')
   await refresh([], 0)
-  assert.ok(!texts.includes('PUTUSAN'))
+  assert.ok(!texts.includes('Putusan'))
   const global = {task_id:null, status:'open'}
   const agentTurn = {...global, id:'a', phase:'waiting_agent'}
   const userTurn = {...global, id:'b', phase:'waiting_user'}
   const followUp = {...global, id:'c', phase:'discussing'}
   await refresh([agentTurn, userTurn, followUp], 2)
-  assert.ok(labels.some(s => s.startsWith('Claudia, PUTUSAN,')))
-  assert.ok(!labels.some(s => s.startsWith('Martina [FE], PUTUSAN,')))
+  assert.ok(labels.some(s => s.startsWith('Claudia, Putusan,')))
+  assert.ok(!labels.some(s => s.startsWith('Martina [FE], Putusan,')))
   await press('fold-explorer-lead')
   render()
   await refresh([agentTurn, userTurn], 1)
-  assert.ok(!clicks.has('agent-c1') && !texts.includes('PUTUSAN'))
+  assert.ok(!clicks.has('agent-c1') && !texts.includes('Putusan'))
   await press('fold-explorer-lead')
   render()
   await refresh([agentTurn], 0)
-  assert.ok(labels.some(s => s.startsWith('Claudia, DISKUSI,')))
+  assert.ok(labels.some(s => s.startsWith('Claudia, Diskusi,')))
   await refresh([agentTurn, {...userTurn, id:'new', task_id:'tt3'}], 1)
-  assert.ok(labels.some(s => s.startsWith('Martina [FE], PUTUSAN,')))
+  assert.ok(labels.some(s => s.startsWith('Martina [FE], Putusan,')))
 })
 
 test('Kanban always renders four ordered lanes, respects queue order and separates user turns from agent work', async () => {

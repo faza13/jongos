@@ -37,17 +37,17 @@ export function elapsed(since, now = Date.now()) {
 }
 
 function badgeState(state, activity, decision, linked, discussing) {
-  if (!linked) return ["BELUM TERVERIFIKASI", "muted"];
-  if (decision) return ["PUTUSAN", "attention"];
-  if (activity === "blocked") return ["INPUT", "attention"];
-  if (state === "done") return ["SELESAI", "complete"];
-  if (state === "cancelled") return ["DIBATALKAN", "muted"];
-  if (state === "failed" || state === "blocked") return [label(state).toUpperCase(), "attention"];
-  if (state === "review") return ["TINJAU", "attention"];
-  if (activity === "working") return ["KERJA", "busy"];
-  if (discussing) return ["DISKUSI", "muted"];
-  if (activity === "idle" || activity === "done") return ["SIAGA", "muted"];
-  return ["MENUNGGU", "muted"];
+  if (!linked) return ["Belum terverifikasi", "muted"];
+  if (decision) return ["Putusan", "attention"];
+  if (activity === "blocked") return ["Input", "attention"];
+  if (state === "done") return ["Selesai", "complete"];
+  if (state === "cancelled") return ["Dibatalkan", "muted"];
+  if (state === "failed" || state === "blocked") return [label(state), "attention"];
+  if (state === "review") return ["Tinjau", "attention"];
+  if (activity === "working") return ["Kerja", "busy"];
+  if (discussing) return ["Diskusi", "muted"];
+  if (activity === "idle" || activity === "done") return ["Siaga", "muted"];
+  return ["Menunggu", "muted"];
 }
 
 export function roster(data, live, focus) {
@@ -97,65 +97,57 @@ function ink(t) {
   const hex = t.chrome || "#151619";
   const light = [1, 3, 5].reduce((v,i) => v + parseInt(hex.slice(i, i+2),16), 0) > 405;
   return light ? {
-    selected:"#e8f2cc", active:"#3f5e14", inverse:"#ffffff", muted:"#566149",
-    bot:"#ae4b2d", folder:"#a66b0c", busy:"#424ca7", complete:"#147345", attention:"#924613",
+    selected:"#e8f2cc", active:"#3f5e14", muted:"#566149",
+    busy:"#424ca7", complete:"#147345", attention:"#924613",
   } : {
-    selected:"#303923", active:"#d8fa83", inverse:"#22310d", muted:"#c4ceb1",
-    bot:"#ff9d79", folder:"#f6c95e", busy:"#b4bafa", complete:"#6ddda7", attention:"#ffb477",
+    selected:"#303923", active:"#d8fa83", muted:"#c4ceb1",
+    busy:"#b4bafa", complete:"#6ddda7", attention:"#ffb477",
   };
 }
 
-const bot = color => svg("mods/ork-codex/agent.svg").size(17).flex_none().text_color(color);
-
-function badge(text, color, fill) {
-  const el = row(0).h(17).flex_none().px(4).rounded(3).border_1().border_color(fill || color);
-  if (fill) el.bg(fill);
-  return el.child(line(text, color, 10).font_semibold());
-}
+const bot = color => svg("mods/ork-codex/agent.svg").size(16).flex_none().text_color(color);
 
 function agentRow(view, t, p, a, rail) {
   const { name, title, phase, progress, linked, isOpen, badge:state, tone, age, target } = a;
   const fg = isOpen ? p.active : t.foreground;
   const secondary = isOpen ? p.muted : t.muted;
   const color = tone === "muted" ? secondary : p[tone];
-  const hint = [name, title, target.project, state, phase, progress, target.terminal].filter(Boolean).join("\n");
-  const box = row(7).flex_none().rounded(6).px(8).py(8);
-  if (isOpen) box.bg(p.selected).border_l(1).border_color(p.active);
+  const hint = [name, title, target.project, state, phase, progress, target.terminal, age].filter(Boolean).join("\n");
+  const box = row(8).flex_none().rounded(8).p(8);
+  if (isOpen) box.bg(p.selected);
+  const mark = bot(isOpen ? fg : t.muted);
   if (rail) {
-    box.justify_center().gap(3).px(1).child(bot(linked ? p.bot : t.muted)).child(dot(color));
+    box.justify_center().gap(4).h(32).px(0).child(mark).child(dot(color));
   } else {
-    const meta = row(5).flex_none().child(line(name, fg, 13).font_semibold().flex_1());
-    if (isOpen && view.width >= 234) meta.child(badge("DIBUKA", p.inverse, p.active));
-    if (age && view.width >= 206) meta.child(line(age, secondary, 11).flex_none());
-    meta.child(dot(color));
-    const tags = row(6).flex_none().child(badge(!linked && view.width < 230 ? "PERIKSA" : state, color));
-    if (phase && view.width >= 216) tags.child(line(phase, secondary, 11).flex_1());
+    const meta = row(4).flex_none().child(line(name, fg, 13).font_semibold().flex_1().tooltip(name));
+    if (isOpen && view.width >= 234) meta.child(line("Dibuka", fg, 11).font_medium().flex_none());
+    const status = !linked && view.width < 230 ? "Periksa" : state;
+    const tags = row(4).flex_none().child(dot(color)).child(line(status, color, 11).font_medium().flex_none());
+    if (phase && view.width >= 216) tags.child(line(phase, secondary, 11).pl(4).tooltip(phase));
+    if (age && view.width >= 206) tags.child(line(age, secondary, 11).flex_1().min_w(28).text_right());
     const firstSentence = title.match(/^.*?[.!?](?=\s)/)?.[0] || title;
     const description = target.coordinator || view.width < 216
-      ? line(title, t.foreground, 12)
+      ? line(title, secondary, 12)
       : body(firstSentence, t.foreground).text_size(12).line_height("16px").max_h(32).overflow_hidden();
     const info = col(4).flex_1().child(meta).child(description.tooltip(title)).child(tags);
-    if (progress && view.width >= 192) {
-      info.child(row(4).child(icon("chevron-right", secondary, 11))
-        .child(line(progress, secondary, 11.5).flex_1().tooltip(progress)));
-    }
-    box.items_start().child(col(0).pt(1).child(bot(linked ? p.bot : t.muted))).child(info);
+    if (progress && view.width >= 192) info.child(line(progress, secondary, 11).tooltip(progress));
+    box.items_start().child(mark).child(info);
   }
-  box.tooltip(hint).accessibility_label([name, state, title, progress].filter(Boolean).join(", "));
+  box.tooltip(hint).accessibility_label([name, state, isOpen && "Dibuka", title, phase, progress, age].filter(Boolean).join(", "));
   if (!linked || view.error) return box;
-  return click(box, isOpen ? {...t, hover:p.selected} : t, "agent-" + target.session_id,
+  return click(box.role("button"), isOpen ? {...t, hover:p.selected} : t, "agent-" + target.session_id,
     cx => { view.message = ""; view.sync(cx, {target}); });
 }
 
-function groupHeader(view, t, p, group) {
+function groupHeader(view, t, group) {
   const collapsed = view.collapsed.has(group.alias);
   const title = group.alias + (group.name && group.name !== group.alias ? " · " + group.name : "");
-  return click(row(6).h(29).flex_none().rounded(5).px(7).bg(t.hover), t, "project-" + group.alias, () => {
+  return click(row(6).h(32).flex_none().rounded(8).px(4).bg(t.surface).role("button"), t, "project-" + group.alias, () => {
     if (collapsed) view.collapsed.delete(group.alias);
     else view.collapsed.add(group.alias);
   }).accessibility_label((collapsed ? "Buka " : "Tutup ") + title).tooltip(title)
     .child(icon(collapsed ? "chevron-right" : "chevron-down", t.muted, 12))
-    .child(icon("folder", p.folder, 14))
+    .child(icon("folder", t.muted, 16))
     .child(line(title, t.foreground, 12).font_semibold().flex_1())
     .child(line(group.rows.length, t.muted, 11).flex_none());
 }
@@ -170,17 +162,18 @@ export function explorerView(view, t) {
     });
   const focus = focused();
   const list = view.data && roster(view.data, agents(), focus?.shown || focus?.terminal || focus?.agent);
-  const header = row(6).flex_none().h(33).px(rail ? 0 : 10);
+  const header = row(4).flex_none().h(36).px(rail ? 0 : 8);
   if (rail) header.justify_center();
   else {
-    header.child(foldHeader(view, t, "explorer", "EXPLORER").flex_1().px(0));
+    header.child(foldHeader(view, t, "explorer", "Explorer").flex_1());
     if (list && view.width >= 234) {
-      header.child(line("INPUT " + list.inputs, list.inputs ? p.attention : t.muted, 10.5).font_medium())
-        .child(line("PUTUSAN " + list.decisions, list.decisions ? p.attention : t.muted, 10.5).font_medium());
+      header.child(row(8).flex_none()
+        .child(line("Input " + list.inputs, list.inputs ? p.attention : t.muted, 11).font_medium())
+        .child(line("Putusan " + list.decisions, list.decisions ? p.attention : t.muted, 11).font_medium()));
     }
   }
-  const refresh = row(0).size(23).justify_center().rounded(5).tooltip("Segarkan agen").accessibility_label("Segarkan agen")
-    .child(svg("mods/ork-codex/refresh.svg").size(14).text_color(t.muted));
+  const refresh = row(0).size(28).flex_none().justify_center().rounded(8).tooltip("Segarkan agen").accessibility_label("Segarkan agen")
+    .child(svg("mods/ork-codex/refresh.svg").size(16).text_color(t.muted));
   header.child(view.busy ? refresh.opacity(0.5) : click(refresh, t, "refresh-agents", cx => {
     view.message = ""; view.sync(cx);
   }));
@@ -188,7 +181,7 @@ export function explorerView(view, t) {
   const content = v_flex().id("ork-agent-list").flex_1().min_h(0).min_w(0)
     .px(rail ? 4 : 8).pb(8).gap(4).overflow_y_scrollbar().mode("hover");
   const message = view.error || view.message || (view.watchError && "Pemantauan terputus. Segarkan agen.");
-  if (message) content.child(rail ? dot(p.attention).tooltip(message) : body(message, p.attention).px(5));
+  if (message) content.child(rail ? dot(p.attention).tooltip(message) : body(message, p.attention).px(8));
   if (rail) {
     // Narrow rails have no room for group controls. Keep all terminal icons reachable.
     if (list?.lead) content.child(agentRow(view,t,p,list.lead,true));
@@ -202,13 +195,13 @@ export function explorerView(view, t) {
     el => el.child(agentRow(view,t,p,list.lead,false))));
   if (list?.groups.length) content.child(fold(view, t, "explorer-projects", "Proyek", list.groups.length, el => {
     for (const group of list.groups) {
-      el.child(groupHeader(view,t,p,group));
+      el.child(groupHeader(view,t,group));
       if (view.collapsed.has(group.alias)) continue;
       for (const a of group.rows) el.child(agentRow(view,t,p,a,false));
     }
   }));
   if (!view.error && !list?.groups.length) {
-    content.child(line(!list ? "Memuat agen…" : list.lead ? "Belum ada worker aktif" : "Mulai Claudia dengan ork start", t.muted, 12).px(6).py(8));
+    content.child(line(!list ? "Memuat agen…" : list.lead ? "Belum ada worker aktif" : "Mulai Claudia dengan ork start", t.muted, 12).px(8).py(8));
   }
   return root.child(content);
 }
