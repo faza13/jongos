@@ -363,6 +363,13 @@ def _publish(root, edits, view):
     else:
         _plain_root(root)
         folders._source(root, view["base_sha"], [edit.path for edit in edits])
+    with publish_files(root, edits) as publication:
+        yield publication
+
+
+@contextmanager
+def publish_files(root, edits):
+    """Publish validated relative edits, undoing them on failure inside the context."""
     backup = Path(tempfile.mkdtemp(prefix=".ork-diff-", dir=root))
     with ExitStack() as handles:
         undo = ExitStack()

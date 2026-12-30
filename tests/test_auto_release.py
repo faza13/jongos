@@ -57,6 +57,18 @@ class AutoRelease(Base):
         return data
 
     def core(self, cmd, *args):
+        if cmd == "ls":
+            return {
+                "terminals": [
+                    {
+                        "name": "ork-" + row["labels"]["ork.session"],
+                        "address": row["address"],
+                        "state": row["state"],
+                    }
+                    for row in self.pool.values()
+                    if "--all" in args or row["state"] == "live"
+                ]
+            }
         if cmd == "get":
             return self.pool.get(args[0])
         if cmd == "read":
@@ -260,7 +272,92 @@ class AutoRelease(Base):
         self.tick()
         self.assertEqual(self.killed, [data["address"]])
 
-    def test_lost_kill_response_keeps_slot_until_recovery(self):
+    def test_finished_frees_full_queue_once_even_with_auto_release_off(self):
+        limits.configure(self.s, {"max_workers": 2})
+        lead = self.s.lead()
+        live, ended = self.worker(), self.worker()
+        live["status"]["state"] = "done"
+        sid = ended["labels"]["ork.session"]
+        tid = self.s.binding(sid)["task_id"]
+        before = self.s.task(tid)
+        queued = self.task("wait")
+        scheduler.schedule(self.s, queued["id"], 1)
+        ended["state"] = "finished"
+        mcp.resume_queue(self.s, live["labels"]["ork.session"])
+        self.assertTrue(self.s.binding(sid)["active"])
+        self.tick()
+        self.tick()
+        self.assertEqual(self.s.lead(), lead)
+        self.assertTrue(self.s.binding(live["labels"]["ork.session"])["active"])
+        self.assertEqual(self.s.task(tid), before)
+        self.assertEqual(self.killed, [])
+        self.assertEqual(self.s.task(queued["id"])["state"], "starting")
+        self.launch.assert_called_once()
+        closed = [e for e in timeline.read(self.s, "R1") if e["kind"] == "closed"]
+        self.assertEqual([e["attempt_id"] for e in closed], [sid])
+
+    def test_finished_without_queue_preserves_review_and_blocks_interrupted_task(self):
+        for state in ("review", "running"):
+            data = self.worker(state)
+            data["state"] = "finished"
+            sid = data["labels"]["ork.session"]
+            tid = self.s.binding(sid)["task_id"]
+            self.tick()
+            self.assertEqual(limits.current(self.s)["active_workers"], 0)
+            expected = "blocked" if state == "running" else "review"
+            self.assertEqual(self.s.task(tid)["state"], expected)
+        self.assertEqual(self.killed, [])
+
+    def test_finished_requires_fresh_matching_identity_and_no_pending_refresh(self):
+        data = self.worker()
+        data["state"] = "finished"
+        sid = data["labels"]["ork.session"]
+
+        def stale(cmd, *args):
+            if cmd == "get" and args[0] == data["address"]:
+                return detail
+            return self.core(cmd, *args)
+
+        for detail in (
+            None,
+            dict(data, state="live"),
+            dict(data, pid=99),
+            dict(data, created_ms=1),
+            dict(data, labels={"ork": "foreign", "ork.session": sid}),
+        ):
+            with self.subTest(detail=detail), patch("ork.hc.call", side_effect=stale):
+                self.tick()
+                self.assertTrue(self.s.binding(sid)["active"])
+        with patch.dict(self.pool, t9=dict(data, address="t9", state="live")):
+            self.tick()
+            self.assertTrue(self.s.binding(sid)["active"])
+        self.s.sql("INSERT INTO metadata VALUES(?, '{}')", ("worker_refresh:" + sid,))
+        self.tick()
+        self.assertTrue(self.s.binding(sid)["active"])
+        self.assertEqual(self.killed, [])
+
+    def test_finished_scan_rechecks_pid_and_current_attempt_before_retiring(self):
+        data = self.worker("running")
+        data["state"] = "finished"
+        sid = data["labels"]["ork.session"]
+        tid = self.s.binding(sid)["task_id"]
+
+        def replace(cmd, *args):
+            if cmd == "get" and args[0] == data["address"]:
+                self.s.sql(query, (key,))
+            return self.core(cmd, *args)
+
+        for query, key in (
+            ("UPDATE sessions SET pid=99 WHERE id=?", sid),
+            ("UPDATE tasks SET attempt_id=NULL WHERE id=?", tid),
+        ):
+            with self.subTest(query=query), patch("ork.hc.call", side_effect=replace):
+                self.tick()
+                self.assertTrue(self.s.binding(sid)["active"])
+                self.assertEqual(self.s.task(tid)["state"], "running")
+                self.s.sql("UPDATE sessions SET pid=? WHERE id=?", (data["pid"], sid))
+
+    def test_lost_kill_response_recovers_on_next_confirmed_finished_tick(self):
         limits.configure(self.s, {"auto_release": True, "max_workers": 1})
         data = self.worker()
         queued = self.task("wait")
@@ -274,12 +371,10 @@ class AutoRelease(Base):
 
         with patch("ork.hc.call", side_effect=lost):
             self.tick()
+            self.assertEqual(limits.current(self.s)["available_workers"], 0)
+            self.assertEqual(self.s.task(queued["id"])["state"], "queued")
             self.tick()
         self.assertEqual(self.killed, [data["address"]])
-        self.assertEqual(limits.current(self.s)["available_workers"], 0)
-        self.assertEqual(self.s.task(queued["id"])["state"], "queued")
-        with patch("ork.hc.terminals", return_value=list(self.pool.values())):
-            hc.recover(self.s, apply=True)
         self.launch.assert_called_once()
         self.assertEqual(self.s.task(queued["id"])["state"], "starting")
 

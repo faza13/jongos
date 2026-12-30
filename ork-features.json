@@ -12,9 +12,9 @@
       "limits": ["Simulasi panel tanpa akun eksternal"],
       "scenarios": ["inbox.manual-sync"],
       "sources": [
-        {"path": "herdr/mods/ork-codex/main.js", "line": 292},
-        {"path": "docs/panduan-penggunaan.md", "line": 293},
-        {"path": "tests/panel.mjs", "line": 420, "test": "Inbox sync requires a click, runs once while busy and always reloads locally"}
+        {"path": "herdr/mods/ork-codex/main.js", "line": 297},
+        {"path": "docs/panduan-penggunaan.md", "line": 115},
+        {"path": "tests/panel.mjs", "line": 448, "test": "Inbox sync requires a click, runs once while busy and always reloads locally"}
       ]
     },
     {

@@ -1,10 +1,58 @@
+import os
 import tempfile
 import unittest
+from argparse import Namespace
 from pathlib import Path
 from unittest.mock import patch
 
-from ork import limits, monitor
+from ork import cli, hc, limits, monitor
 from ork.store import Store
+from tests.test_store import Base
+
+
+class MonitorMaintenance(Base):
+    def setUp(self):
+        super().setUp()
+        worker = self.s.reserve(self.task()["id"], 1)
+        self.ended = {
+            "address": "t2",
+            "pid": 42,
+            "created_ms": 1234,
+            "cwd": worker["root"],
+            "labels": {"ork": self.s.instance, "ork.session": worker["id"]},
+            "state": "finished",
+        }
+        hc.attach(self.s, worker, self.ended)
+        self.s.change(worker["task_id"], "done", "Selesai")
+        self.enterContext(patch("ork.notifications.poll"))
+        self.enterContext(patch("ork.system_monitor.cpu_ticks", return_value=None))
+        self.enterContext(patch("ork.system_monitor.disk_info", return_value=None))
+        self.core = self.enterContext(patch("ork.hc.call"))
+        self.drain = self.enterContext(patch("ork.scheduler.drain"))
+
+    def read(self, reap=False):
+        return cli.handle(self.s, Namespace(cmd="monitor", reap_finished=reap))["limits"]
+
+    def test_control_poll_reaps_once_and_reports_updated_capacity(self):
+        with patch.dict(os.environ, HC_TERMINAL_ID=""):
+            before = self.read()
+            self.assertEqual(before["active_workers"], 1)
+            self.core.assert_not_called()
+            self.drain.assert_not_called()
+            self.core.side_effect = [{"terminals": [self.ended]}, self.ended]
+            after = self.read(reap=True)
+            self.assertEqual(after["active_workers"], 0)
+            self.assertEqual(after["available_workers"], before["available_workers"] + 1)
+            self.assertEqual(self.read(reap=True), after)
+            self.drain.assert_called_once_with(self.s)
+
+    def test_agent_may_read_monitor_but_cannot_reap(self):
+        with patch.dict(os.environ, HC_TERMINAL_ID="t2"):
+            with self.assertRaisesRegex(ValueError, "terminal kontrol"):
+                self.read(reap=True)
+            self.assertEqual(self.read()["active_workers"], 1)
+        self.core.assert_not_called()
+        self.drain.assert_not_called()
 
 
 class Monitor(unittest.TestCase):

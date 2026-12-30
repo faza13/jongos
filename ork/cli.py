@@ -21,6 +21,7 @@ from . import (
     jobs,
     lab,
     limits,
+    maintenance,
     mcp,
     memory,
     models,
@@ -40,6 +41,7 @@ from . import (
 from .store import Store, clean, need
 
 MODULES = {
+    "maintenance": maintenance,
     "refresh-worker": worker_refresh,
     "catalog": catalog,
     "lab": lab,
@@ -82,19 +84,25 @@ def _cli_version(name):
 
 def handle(s, a):
     cmd = a.cmd
-    if cmd == "monitor":
-        from .monitor import sample
-
-        reading = sample(s)
-        notifications.poll(s)
-        return reading
     if cmd == "limits":
         changes = {k: v for k, v in vars(a).items() if k in limits.DEFAULTS and v is not None}
         if "auto_release" in changes:
             changes["auto_release"] = changes["auto_release"] == "on"
         if not changes:
             return limits.current(s)
-    if cmd not in ("mcp", "doctor", "dashboard", "explorer", "status", "metrics", "inbox"):
+    monitor_only = cmd == "monitor" and not getattr(a, "reap_finished", False)
+    if cmd == "maintenance" and a.action in (*maintenance.ACTIONS, "status"):
+        # These actions check the *verified lead*, including on older MCP sessions.
+        return maintenance.handle(s, a)
+    if not monitor_only and cmd not in (
+        "mcp",
+        "doctor",
+        "dashboard",
+        "explorer",
+        "status",
+        "metrics",
+        "inbox",
+    ):
         import os
 
         terminal = os.getenv("HC_TERMINAL_ID")
@@ -105,6 +113,14 @@ def handle(s, a):
             ),
             "Gunakan terminal kontrol terpisah",
         )
+    if cmd == "monitor":
+        from .monitor import sample
+
+        if not monitor_only and hc.reap_finished(s):
+            scheduler.drain(s)
+        reading = sample(s)
+        notifications.poll(s)
+        return reading
     if cmd in MODULES:
         return MODULES[cmd].handle(s, a)
     if cmd == "limits":
@@ -305,7 +321,11 @@ def main():
         help="Lepas otomatis worker siaga untuk tugas done, failed atau cancelled (bawaan off)",
     )
     p.add_argument("--expected-version", type=int, help=argparse.SUPPRESS)
-    add("monitor")
+    add("monitor").add_argument(
+        "--reap-finished",
+        action="store_true",
+        help="Bebaskan slot worker yang sudah berhenti di Core",
+    )
     add("usage")
     for cmd in ("dashboard", "explorer", "status", "inbox"):
         p = add(cmd)

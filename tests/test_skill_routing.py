@@ -170,7 +170,7 @@ class SkillRouting(Base):
                     self.assertEqual(servers["ork"]["tool_timeout_sec"], 100)
                 else:
                     self.assertTrue(config <= env)
-                    self.assertEqual(servers["ork"]["tool_timeout_sec"], 360)
+                    self.assertEqual(servers["ork"]["tool_timeout_sec"], 1200)
 
     def test_qa_recheck_instructions_reach_both_roles(self):
         _, worker = self.worker("QA")
@@ -184,7 +184,7 @@ class SkillRouting(Base):
 
     def test_tools_refresh_preserves_v8_inbox_support(self):
         self.assertTrue(hc.RUNTIME.endswith("-qa2-mp"))
-        self.assertTrue(hc.COORDINATOR_RUNTIME.endswith("-qa2-mp-pr2-release"))
+        self.assertTrue(hc.COORDINATOR_RUNTIME.endswith("-qa2-mp-pr2-release-maint"))
         for runtime, current, inbox in (
             ("worker-tools-v7", False, False),
             ("worker-tools-v8", False, True),
@@ -195,6 +195,7 @@ class SkillRouting(Base):
             ("worker-tools-v10-000000000000-qa-pr", False, True),
             (hc.RUNTIME.removesuffix("-mp"), False, True),
             (hc.RUNTIME + "-pr2", False, True),
+            (hc.RUNTIME + "-pr2-release", False, True),
             (hc.COORDINATOR_RUNTIME, False, True),
             ("worker-tools-v10-invalid", False, False),
             (hc.RUNTIME, True, True),

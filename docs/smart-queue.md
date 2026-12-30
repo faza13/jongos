@@ -20,7 +20,7 @@ Misalnya proyek `api` dan `ui` sama-sama memakai `states.json`. Kirim satu permi
 
 Untuk alur bercabang, buka **Board → Alur kerja dan templat**. [Workflow](workflow.md) memakai antrean dan pemeriksaan dependensi yang sama. Jika [review kode otomatis](review.md) diaktifkan, tunggu hasil reviewer sebelum menyetujui dependensi. Periksa [kapasitas reviewer](#kapasitas-reviewer).
 
-Jika hanya ada satu slot, BE tetap memakainya sampai kamu melepas sesinya. Setelah **Review dependensi** tercatat dan terminal BE siaga, kamu dapat menjalankan `ork release ID_SESI_BE` dari terminal kontrol. Ambil `workers[].session_id` dari `ork status`. Salinan dan laporan tetap tersedia. Untuk beberapa tugas tulis independen yang menunggu slot dalam satu permintaan, hasil yang sudah diperiksa juga dapat dilepas dengan cara ini. Worker independen tidak menerima salinan satu sama lain.
+Jika hanya ada satu slot, FE perlu menunggu sampai slot BE bebas. Setelah **Review dependensi** tercatat dan terminal BE siaga, kamu dapat menjalankan `ork release ID_SESI_BE` dari terminal kontrol. Ambil `workers[].session_id` dari `ork status`. Salinan dan laporan tetap tersedia. Untuk beberapa tugas tulis independen yang menunggu slot dalam satu permintaan, hasil yang sudah diperiksa juga dapat dilepas dengan cara ini. Worker independen tidak menerima salinan satu sama lain.
 
 ## Urutan dan izin
 
@@ -28,7 +28,7 @@ Jika hanya ada satu slot, BE tetap memakainya sampai kamu melepas sesinya. Setel
 - Smart Queue mendahulukan reviewer baca yang siap. Dalam masing-masing kelompok, Ork mengambil tugas siap dengan angka prioritas terbesar terlebih dahulu, dari 0 sampai 100. Bawaan 50. Untuk nilai sama, tugas yang dibuat lebih awal mendapat giliran lebih dahulu. Tugas yang menunggu prasyarat tidak menghalangi tugas siap lainnya. Menaikkan prioritas tidak menghentikan worker yang sedang berjalan.
 - Setiap prasyarat harus selesai (`done`) atau berupa hasil tulis berstatus `review` yang sudah diperiksa khusus dalam permintaan yang sama. Hanya tugas yang bergantung langsung pada hasil tersebut yang menerima lokasinya. Prasyarat dari permintaan lain harus `done`.
 - Ork memeriksa antrean setelah penjadwalan, review dependensi, review akhir, kenaikan batas worker atau pelepasan slot. MCP Claudia yang terverifikasi juga memeriksa pekerjaan yang terlewat saat siaga. Tidak perlu layanan tambahan. Pemeriksaan ulang revisi dan kapasitas saat reservasi mencegah dua pemicu mengambil tugas yang sama.
-- Satu sesi yang belum dilepas tetap memakai satu slot, termasuk sesi yang sudah selesai. Lihat [Monitor](monitor.md) untuk mengatur batas. Bila Claudia masih memakai versi lama, simpan draf lalu [perbarui saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan).
+- Satu worker yang masih hidup memakai satu slot meski tugasnya sudah `done`. Saat Herdr Core mengonfirmasi [terminal worker sudah berhenti](monitor.md#saat-terminal-worker-berhenti) (`finished`) dan identitasnya cocok, Ork otomatis membebaskan slot untuk semua provider. Ini berlaku juga saat **Lepas otomatis** nonaktif. Bila pekerjaan terputus sebelum worker melapor, tugas menjadi `blocked` dan tugas yang bergantung padanya tetap menunggu.
 
 ## Kapasitas reviewer
 

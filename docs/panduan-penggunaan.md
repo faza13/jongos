@@ -32,6 +32,14 @@ Untuk latihan dengan Claudia, lanjutkan ke langkah berikutnya. Jika ingin [memak
 
 Launcher `~/.local/bin/ork` merujuk ke folder sumber. Jika folder dipindahkan, jalankan ulang installer dari lokasi baru. Jika muncul pesan **File berbeda, dipertahankan**, periksa file yang disebut sebelum memperbarui instalasi.
 
+### Mengizinkan Claudia memperbaiki Ork
+
+Izin ini khusus gangguan pada instalasi Ork lokal. Awalnya nonaktif. Dari terminal kontrol, jalankan `ork maintenance enable` lalu `ork maintenance status`. Pastikan `enabled` bernilai `true` dan `source` menunjuk ke folder Ork yang kamu gunakan. Cabut izin dengan `ork maintenance disable`. Worker tidak menerima izin ini.
+
+> Claudia, periksa kenapa slot worker belum kembali. Pulihkan yang aman. Kalau ada bug Ork, perbaiki di salinan dan pasang setelah semua tes lulus. Pertahankan sesi yang masih hidup.
+
+Claudia dapat memeriksa antrean, membebaskan slot terminal yang sudah berhenti dan memperbaiki kode Ork sendiri tanpa menunggu keputusan baru. Perubahan pada proyek pengguna tetap mengikuti penugasan biasa. [Cara kerja, batas izin dan sesi lama](recovery.md#perawatan-ork-oleh-claudia).
+
 ### Memilih provider, model dan tingkat penalaran
 
 Latihan ini bisa dijalankan dengan pilihan awal Claudia, yaitu Codex. Untuk memakai Claude Code atau AGY, pasang `claude` atau `agy` dan masuk ke akun masing-masing dari terminal. Jalankan `ork models` untuk memeriksa CLI yang tersedia. Pastikan proyek boleh dibagikan ke provider yang dipilih.
@@ -201,9 +209,9 @@ Kode keluar `1` dari `diff` menunjukkan kedua file berbeda. Sumber tetap berisi 
 
 ## 5. Selesaikan sesi latihan
 
-Jika worker memakai Codex dan [Lepas otomatis](monitor.md#melepas-sesi-secara-otomatis) aktif, lihat **Board → Detail tugas → Linimasa**. Jika tertulis *dilepas otomatis*, sesi sudah ditutup.
+Jika terminal worker sudah berstatus `finished` di Herdr Core, [slotnya kembali otomatis](monitor.md#saat-terminal-worker-berhenti) setelah Ork memeriksa identitasnya. Jika worker masih hidup, memakai Codex dan [Lepas otomatis](monitor.md#melepas-sesi-secara-otomatis) aktif, lihat **Board → Detail tugas → Linimasa**. Jika tertulis *dilepas otomatis*, sesi sudah ditutup.
 
-Untuk melepas sesi sendiri, jalankan `ork status`. Cocokkan `workers[].task_id` dengan tugas latihan dan ambil `session_id` milik worker tersebut. Jika tugas sudah selesai, terminal siaga dan kamu tidak lagi membutuhkannya, ganti `ID_SESI` lalu jalankan perintah berikut untuk setiap worker latihan.
+Untuk melepas sesi sendiri, pilih **Monitor → Worker aktif → Lepas sesi → Ya, lepas** di samping worker siaga. Dari terminal kontrol, jalankan `ork status`. Cocokkan `workers[].task_id` dengan tugas latihan dan ambil `session_id` milik worker tersebut. Jika tugas sudah selesai, terminal siaga dan kamu tidak lagi membutuhkannya, ganti `ID_SESI` lalu jalankan perintah berikut untuk setiap worker latihan.
 
 ```sh
 ork release ID_SESI
@@ -311,7 +319,7 @@ Untuk satu tugas tulis, Claudia bisa meninjau hasil setelah pemeriksaan lulus. J
 |---|---|
 | Panel kanan tertutup | Klik [tombol Ork](navigation.png) di kanan atas. Explorer di kiri tetap tersedia. |
 | Worker terlihat siaga tetapi tugas belum selesai | Periksa **Board**, `ork inbox` dan dialog pada tab worker. Status proses dan status tugas bisa berbeda. |
-| Slot worker penuh | Periksa `ork limits`. Worker yang menunggu keputusan atau belum dilepas tetap memakai slot. Saat slot tersedia, tugas terjadwal yang siap akan mulai. Untuk antrean manual, minta Claudia menjadwalkan ID yang sama. |
+| Slot worker penuh | Periksa `ork limits`. Worker hidup yang menunggu keputusan tetap memakai slot. Jika terminal sudah berhenti, [periksa identitasnya](recovery.md#saat-slot-worker-penuh). Saat slot tersedia, tugas terjadwal yang siap akan mulai. Untuk antrean manual, minta Claudia menjadwalkan ID yang sama. |
 | Peringatan CPU atau disk | Periksa **Monitor**. Kurangi penugasan baru jika CPU sibuk atau tinjau ruang kosong di volume data Ork. Peringatan ini tidak menghentikan proses atau menghapus file. |
 | Claudia memakai sesi Codex versi lama | Panel baru bisa dipakai tanpa mengganti sesi. Untuk memuat alat verifikasi baru di Claudia, simpan draf, tunggu Claudia siaga, lalu pilih **Board → Perbarui Claudia → Lanjutkan** atau jalankan `ork start --refresh`. |
 | Sesi hilang atau identitasnya meragukan | Mulai dengan `ork recover --preview`. Ikuti [panduan pemulihan](recovery.md) sebelum mengambil tindakan. |

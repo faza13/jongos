@@ -16,6 +16,7 @@ from . import (
     integration,
     jobs,
     lab,
+    maintenance,
     messages,
     profiles,
     quality,
@@ -515,8 +516,16 @@ def tools(s, sid):
     )
     add(
         "status",
-        "Get initial_brief, projects, task IDs, decisions, workers and PStack guidance",
-        lambda: with_guides(dashboard.lead_view(s)),
+        "Get initial_brief, projects, task IDs, decisions, workers, maintenance permission and PStack guidance",
+        lambda: with_guides({**dashboard.lead_view(s), "maintenance": maintenance.status(s)}),
+    )
+    add(
+        "ork_maintenance",
+        "Only with maintenance.enabled for a local Ork incident. Diagnose sessions, repair finished slots "
+        "and pending receipts, prepare an isolated Ork source copy, or test and install that copy locally. "
+        "Never closes live sessions or grants permissions.",
+        lambda action: maintenance.perform(s, sid, action),
+        {"action": {"type": "string", "enum": list(maintenance.ACTIONS)}},
     )
     add(
         "create_task",
@@ -667,14 +676,18 @@ def rpc(s, sid, actions, msg):
 
 def resume_queue(s, sid):
     """Catch a missed post-commit trigger, only from the verified coordinator."""
-    candidates = hc.auto_release_candidates(s)
-    if not candidates and not recurring.due(s) and not scheduler.has_ready(s):
+    # A full queue cannot be "ready" until we reclaim finished terminals.
+    bound = s.sql(
+        "SELECT 1 FROM sessions WHERE active AND task_id IS NOT NULL AND terminal IS NOT NULL LIMIT 1"
+    ).fetchone()
+    if not bound and not recurring.due(s) and not scheduler.has_ready(s):
         return
     lead = s.lead()
     if lead and lead["id"] == sid and lead["registered"]:
         authorize(s, sid)
+        hc.reap_finished(s)
         recurring.tick(s)
-        for candidate in candidates:
+        for candidate in hc.auto_release_candidates(s):
             try:
                 hc.release_automatic(s, candidate)
             except (ValueError, OSError, subprocess.SubprocessError, sqlite3.Error):

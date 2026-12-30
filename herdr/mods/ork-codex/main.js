@@ -93,7 +93,7 @@ function sidebarButton(t) {
 async function ork(args) {
   if (checking()) return null;
   const timeout = args[0] === "sync" || args[0] === "notifications" && args[1] === "enable" ? 240000
-    : ["start","handoff","refresh-worker"].includes(args[0]) ? 180000 : 30000;
+    : ["start","handoff","refresh-worker"].includes(args[0]) || args.includes("--reap-finished") ? 180000 : 30000;
   return exec(home() + "/.local/bin/ork", args, { timeout });
 }
 

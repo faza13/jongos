@@ -15,7 +15,7 @@ from .store import need, uid
 
 BROWSERS = browser_mcp.diagnostics()
 RUNTIME = browser_mcp.runtime(BROWSERS) + "-qa2-mp"
-COORDINATOR_RUNTIME = RUNTIME + "-pr2-release"
+COORDINATOR_RUNTIME = RUNTIME + "-pr2-release-maint"
 ROOT = Path(__file__).resolve().parents[1]
 HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
 CODEX = shutil.which("codex") or str(Path.home() / ".local/bin/codex")
@@ -150,11 +150,11 @@ def flags(s, a):
         "XDG_CACHE_HOME",
     ]
     args = _mcp_args(s, a)
-    # Publication can include multiple remote Git checks plus a provider API call.
+    # Maintenance can run the full local test suite before installation.
     timeout = 100
     if not a.get("task_id"):
         env.extend(("SSH_AUTH_SOCK", "GH_CONFIG_DIR", "GLAB_CONFIG_DIR"))
-        timeout = 360
+        timeout = 1200
     cfg = (
         "mcp_servers.ork={command="
         + json.dumps(sys.executable)
@@ -220,7 +220,7 @@ def supports_decision_threads(data):
     compatible = (
         runtime == "worker-tools-v8"
         or re.fullmatch(
-            r"worker-tools-v(?:9|10-[0-9a-f]{12})(?:-qa(?:-pr)?|-qa2(?:-mp)?(?:-pr2(?:-release)?)?)?",
+            r"worker-tools-v(?:9|10-[0-9a-f]{12})(?:-qa(?:-pr)?|-qa2(?:-mp)?(?:-pr2(?:-release(?:-maint)?)?)?)?",
             str(runtime),
         )
         is not None
@@ -616,14 +616,17 @@ def retire(s, session, *, missing=False, automatic=False):
             need(s.binding(sid) == session, "Identitas berubah")
         # A worker refresh preserves its attempt ID but replaces the terminal.
         if tid and (
-            pending_refresh(s, sid)
+            pending_refresh(s, sid) is not None
             or not s.one(
-                """SELECT 1 FROM sessions WHERE id=? AND terminal IS ? AND created_ms IS ?
-               AND pid IS ?""",
+                """SELECT 1 FROM sessions a JOIN tasks t ON t.id=a.task_id AND t.attempt_id=a.id
+                   WHERE a.id=? AND a.task_id=? AND a.terminal IS ? AND a.created_ms IS ?
+                     AND a.pid IS ? AND a.root=?""",
                 sid,
+                tid,
                 session["terminal"],
                 session["created_ms"],
                 session["pid"],
+                session["root"],
                 optional=True,
             )
         ):
@@ -651,6 +654,51 @@ def retire(s, session, *, missing=False, automatic=False):
             )
             s.change(tid, "blocked", summary)
         return True
+
+
+def reap_finished(s):
+    """Retire only workers Core already stopped. The caller drains the queue afterwards."""
+    workers = s.rows(
+        """SELECT a.* FROM sessions a JOIN tasks t ON t.id=a.task_id AND t.attempt_id=a.id
+           WHERE a.active AND a.terminal IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM metadata WHERE key='worker_refresh:'||a.id)"""
+    )
+    if not workers:
+        return []
+    # Core's compact listing may omit labels, creation time and PID. Never infer
+    # termination from absence, a task outcome, or the foreground agent's status.
+    errors = (ValueError, OSError, subprocess.SubprocessError)
+    try:
+        pool = terminals("--label", "ork=" + s.instance)
+    except errors:
+        return []
+    retired = []
+    for worker in workers:
+        sid, address = worker["id"], worker["terminal"]
+        matches = [
+            item
+            for item in pool
+            if item.get("address") == address
+            or item.get("name") == "ork-" + sid
+            or (item.get("labels") or {}).get("ork.session") == sid
+        ]
+        if (
+            len(matches) != 1
+            or matches[0].get("address") != address
+            or matches[0].get("state") != "finished"
+        ):
+            continue
+        try:
+            detail = call("get", address)
+            if not same_terminal(s, worker, detail) or detail.get("state") != "finished":
+                continue
+            # Do not hold a refresh lock or SQL transaction during Core I/O.
+            with worker_lock(s):
+                if retire(s, worker, automatic=True):
+                    retired.append(sid)
+        except errors:
+            continue
+    return retired
 
 
 def _recovery_action(s, session, pool, apply):

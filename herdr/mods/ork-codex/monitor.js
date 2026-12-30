@@ -36,7 +36,7 @@ export function pollHost(view, cx, ork) {
   view.sampling = true;
   cx.spawn(async cx => {
     try {
-      const result = await ork(["monitor"]);
+      const result = await ork(["monitor", "--reap-finished"]);
       if (view.closed || result.code !== 0) return;
       const sample = JSON.parse(result.stdout);
       const active = warnings(sample);

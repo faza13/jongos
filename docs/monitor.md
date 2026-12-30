@@ -60,6 +60,16 @@ ork limits
 
 Dengan satu worker aktif dan tanpa tugas terjadwal yang siap, kamu akan melihat `active_workers=1`, `max_workers=6` dan `available_workers=5`. Untuk mengembalikan ketiga batas angka ke nilai awal tanpa mengubah **Lepas otomatis**, jalankan `ork limits --max-workers 4 --disk-percent 90 --cpu-percent 90`.
 
+### Saat terminal worker berhenti
+
+Jika Herdr Core mengonfirmasi status terminal `finished`, Ork otomatis membebaskan slot worker Codex, Claude Code atau AGY meski **Lepas otomatis** nonaktif. Status tugas `done` saja belum cukup karena terminalnya bisa tetap hidup dan siaga.
+
+Selama layout `ork-codex` aktif, bilah atas Herdr menjalankan `ork monitor --reap-finished` setiap 10 detik, termasuk saat sidebar tertutup. MCP Claudia versi terbaru yang terdaftar dan terverifikasi juga memeriksa terminal ketika menunggu panggilan. Dari terminal kontrol, kamu bisa menjalankan perintah yang sama untuk memeriksa dan membebaskan slot sekarang. Jalankan `ork limits` untuk melihat hasilnya.
+
+Ork hanya melepaskan slot jika satu terminal cocok dengan sesi dan percobaan worker yang tercatat. Ork memeriksa ulang status, label, alamat, PID, waktu mulai dan folder kerja tanpa membaca isi layar atau menghentikan proses. Jika terminal hilang, ada beberapa kandidat, identitas berubah atau pembaruan worker belum selesai, slot tetap terpakai. Periksa `ork recover --preview` lalu ikuti [panduan pemulihan](recovery.md#saat-pekerjaan-tampak-berhenti).
+
+Laporan dan salinan kerja tetap tersedia. Tugas yang sudah selesai atau sedang ditinjau mempertahankan statusnya. Tugas yang terputus sebelum melapor menjadi `blocked`. [Smart Queue](smart-queue.md#urutan-dan-izin) bisa langsung mengisi slot dengan tugas terjadwal yang siap.
+
 ### Melepas sesi secara otomatis
 
 **Lepas otomatis** awalnya nonaktif. Saat aktif, Ork dapat menutup terminal worker Codex lama maupun baru tanpa konfirmasi per sesi, meski masih ada slot kosong. Simpan draf yang ingin dipertahankan sebelum mengaktifkannya. Gunakan **Lepas sesi → Ya, lepas** untuk worker Claude Code atau AGY yang sudah selesai dan siaga setelah memeriksa terminalnya. Pengaturan berlaku untuk semua proyek di lokasi data yang sama.
@@ -80,11 +90,11 @@ ork limits --auto-release on
 ork limits
 ```
 
-Hasilnya memuat `"auto_release": true`. Untuk menghentikan pelepasan berikutnya, pilih **Nonaktifkan → Simpan** di pengaturan yang sama atau jalankan `ork limits --auto-release off`. Sesi yang sudah ditutup tidak dibuka kembali.
+Hasilnya memuat `"auto_release": true`. Untuk mempertahankan terminal Codex yang masih hidup dan siaga, pilih **Nonaktifkan → Simpan** di pengaturan yang sama atau jalankan `ork limits --auto-release off`. Sesi yang sudah ditutup tidak dibuka kembali.
 
 MCP Claudia yang terdaftar dan terverifikasi memeriksa sesi saat menunggu panggilan. Jika Monitor meminta sambungan, minta Claudia membaca status lewat MCP Ork. Panel boleh ditutup. Perintah `ork status`, `ork limits` dan `ork monitor` yang hanya membaca data tidak memicu pelepasan.
 
-| Kondisi | Tindakan Ork |
+| Kondisi saat terminal masih hidup | Tindakan Ork |
 |---|---|
 | Tugas `done`, `failed` atau `cancelled` | Periksa worker yang masih terikat pada percobaan tersebut. Hanya terminal Codex siaga dengan giliran selesai dan tanpa proses tertunda yang dapat ditutup. |
 | Tugas `review`, termasuk setelah **Review dependensi** | Pertahankan sesi untuk revisi atau tes gabungan. Pelepasan manual tetap tersedia setelah review dependensi. |

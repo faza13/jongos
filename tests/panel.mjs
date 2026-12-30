@@ -161,7 +161,7 @@ test('Ork button lives outside the sidebar, follows native visibility and never 
   const cx = {spawn(fn){pending=fn(cx)},notify(){},timer:{every(ms){assert.equal(ms,10000)}}}
   view.init({}, cx)
   await pending
-  assert.deepEqual(reads, [['monitor']])
+  assert.deepEqual(reads, [['monitor', '--reap-finished']])
   overlays.length = 0
   render()
   assert.deepEqual(texts, ['Inbox','Kanban','Ork'])
@@ -1363,7 +1363,7 @@ test('Title bar monitors even with a hidden sidebar and avoids repeated warning 
   t.after(()=>{hostValues.clear();notifications.length=0})
   let pending, data=system(), count=0
   const cx={spawn(fn){pending=fn(cx)},notify(){}}
-  const probe=async args=>{assert.deepEqual(args,['monitor']);count++;return {code:0,stdout:JSON.stringify(data)}}
+  const probe=async args=>{assert.deepEqual(args,['monitor','--reap-finished']);count++;return {code:0,stdout:JSON.stringify(data)}}
   const poll=async()=>{pollHost(view,cx,probe);pollHost(view,cx,probe);await pending}
   await poll()
   assert.equal(count,1)

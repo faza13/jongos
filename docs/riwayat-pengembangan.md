@@ -6,6 +6,16 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Pemulihan slot worker dan perawatan Ork
+
+Sebelumnya terminal yang sudah berhenti gagal melewati pemeriksaan worker hidup. Akibatnya slot masih terpakai sampai operator menjalankan pemulihan. Kini bilah atas Herdr dan MCP Claudia memeriksa [terminal yang sudah berhenti](monitor.md#saat-terminal-worker-berhenti). Setelah Core mengonfirmasi `finished` dan identitas yang sama, Ork melepaskan reservasi satu kali tanpa mengirim perintah penutupan. Smart Queue dapat memakai slotnya. Tugas yang belum melapor menjadi `blocked`, sedangkan laporan dan hasil review tetap tersedia.
+
+Operator dapat memberi [izin perawatan lokal](recovery.md#perawatan-ork-oleh-claudia) kepada Claudia. Perbaikan dilakukan pada salinan terpisah. Ork memeriksa tes, isi berkas, izin dan identitas sesi sebelum memasang. Pemasang memeriksa paket Herdr dan memulihkan berkas yang sudah ditulis jika penggantian berikutnya gagal. Izin ini dapat dicabut dan tidak memperluas penugasan worker.
+
+**Pemeriksaan langsung.** Sebelum perbaikan kode, `ork recover --preview` menunjukkan satu worker berstatus `retire` dan Claudia `keep`. Setelah `ork recover --apply`, seluruh delapan slot tersedia. ID sesi, terminal, PID, waktu mulai dan fokus Claudia tetap sama. Pemulihan ini dilakukan dari terminal kontrol.
+
+**Regresi terisolasi.** Jalankan `python3 -B -m unittest tests.test_auto_release tests.test_monitor tests.test_maintenance tests.test_maintenance_checks tests.test_installer` dan `node --test tests/panel.mjs`. Simulasi mencakup antrean penuh, proses terputus, respons penutupan yang hilang, pergantian terminal, izin operator, perubahan selama tes dan pemulihan setelah kegagalan pemasangan. Rujukan tes sinkronisasi Inbox di peta fitur juga disesuaikan dengan letak tes saat ini.
+
 ### Explorer dan panel Ork pada jendela sempit
 
 Di **Explorer**, penanda status dan durasi kini berada di baris yang sama agar nama agen mendapat lebih banyak ruang. Sorotan hijau tetap menandai terminal yang dibuka. Arahkan kursor ke ikon atau baris agen untuk membaca rincian lengkap. [Pilihan lipatan](panduan-penggunaan.md#melipat-bagian-sidebar) tetap berlaku saat daftar disegarkan.
