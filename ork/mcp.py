@@ -326,18 +326,6 @@ def tools(s, sid):
                 return events
             time.sleep(0.4)
 
-    def ack_event(event_id):
-        with s.tx():
-            need(
-                s.sql(
-                    """UPDATE deliveries SET state='acked' WHERE target=? AND event_id=?
-                       AND event_id NOT IN (SELECT id FROM events WHERE kind IN ('decision_ask','decision_confirm'))""",
-                    (sid, event_id),
-                ).rowcount,
-                "Event tidak ada atau perlu reply_decision atau ack_decision.",
-            )
-        return {"ack": event_id}
-
     from .feeds import SOURCES, integrations, sync_feeds
 
     add(
@@ -583,7 +571,12 @@ def tools(s, sid):
         {"cursor": INT, "timeout_s": INT},
         ("cursor", "timeout_s"),
     )
-    add("ack_event", "Acknowledge event you handled", ack_event, {"event_id": INT})
+    add(
+        "ack_event",
+        "Acknowledge event you handled",
+        lambda event_id: inbox.ack_event(s, sid, event_id),
+        {"event_id": INT},
+    )
     add(
         "follow_up",
         "Legacy answered worker decisions only. New Inbox confirmations are automatically delivered.",

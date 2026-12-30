@@ -8,7 +8,18 @@ import sys
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
-from . import checkouts, conflicts, jobs, limits, models, profiles, scheduler, testplan, worktrees
+from . import (
+    checkouts,
+    conflicts,
+    dependencies,
+    evidence,
+    limits,
+    models,
+    profiles,
+    scheduler,
+    testplan,
+    worktrees,
+)
 from .common import clean, encode, need, scoped_paths, slug, uid
 from .common import unique_keys as _unique_keys
 from .identity import job_for
@@ -388,12 +399,12 @@ def _tasks(s, flow):
 
 
 def _integration_blocker(s, request):
-    group = jobs.write_group(s, request)
+    group = evidence.write_group(s, request)
     if len(group) < 2:
         return None
     entry = s.one("SELECT digest FROM integrations WHERE request_id=?", request, optional=True)
     try:
-        if entry and entry["digest"] == jobs.group_digest(s, group):
+        if entry and entry["digest"] == evidence.group_digest(s, group):
             return None
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         return f"Periksa kembali tes gabungan. {exc}"
@@ -431,7 +442,7 @@ def _blockers(s, task, parents, available, integration):
             reasons.append(f"Antrean manual. Periksa ork schedule {task['id']} {task['revision']}")
     elif not parents:
         try:
-            jobs.dependency_results(s, task)
+            dependencies.dependency_results(s, task)
         except (ValueError, OSError, subprocess.SubprocessError) as exc:
             reasons.append(str(exc))
         if not available:

@@ -10,7 +10,7 @@ import tempfile
 from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 
-from . import conflicts, folders, jobs, worktrees
+from . import conflicts, evidence, folders, snapshots, worktrees
 from .common import encode, need, slug
 from .diff_files import (
     _check_head,
@@ -94,7 +94,7 @@ def _git_edit(root, entries, edit):
 
 
 def _integration(s, task, payload, view):
-    group = jobs.write_group(s, task["request_id"])
+    group = evidence.write_group(s, task["request_id"])
     if len(group) < 2:
         approval = s.one(
             "SELECT value FROM metadata WHERE key=?", "reviewed:" + task["id"], optional=True
@@ -122,7 +122,7 @@ def _integration(s, task, payload, view):
     digest = hashlib.sha256()
     pins = {}
     for member in group:
-        part = payload if member["id"] == task["id"] else jobs._write_result(s, member)[1]
+        part = payload if member["id"] == task["id"] else evidence._write_result(s, member)[1]
         digest.update(part)
         pins[member["id"]] = hashlib.sha256(part).hexdigest()
     need(digest.hexdigest() == row["digest"], stale)
@@ -137,7 +137,7 @@ def _inspect(s, task, grant, project, view):
     problems = view["violations"]
     if project["kind"] == "folder":
         _plain_root(root)
-    check = jobs.checkout_changes(s, task, checkout, base, paths)
+    check = snapshots.checkout_changes(s, task, checkout, base, paths)
     entries = None
     if project["kind"] == "git":
         entries = _git_source(root, checkout, base, problems)
@@ -190,12 +190,10 @@ def _preview(s, tid):
     pins = None
     try:
         edits = _inspect(s, task, grant, project, view)
-        from . import verify
-
         if task["state"] in ("review", "done"):
-            view["violations"].extend(verify.summary(s, task)["blockers"])
+            view["violations"].extend(evidence.summary(s, task)["blockers"])
         if task["state"] == "done" and not view["violations"]:
-            result, payload = jobs._write_result(s, task)
+            result, payload = evidence._write_result(s, task)
             view["report_id"] = result["report_id"]
             view["result_sha256"] = hashlib.sha256(payload).hexdigest()
             need(sorted(result["changed_files"]) == [e.path for e in edits], "Daftar file berubah.")

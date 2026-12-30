@@ -5,16 +5,9 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import conflicts, hc, limits, models, runtime, scheduler, worker_refresh
-from .common import clean, uid
-from .inbox import decisions
+from .inbox import decisions, idea
 
-
-def idea(s, text):
-    with s.tx():
-        ident = uid("i")
-        s.sql("INSERT INTO ideas(id,text) VALUES(?,?)", (ident, clean(text, 1000)))
-        s.event(None, "idea", ident, "lead")
-    return {"id": ident}
+__all__ = ["explorer", "idea", "lead_view", "panel", "status"]
 
 
 def _identity(a):

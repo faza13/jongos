@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import Thread
 from types import SimpleNamespace
 
-from . import changes, checkouts, conflicts, folders, jobs, scheduler, workflow, worktrees
+from . import changes, checkouts, conflicts, evidence, folders, scheduler, workflow, worktrees
 from .common import clean, encode, need, now, slug, uid, unique_keys
 
 
@@ -42,9 +42,7 @@ def handle(s, a):
         return heal(s, a.request, a.run_id, a.stage, a.diagnosis)
     if a.action == "retest":
         return retest(s, a.request, a.run_id)
-    plan = json.loads(
-        Path(a.plan).read_text(encoding="utf-8"), object_pairs_hook=unique_keys
-    )
+    plan = json.loads(Path(a.plan).read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
     return run(s, a.request, plan, timeout=a.timeout, max_repairs=a.max_repairs)
 
 
@@ -153,7 +151,7 @@ def run(s, request_id, plan, *, timeout=300, max_repairs=0, parent=None, backgro
     )
     if max_repairs:
         workflow._load(s, request_id)
-    group = jobs.write_group(s, slug(request_id))
+    group = evidence.write_group(s, slug(request_id))
     need(len(group) > 1, "Tes gabungan perlu beberapa tugas tulis.")
     need(type(timeout) is int and 1 <= timeout <= 3600, "Gunakan batas waktu 1 sampai 3600 detik.")
     need(
@@ -168,13 +166,13 @@ def run(s, request_id, plan, *, timeout=300, max_repairs=0, parent=None, backgro
             "Gunakan larik argumen per proyek.",
         )
         clean(" ".join(argv), 8000)
-    digest = jobs.group_digest(s, group)
+    digest = evidence.group_digest(s, group)
     folder = tempfile.TemporaryDirectory(prefix="integration-", dir=s.home)
     try:
         base = Path(folder.name)
         tasks = _assemble(s, group, base)
         need(
-            jobs.group_digest(s, jobs.write_group(s, request_id)) == digest,
+            evidence.group_digest(s, evidence.write_group(s, request_id)) == digest,
             "Hasil berubah saat menyiapkan tes.",
         )
         result = {
@@ -190,7 +188,7 @@ def run(s, request_id, plan, *, timeout=300, max_repairs=0, parent=None, backgro
             "state": "RUNNING",
         }
         with s.tx():
-            current = jobs.write_group(s, request_id)
+            current = evidence.write_group(s, request_id)
             need(
                 current == group and all(t["state"] == "review" for t in current),
                 "Jalankan tes sebelum review akhir dan setelah semua laporan siap.",
@@ -249,7 +247,7 @@ def _finish(s, folder, result, plan):
     with s.tx():
         try:
             verify_sources(s, result["tasks"])
-            if jobs.group_digest(s, jobs.write_group(s, request_id)) != result["digest"]:
+            if evidence.group_digest(s, evidence.write_group(s, request_id)) != result["digest"]:
                 result["state"] = "STALE"
         except (ValueError, OSError, subprocess.SubprocessError):
             result["state"] = "STALE"
@@ -290,10 +288,10 @@ def heal(s, request_id, run_id, stage, diagnosis):
                 "Perbaikan sudah dijadwalkan.",
             )
             return repair, False
-        group = jobs.write_group(s, request_id)
+        group = evidence.write_group(s, request_id)
         need(
             all(t["state"] == "review" for t in group)
-            and jobs.group_digest(s, group) == run["digest"],
+            and evidence.group_digest(s, group) == run["digest"],
             "Hasil berubah atau sudah selesai. Uji kembali.",
         )
         need(
@@ -341,7 +339,7 @@ def heal(s, request_id, run_id, stage, diagnosis):
             "diagnosis": diagnosis,
             "task_id": tasks[stage]["task_id"],
             "previous": target["id"],
-            "group": [t["id"] for t in jobs.write_group(s, request_id)],
+            "group": [t["id"] for t in evidence.write_group(s, request_id)],
         }
         run["repair"] = repair
         s.sql("UPDATE integration_runs SET body=? WHERE id=?", (encode(run), run_id))

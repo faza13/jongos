@@ -2,9 +2,26 @@
 
 import hashlib
 import json
-from pathlib import Path
 
+from . import evidence
 from .common import need, now, uid
+from .dependencies import target
+from .review_records import _enabled, _latest, require_pass
+from .snapshots import _write_snapshot, validate_deleted_line
+
+__all__ = [
+    "add_commands",
+    "assignment",
+    "enable",
+    "enqueue",
+    "finish",
+    "handle",
+    "require_pass",
+    "setup",
+    "status",
+    "target",
+    "validate_deleted_line",
+]
 
 
 def setup(s):
@@ -34,10 +51,6 @@ def setup(s):
                 WHERE a.id=NEW.session_id
             ) WHERE session_id=NEW.session_id;
         END""")
-
-
-def _enabled(s, task_id):
-    return bool(s.one("SELECT 1 FROM code_review_requests WHERE task_id=?", task_id, optional=True))
 
 
 def enable(s, task_id, revision):
@@ -98,21 +111,8 @@ def handle(s, a):
     return status(s, a.task_id)
 
 
-def _latest(s, task_id):
-    return s.one(
-        """SELECT r.*,t.state review_state,t.attempt_id review_attempt_id,v.body review_report
-           FROM code_review_rounds r JOIN tasks t ON t.id=r.review_task_id
-           LEFT JOIN reports v ON v.id=r.review_report_id AND v.attempt_id=t.attempt_id
-           WHERE r.task_id=? ORDER BY r.round DESC LIMIT 1""",
-        task_id,
-        optional=True,
-    )
-
-
 def enqueue(s, task, report):
     """Record the round and schedule in the report transaction, before any dispatch."""
-    from .jobs import _write_snapshot
-
     tid = task["id"]
     if task["mode"] != "write" or report["outcome"] != "PASS" or not _enabled(s, tid):
         return False
@@ -152,96 +152,6 @@ def enqueue(s, task, report):
     return True
 
 
-def _match(row, task, report_id, payload):
-    need(
-        row and row["attempt_id"] == task["attempt_id"] and row["report_id"] == report_id,
-        "Tunggu review kode untuk laporan pelaksana terbaru.",
-    )
-    need(
-        row["digest"] == hashlib.sha256(payload).hexdigest(),
-        "Isi salinan berubah sejak laporan. Periksa dan pulihkan hasil yang dilaporkan.",
-    )
-
-
-def require_pass(s, task, result, payload):
-    if not _enabled(s, task["id"]):
-        return
-    row = _latest(s, task["id"])
-    _match(row, task, result["report_id"], payload)
-    need(
-        row["review_state"] == "done"
-        and row["review_attempt_id"] != task["attempt_id"]
-        and row["review_report"]
-        and json.loads(row["review_report"])["outcome"] == "PASS",
-        "Tunggu PASS dari reviewer independen untuk laporan terbaru. Periksa ork code-review status.",
-    )
-
-
-def target(s, task):
-    """Validate the same output at reservation, assignment and reviewer submission."""
-    from .jobs import _write_snapshot, dependency_results
-
-    if task["mode"] != "read" or task["job"] != "REVIEW":
-        return None
-    row = s.one(
-        """SELECT r.*,a.brief,w.body,v.body previous FROM code_review_rounds r
-           JOIN sessions a ON a.id=r.attempt_id JOIN reports w ON w.id=r.report_id
-           LEFT JOIN code_review_rounds p ON p.task_id=r.task_id AND p.round=r.round-1
-           LEFT JOIN reports v ON v.id=p.review_report_id
-           WHERE r.review_task_id=?""",
-        task["id"],
-        optional=True,
-    )
-    if not row:
-        return None
-    parent = s.task(row["task_id"])
-    need(
-        parent["state"] == "review" and not row["review_report_id"],
-        "Putaran review sudah berakhir atau tugas pelaksana tidak lagi siap.",
-    )
-    dependency_results(s, parent)
-    result, payload = _write_snapshot(s, parent, row["report_id"])
-    _match(row, parent, result["report_id"], payload)
-    if task["attempt_id"]:
-        reviewer = s.one(
-            """SELECT a.id,a.root,a.base_sha,x.digest FROM sessions a
-               JOIN snapshots x ON x.session_id=a.id WHERE a.id=? AND a.active""",
-            task["attempt_id"],
-        )
-        need(
-            reviewer["id"] != row["attempt_id"]
-            and reviewer["digest"] == row["digest"]
-            and reviewer["root"] == result["checkout"]
-            and reviewer["base_sha"] == result["base_sha"],
-            "Sesi reviewer tidak sesuai. Periksa salinan dan basis pelaksana.",
-        )
-    return {
-        **result,
-        "round": row["round"],
-        "source": s.project(parent["project"])["root"],
-        "digest": row["digest"],
-        "brief": row["brief"],
-        "report": json.loads(row["body"]),
-        "previous_findings": json.loads(row["previous"])["evidence"] if row["previous"] else [],
-    }
-
-
-def validate_deleted_line(review, item):
-    from . import worktrees
-
-    name = item["path"]
-    root = Path(review["source"])
-    if review["base_sha"].startswith("folder:"):
-        worktrees._check_file(root, name)
-        original = (root / name).read_bytes()
-    else:
-        original = worktrees._git(root, "cat-file", "blob", review["base_sha"] + ":" + name)
-    need(
-        1 <= item["line"] <= len(original.splitlines()),
-        "Baris bukti tidak ditemukan pada basis file yang dihapus",
-    )
-
-
 def assignment(s, task):
     if task["mode"] == "read":
         result = target(s, task)
@@ -269,9 +179,7 @@ def finish(s, task, report, detail):
     need(not report["changed_files"], "Reviewer hanya membaca. Gunakan changed_files=[].")
     passed = report["outcome"] == "PASS"
     if passed:
-        from . import verify
-
-        verify.require(s, s.task(result["task_id"]))
+        evidence.require(s, s.task(result["task_id"]))
         need(
             report["checks"] and all(c["result"] == "PASS" for c in report["checks"]),
             "Sertakan pemeriksaan yang semuanya lulus atau laporkan ISSUES atau BLOCKED.",

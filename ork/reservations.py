@@ -9,7 +9,7 @@ from .sources import read_snapshot
 
 
 def _check_ready(s, task, revision):
-    from .jobs import dependency_results
+    from .dependencies import dependency_results
 
     need(
         task["revision"] == revision and task["state"] == "queued",
@@ -78,7 +78,7 @@ def reserve(s, tid, revision, *, paths=None):
             folder.resolve() == folder and grant["base_sha"] == sha,
             "Salinan atau basis berubah",
         )
-        from .jobs import checkout_changes
+        from .snapshots import checkout_changes
 
         diff = checkout_changes(s, task, folder, sha, json.loads(grant["paths"]))
         need(

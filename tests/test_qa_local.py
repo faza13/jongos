@@ -142,7 +142,7 @@ class LocalQA(Base):
         self.assertEqual(len(verify.status(self.s, self.tid)["runs"]), 1)
         # Simulasikan versi lama yang masih menerima PASS satu tugas sesudah uji gabungan.
         with (
-            patch("ork.verify._last_server", return_value=None),
+            patch("ork.evidence._last_server", return_value=None),
             patch("ork.browser._browse", side_effect=self.fake_pass),
         ):
             result = qa.run(self.s, self.tid, self.plan)

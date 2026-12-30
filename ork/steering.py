@@ -5,7 +5,7 @@ import sqlite3
 import subprocess
 from pathlib import Path
 
-from . import conflicts, folders, hc, jobs, testplan, worktrees
+from . import conflicts, dependencies, folders, hc, snapshots, testplan, worktrees
 from .common import clean, need, slug
 
 
@@ -49,7 +49,7 @@ def _check_checkout(s, task, a, report_id):
             and not worktrees._changes(source).intersection(paths),
             "Asal worktree atau file sumber dalam cakupan berubah.",
         )
-    diff = jobs.checkout_changes(s, task, root, a["base_sha"], paths)
+    diff = snapshots.checkout_changes(s, task, root, a["base_sha"], paths)
     need(diff["ok"], "Salinan melanggar cakupan tugas.")
     submitted = s.one(
         "SELECT value FROM metadata WHERE key=?", "submitted:" + report_id, optional=True
@@ -129,7 +129,7 @@ def _reopen(s, task, a, report_id, *, resume_qa=False):
             ),
             "Hasil sudah dipakai tes gabungan. Periksa alur revisi workflow.",
         )
-    jobs.dependency_results(s, task)
+    dependencies.dependency_results(s, task)
     changed = _check_checkout(s, task, a, report_id)
     if resume_qa:
         need(

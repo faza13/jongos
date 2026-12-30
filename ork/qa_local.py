@@ -13,26 +13,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import browser, folders, integration, jobs, probes, qa_plan, testplan, verify
+from . import browser, evidence, folders, integration, probes, qa_plan, testplan, verify
 from .common import clean, need, slug
+from .evidence import _input, dependencies
+from .snapshots import _write_snapshot
 from .sources import git_environment
-
-
-def dependencies(s, task):
-    group, pins = [], []
-    for upstream, _ in jobs._dependency_chain(s, task):
-        if upstream["project"] != task["project"]:
-            continue
-        result, payload = jobs._write_result(s, upstream)
-        group.append(upstream)
-        pins.append(
-            {
-                "task_id": upstream["id"],
-                "report_id": result["report_id"],
-                "digest": hashlib.sha256(payload).hexdigest(),
-            }
-        )
-    return group, pins
 
 
 def _refinement(s, tid, previous, plan):
@@ -196,12 +181,12 @@ def run(s, tid, plan, config, previous=None):
     )
     if task["state"] != "running":
         need(
-            verify._last_server(s, tid, item["id"]),
+            evidence._last_server(s, tid, item["id"]),
             "Setelah laporan, hanya skenario yang sudah diuji dengan --server dapat diulang.",
         )
-        submitted = jobs._write_snapshot(s, task)
+        submitted = _write_snapshot(s, task)
     refined = _refinement(s, tid, previous, plan)
-    initial = verify._input(s, task, selected)
+    initial = _input(s, task, selected)
     group, pins = dependencies(s, task)
     with tempfile.TemporaryDirectory(prefix="qa-local-", dir=s.home) as tmp:
         root = Path(tmp) / task["project"]
@@ -210,7 +195,7 @@ def run(s, tid, plan, config, previous=None):
         manifest = folders._scan(folders._directory(root), set(), checkout=True)
         build = folders._fingerprint(manifest).removeprefix("folder:")
         need(
-            verify._input(s, task, selected) == initial and dependencies(s, task)[1] == pins,
+            _input(s, task, selected) == initial and dependencies(s, task)[1] == pins,
             "Salinan berubah saat menyiapkan server QA.",
         )
         with _server(config, root, origin, build, plan) as process, verify._executor(s) as run_id:
@@ -226,7 +211,7 @@ def run(s, tid, plan, config, previous=None):
                     "Input atau server berubah saat menyiapkan QA.",
                 )
                 if owner["state"] != "running":
-                    need(jobs._write_snapshot(s, owner) == submitted, "Laporan tugas berubah.")
+                    need(_write_snapshot(s, owner) == submitted, "Laporan tugas berubah.")
                 if previous is not None:
                     need(_refinement(s, tid, previous, plan) == refined, "Rencana awal berubah.")
 

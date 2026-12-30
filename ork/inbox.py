@@ -367,3 +367,24 @@ def notify(s, result):
             "Pesan tersimpan. Menunggu agen siap. Perbarui sesi jika masih memakai versi lama."
         )
     return {**result, "delivery": state}
+
+
+def idea(s, text):
+    with s.tx():
+        ident = uid("i")
+        s.sql("INSERT INTO ideas(id,text) VALUES(?,?)", (ident, clean(text, 1000)))
+        s.event(None, "idea", ident, "lead")
+    return {"id": ident}
+
+
+def ack_event(s, sid, event_id):
+    with s.tx():
+        need(
+            s.sql(
+                """UPDATE deliveries SET state='acked' WHERE target=? AND event_id=?
+                   AND event_id NOT IN (SELECT id FROM events WHERE kind IN ('decision_ask','decision_confirm'))""",
+                (sid, event_id),
+            ).rowcount,
+            "Event tidak ada atau perlu reply_decision atau ack_decision.",
+        )
+    return {"ack": event_id}

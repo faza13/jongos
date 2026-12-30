@@ -38,6 +38,18 @@ eksekusi. [Mesin browser](../ork/browser.py) menerima tugas yang sudah
 dipilih. Perintah `ork qa` tetap memilih alur langsung, verifikasi tugas
 atau tes gabungan dengan server lokal.
 
+[Validasi bukti](../ork/evidence.py) membaca [salinan yang dilaporkan](../ork/snapshots.py)
+dan [hasil review](../ork/review_records.py). [Resolusi dependensi](../ork/dependencies.py)
+memeriksa hasil yang boleh dipakai tugas berikutnya. Modul-modul ini
+tidak menjalankan skenario dan tidak membuka transaksi tulis.
+
+Pembatalan tugas membaca status dan revisi dalam transaksi yang sama
+di [jobs.py](../ork/jobs.py). Sinyal ke terminal tetap menunggu commit.
+[Inbox](../ork/inbox.py) mencatat ide dan tanda terima event. CLI, MCP dan
+panel meneruskan permintaan tanpa membuka transaksi tulis sendiri.
+[Uji struktur](../tests/test_structure.py) menolak siklus impor, termasuk
+impor dalam fungsi, dan memeriksa modul yang boleh membuka transaksi.
+
 ### Deteksi versi MCP pada Claudia dan worker
 
 Dua proses dengan label `mp4` yang sama bisa menjalankan kode berbeda.

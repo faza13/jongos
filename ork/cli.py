@@ -217,7 +217,7 @@ def handle(s, a):
     if cmd == "status":
         return dashboard.status(s, True, detail=getattr(a, "detail", None))
     if cmd == "idea":
-        return dashboard.idea(s, a.text)
+        return inbox.idea(s, a.text)
     if cmd == "inbox":
         return dashboard.decisions(s)
     if cmd == "ask":
@@ -266,32 +266,7 @@ def handle(s, a):
     if cmd == "follow-up":
         return jobs.follow_up(s, a.id, a.attempt, a.decision)
     if cmd == "cancel":
-        t = s.task(a.id)
-        with s.tx():
-            need(
-                not t["attempt_id"] or not hc.pending_refresh(s, t["attempt_id"]),
-                "Selesaikan pembaruan worker terlebih dahulu.",
-            )
-            need(
-                s.task(a.id)["revision"] == a.revision
-                and t["state"] not in ("done", "cancelled", "failed"),
-                "Revisi usang atau tugas selesai",
-            )
-            s.change(a.id, "cancelled", "Dibatalkan oleh pengguna")
-            s.sql(
-                "UPDATE decisions SET status='cancelled' WHERE task_id=? AND status='open'", (a.id,)
-            )
-            s.sql("UPDATE deliveries SET state='cancelled' WHERE target=?", (t["attempt_id"],))
-        if t["attempt_id"] and s.one(
-            "SELECT id FROM sessions WHERE id=? AND active", t["attempt_id"], optional=True
-        ):
-            session = s.binding(t["attempt_id"])
-            info = hc.active(s, session)
-            if info["status"]["state"] == "working":
-                hc.call("interrupt", session["terminal"])
-            elif info["status"]["state"] in ("idle", "done"):
-                hc.release(s, session["id"], True)
-        return s.task(a.id)
+        return jobs.cancel(s, a.id, a.revision)
     raise ValueError("Perintah tidak dikenal")
 
 

@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import changes, hc, jobs, reviews
+from . import changes, dependencies, hc, reviews
 from .common import clean, encode, need
 from .sources import read_snapshot
 
@@ -110,7 +110,7 @@ def preview(s, task_id, next_steps):
         not s.one("SELECT 1 FROM dependency_reviews WHERE task_id=?", task_id, optional=True),
         "Hasil dependensi sudah terikat.",
     )
-    jobs.dependency_results(s, task)
+    dependencies.dependency_results(s, task)
     paths, changed, digest = _workspace(s, task, old)
     context = _context(s, task_id)
     findings = []

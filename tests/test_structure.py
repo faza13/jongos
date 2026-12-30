@@ -6,31 +6,47 @@ import sys
 import unittest
 from collections import Counter
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def imports(node):
+def imports(node, package=()):
     if isinstance(node, ast.Import):
         for alias in node.names:
             if alias.name.startswith("ork."):
                 yield alias.name[4:]
-    elif isinstance(node, ast.ImportFrom):
-        if node.level == 1 and node.module:
-            yield node.module
-        elif (node.level == 1 and not node.module) or node.module == "ork":
-            yield from (alias.name for alias in node.names)
-        elif node.module and node.module.startswith("ork."):
-            yield node.module[4:]
+        return
+    if not isinstance(node, ast.ImportFrom):
+        return
+    parts = node.module.split(".") if node.module else []
+    if node.level:
+        base = [*package[: len(package) - node.level + 1], *parts]
+    elif parts and parts[0] == "ork":
+        base = parts[1:]
+    else:
+        return
+    if base:
+        yield ".".join(base)
+    for alias in node.names:
+        yield ".".join([*base, alias.name])
 
 
 def analyze(folder):
-    sources = {p.stem: p for p in folder.glob("*.py") if p.stem != "__init__"}
+    sources = {}
+    for path in folder.rglob("*.py"):
+        parts = path.relative_to(folder).with_suffix("").parts
+        if parts[-1] == "__init__":
+            if not path.read_bytes().strip():
+                continue
+            parts = parts[:-1]
+        sources[".".join(parts)] = path
     graph = {name: set() for name in sources}
     transactions = Counter()
     for name, path in sources.items():
+        package = path.relative_to(folder).parent.parts
         for node in ast.walk(ast.parse(path.read_bytes(), filename=str(path))):
-            graph[name].update(dep for dep in imports(node) if dep in sources)
+            graph[name].update(dep for dep in imports(node, package) if dep in sources)
             if (
                 isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
@@ -71,19 +87,44 @@ def summary(folder):
 class Structure(unittest.TestCase):
     def test_nested_imports_and_separate_cycles(self):
         tree = ast.parse("def run():\n from . import b\n from ork.c import get\n import ork.d")
-        self.assertEqual({d for node in ast.walk(tree) for d in imports(node)}, {"b", "c", "d"})
+        self.assertEqual(
+            {d for node in ast.walk(tree) for d in imports(node)}, {"b", "c", "c.get", "d"}
+        )
         graph = {"a": {"b"}, "b": {"a", "c"}, "c": {"d"}, "d": {"c"}, "e": {"a"}}
         self.assertEqual(cycles(graph), [("a", "b"), ("c", "d")])
+
+    def test_subpackage_imports(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "child").mkdir()
+            (root / "x.py").write_text("from ork.child import y as use")
+            (root / "child" / "y.py").write_text("def call():\n from ..x import work")
+            graph, _ = analyze(root)
+            self.assertEqual(cycles(graph), [("child.y", "x")])
 
     def test_existing_boundaries(self):
         graph, tx = analyze(ROOT / "ork")
         self.assertLessEqual({name for name, deps in graph.items() if "store" in deps}, {"cli"})
         self.assertFalse(graph["common"])
         self.assertLessEqual(graph["sources"], {"common"})
-        self.assertLessEqual(sum(map(len, cycles(graph))), 12)
+        self.assertEqual(cycles(graph), [])
+        self.assertFalse(
+            set(tx)
+            & {
+                "cli",
+                "mcp",
+                "dashboard",
+                "tasks",
+                "grants",
+                "dependencies",
+                "evidence",
+                "snapshots",
+                "review_records",
+            }
+        )
+        self.assertFalse(graph["evidence"] & {"verify", "jobs", "reviews", "qa_local"})
         self.assertLessEqual(tx["store"], 2)
         self.assertEqual(tx["reservations"], 1)
-        self.assertFalse(set(tx) & {"tasks", "grants"})
         self.assertFalse(graph["store"] & {"jobs", "scheduler", "testplan", "checkouts"})
         self.assertEqual(graph["database"], {"common"})
 

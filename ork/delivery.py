@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import quote
 
-from . import changes, conflicts, connectors, jobs, worktrees
+from . import changes, conflicts, connectors, evidence, worktrees
 from .common import clean, encode, need, slug
 from .sources import git_environment
 
@@ -104,7 +104,7 @@ def _destination(root, remote):
 
 def _review(s, task, root, base, entries):
     tid = task["id"]
-    result, payload = jobs._write_result(s, task)
+    result, payload = evidence._write_result(s, task)
     checkout = Path(result["checkout"])
     common = ("rev-parse", "--path-format=absolute", "--git-common-dir")
     need(
@@ -130,7 +130,7 @@ def _review(s, task, root, base, entries):
             "Hasil ditolak, dipulihkan atau berbeda dari penerapan.",
         )
 
-    # Ikat byte yang akan masuk indeks pada format bukti jobs._write_snapshot.
+    # Ikat byte yang akan masuk indeks pada format bukti snapshots._write_snapshot.
     parts = [encode([tid, task["attempt_id"], base, row["body"]])]
     edits = []
     for name in paths:
@@ -171,7 +171,7 @@ def _review(s, task, root, base, entries):
 
 
 def _snapshot(s, request, project, root):
-    group = jobs.write_group(s, request)
+    group = evidence.write_group(s, request)
     members = [t for t in group if t["project"] == project]
     need(members, "Tidak ada tugas tulis pada proyek dan permintaan ini.")
     need(all(t["state"] == "done" for t in group), "Tunggu review akhir semua tugas tulis.")

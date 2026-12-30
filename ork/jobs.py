@@ -1,31 +1,30 @@
 import hashlib
 import json
-from collections import deque
 from pathlib import Path
 
 from . import inbox, reviews
 from .common import clean, encode, need, now, slug
+from .dependencies import dependency_results
+from .evidence import _dependency_chain, _write_result, group_digest, require, write_group
+from .snapshots import _validate_evidence, _write_snapshot, checkout_changes
 from .sources import git
 
-
-def _validate_evidence(root, evidence, *, review=None):
-    for item in evidence:
-        rel = Path(item["path"])
-        path = root / rel
-        if review and not path.exists() and item["path"] in review["changed_files"]:
-            reviews.validate_deleted_line(review, item)
-            continue
-        need(
-            not rel.is_absolute()
-            and ".." not in rel.parts
-            and ".git" not in rel.parts
-            and path.resolve() == path
-            and path.is_file(),
-            "Bukti harus file relatif di dalam proyek. Catat perintah Git di checks, "
-            "gunakan evidence=[] untuk pemeriksaan tanpa file.",
-        )
-        with path.open("rb") as f:
-            need(any(n == item["line"] for n, _ in enumerate(f, 1)), "Baris bukti tidak ditemukan")
+__all__ = [
+    "Agent",
+    "_dependency_chain",
+    "_write_result",
+    "_write_snapshot",
+    "answer",
+    "cancel",
+    "checkout_changes",
+    "confirm_integration",
+    "dependency_results",
+    "follow_up",
+    "group_digest",
+    "review",
+    "review_dependency",
+    "write_group",
+]
 
 
 def _require_read_report(body):
@@ -205,9 +204,7 @@ class Agent:
                 "ACK atau SHA tidak cocok",
             )
             if outcome == "PASS":
-                from . import verify
-
-                verify.require(self.s, t)
+                require(self.s, t)
                 if t["mode"] == "write":
                     from .folders import snapshot
 
@@ -249,128 +246,6 @@ class Agent:
 
             drain(self.s)
         return {"recorded": report_id}
-
-
-def checkout_changes(s, task, root, base, paths):
-    project = s.project(task["project"])
-    if project["kind"] == "folder":
-        from .folders import verify_changes
-
-        return verify_changes(Path(project["root"]), root, base, paths)
-    from .worktrees import verify_changes
-
-    return verify_changes(root, base, paths)
-
-
-def _write_result(s, task, report_id=None):
-    from . import verify
-
-    result, payload = _write_snapshot(s, task, report_id)
-    verify.require(s, task)
-    reviews.require_pass(s, task, result, payload)
-    return result, payload
-
-
-def _write_snapshot(s, task, report_id=None):
-    """Verify and serialize one output in the existing integration digest format."""
-    row = s.one(
-        """SELECT a.id,a.root,a.base_sha,r.id report_id,r.body,g.paths,d.digest
-           FROM sessions a JOIN reports r ON r.attempt_id=a.id
-           JOIN grants g ON g.task_id=a.task_id AND g.checkout=a.root AND g.base_sha=a.base_sha
-           LEFT JOIN dependency_reviews d ON d.task_id=a.task_id
-           WHERE a.id=? AND a.task_id=?""",
-        task["attempt_id"],
-        task["id"],
-    )
-    need(report_id is None or row["report_id"] == report_id, "Laporan tidak cocok")
-    root = Path(row["root"])
-    body = json.loads(row["body"])
-    need(root.resolve() == root, "Folder kerja berubah")
-    need(
-        body["outcome"] == "PASS"
-        and body["checks"]
-        and all(c["result"] == "PASS" for c in body["checks"]),
-        "Tes worker belum lulus",
-    )
-    diff = checkout_changes(s, task, root, row["base_sha"], json.loads(row["paths"]))
-    need(
-        diff["ok"] and sorted(diff["changed_files"]) == sorted(body["changed_files"]),
-        "Diff tidak sesuai cakupan atau laporan",
-    )
-    from .folders import snapshot
-
-    submitted = s.one(
-        "SELECT value FROM metadata WHERE key=?", "submitted:" + row["report_id"], optional=True
-    )
-    need(
-        not submitted or submitted["value"] == snapshot(root),
-        "Isi salinan berubah sejak laporan. Tinjau ulang hasil.",
-    )
-    _validate_evidence(root, body["evidence"])
-    parts = [encode([task["id"], row["id"], row["base_sha"], row["body"]])]
-    for name in diff["changed_files"]:
-        path = root / name
-        contents = None
-        if path.exists():
-            with path.open("rb") as file:
-                contents = [path.stat().st_mode, hashlib.file_digest(file, "sha256").hexdigest()]
-        parts.append(encode([name, contents]))
-    payload = "".join(parts).encode()
-    if row["digest"] is not None:
-        need(
-            hashlib.sha256(payload).hexdigest() == row["digest"],
-            "Hasil dependensi berubah. Pulihkan salinan yang sudah diperiksa.",
-        )
-    return {
-        "task_id": task["id"],
-        "project": task["project"],
-        "report_id": row["report_id"],
-        "checkout": row["root"],
-        "base_sha": row["base_sha"],
-        "changed_files": body["changed_files"],
-        "read_only": True,
-    }, payload
-
-
-def _dependency_chain(s, task):
-    """Validate upstream states, including a cancellation after an intermediate review."""
-    direct = json.loads(task["depends"])
-    pending = deque(direct)
-    seen = set()
-    reviewed = []
-    while pending:
-        tid = pending.popleft()
-        if tid in seen:
-            continue
-        seen.add(tid)
-        dep = s.task(tid)
-        if dep["request_id"] != task["request_id"]:
-            need(dep["state"] == "done", "Tunggu dependensi")
-            continue
-        pinned = dep["mode"] == "write" and s.one(
-            "SELECT 1 FROM dependency_reviews WHERE task_id=?", tid, optional=True
-        )
-        need(dep["state"] == "done" or (dep["state"] == "review" and pinned), "Tunggu dependensi")
-        if pinned:
-            reviewed.append((dep, tid in direct))
-        pending.extend(json.loads(dep["depends"]))
-    return reviewed
-
-
-def dependency_results(s, task):
-    from . import verify
-
-    early = verify.reference(s, task)
-    if early:
-        return [early]
-    if task["state"] == "queued":
-        reviews.target(s, task)
-    results = []
-    for dep, direct in _dependency_chain(s, task):
-        result, _ = _write_result(s, dep)
-        if direct:
-            results.append(result)
-    return results
 
 
 def review_dependency(s, task_id, report_id, verdict):
@@ -441,9 +316,7 @@ def review(s, task_id, report_id, verdict):
     t = s.task(task_id)
     need(t["state"] == "review", "Laporan belum siap")
     if t["mode"] == "read":
-        from . import verify
-
-        verify.require(s, t)
+        require(s, t)
         _check_read(s, t, report_id)
     with s.tx():
         need(s.task(task_id)["revision"] == t["revision"], "Revisi berubah")
@@ -481,24 +354,6 @@ def follow_up(s, task_id, attempt_id, decision_id):
     return inbox.follow_up(s, task_id, attempt_id, decision_id)
 
 
-def write_group(s, request_id):
-    return s.rows(
-        "SELECT * FROM tasks WHERE request_id=? AND mode='write' AND state!='cancelled' ORDER BY id",
-        request_id,
-    )
-
-
-def group_digest(s, group, task_id=None, report_id=None):
-    hashvalue = hashlib.sha256()
-    for task in group:
-        need(task["state"] in ("review", "done"), "Tunggu semua laporan lintas repo")
-        # All same-request write dependencies are already included in this group.
-        _dependency_chain(s, task)
-        _, payload = _write_result(s, task, report_id if task["id"] == task_id else None)
-        hashvalue.update(payload)
-    return hashvalue.hexdigest()
-
-
 def confirm_integration(s, request_id, checks, revision=None, *, run_id=None):
     from .integration import latest, verify_sources
 
@@ -526,3 +381,33 @@ def confirm_integration(s, request_id, checks, revision=None, *, run_id=None):
             )
             s.event(None, "integration", request_id + " · " + checks, "lead", request_id=request_id)
     return {"request_id": request_id, "digest": digest}
+
+
+def cancel(s, task_id, revision):
+    from . import hc
+
+    with s.tx():
+        t = s.task(task_id)
+        need(
+            not t["attempt_id"] or not hc.pending_refresh(s, t["attempt_id"]),
+            "Selesaikan pembaruan worker terlebih dahulu.",
+        )
+        need(
+            t["revision"] == revision and t["state"] not in ("done", "cancelled", "failed"),
+            "Revisi usang atau tugas selesai",
+        )
+        s.change(task_id, "cancelled", "Dibatalkan oleh pengguna")
+        s.sql(
+            "UPDATE decisions SET status='cancelled' WHERE task_id=? AND status='open'", (task_id,)
+        )
+        s.sql("UPDATE deliveries SET state='cancelled' WHERE target=?", (t["attempt_id"],))
+    if t["attempt_id"] and s.one(
+        "SELECT id FROM sessions WHERE id=? AND active", t["attempt_id"], optional=True
+    ):
+        session = s.binding(t["attempt_id"])
+        info = hc.active(s, session)
+        if info["status"]["state"] == "working":
+            hc.call("interrupt", session["terminal"])
+        elif info["status"]["state"] in ("idle", "done"):
+            hc.release(s, session["id"], True)
+    return s.task(task_id)

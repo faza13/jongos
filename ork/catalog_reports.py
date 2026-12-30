@@ -8,7 +8,16 @@ from contextlib import contextmanager
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from . import catalog_data, discovery, graph, integration, jobs, probe_files, testplan
+from . import (
+    catalog_data,
+    discovery,
+    evidence,
+    graph,
+    integration,
+    probe_files,
+    snapshots,
+    testplan,
+)
 from .common import need, slug
 
 
@@ -225,15 +234,15 @@ def _versions(s, alias, task_id, request_id, paths):
         )
         grant = s.one("SELECT * FROM grants WHERE task_id=?", task_id)
         checkout = Path(grant["checkout"])
-        result = jobs.checkout_changes(
+        result = snapshots.checkout_changes(
             s, task, checkout, grant["base_sha"], json.loads(grant["paths"])
         )
         need(result["ok"], "Cakupan atau salinan berubah.")
         yield "checkout", {alias: checkout}, {alias: result["changed_files"]}
     else:
-        group = jobs.write_group(s, slug(request_id))
+        group = evidence.write_group(s, slug(request_id))
         need(any(t["project"] == alias for t in group), "Proyek tidak ada dalam kelompok.")
-        digest = jobs.group_digest(s, group)
+        digest = evidence.group_digest(s, group)
         with tempfile.TemporaryDirectory(dir=s.home) as directory:
             base = Path(directory)
             tasks = integration._assemble(s, group, base)
@@ -243,7 +252,8 @@ def _versions(s, alias, task_id, request_id, paths):
                 files.setdefault(t["project"], []).extend(t["files"])
             yield "integration", {a: base / a for a in files}, files
             need(
-                digest == jobs.group_digest(s, jobs.write_group(s, request_id)), "Kelompok berubah."
+                digest == evidence.group_digest(s, evidence.write_group(s, request_id)),
+                "Kelompok berubah.",
             )
 
 
