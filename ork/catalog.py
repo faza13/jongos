@@ -1,13 +1,44 @@
 """Project-scoped scenario approvals and read-only project catalog access."""
 
 import json
-import os
-import stat
-from fnmatch import fnmatchcase
 from pathlib import Path
 
-from . import discovery, graph
-from .common import clean, encode, need, slug
+from . import discovery, graph, testplan
+from .catalog_assignment import _index, _root, assignment
+from .catalog_data import (
+    _load,
+    _one,
+    _read,
+    _regression_tools,
+    _strings,
+    check_ref,
+    feature,
+    features,
+    listing,
+    mapped,
+    reviewed,
+    scenarios,
+)
+from .common import clean, encode, need, slug, unique_keys
+from .probe_files import is_unittest
+from .recurring_checks import _identity
+
+__all__ = [
+    "add_commands",
+    "approve",
+    "assignment",
+    "check_ref",
+    "draft",
+    "feature",
+    "features",
+    "handle",
+    "install",
+    "listing",
+    "mapped",
+    "register_mcp",
+    "reviewed",
+    "scenarios",
+]
 
 
 def install(s):
@@ -18,13 +49,6 @@ def install(s):
         AFTER INSERT ON events WHEN NEW.kind='project_removed'
         BEGIN UPDATE project_tools SET body='[]',revision=revision+1
         WHERE project=NEW.summary; END""")
-
-
-def _strings(values):
-    need(
-        isinstance(values, list) and len(values) <= 128, "Gunakan larik dengan maksimal 128 entri."
-    )
-    return [clean(value, 2000) for value in values]
 
 
 def _validate(tool):
@@ -46,8 +70,6 @@ def _validate(tool):
     argv = tool["argv"]
     clean(" ".join(argv), 8000)
     if "case" in tool:
-        from .probes import is_unittest
-
         need(
             ("--test-reporter=tap" in argv and "--test" in argv and Path(argv[0]).name == "node")
             or (is_unittest(argv) and "-v" in argv and tool["case"] in argv),
@@ -71,16 +93,7 @@ def _validate(tool):
         )
 
 
-def _load(s, alias):
-    s.project(alias)
-    row = s.one("SELECT * FROM project_tools WHERE project=?", alias, optional=True)
-    return row or {"revision": 0, "body": "[]"}
-
-
 def approve(s, alias, document, *, preview=False):
-    from . import testplan
-    from .recurring import _identity
-
     need(
         isinstance(document, dict)
         and set(document) == {"project", "revision", "tools"}
@@ -123,208 +136,6 @@ def approve(s, alias, document, *, preview=False):
         )
         s.event(None, "project_tools", f"{alias} · revisi {revision} · {len(tools)} alat")
     return listing(s, alias)
-
-
-def _regression_tools(s, alias):
-    from . import lab
-
-    return lab.reviewed(s, alias)
-
-
-def reviewed(s, alias):
-    from .recurring import _identity
-
-    row = _load(s, alias)
-    tools = json.loads(row["body"])
-    if tools:
-        need(row["identity"] == _identity(s, alias), "Lokasi alat berubah. Tinjau ulang proyek.")
-    result = [
-        dict(t, kind="command", tool_ref=f"{alias}:{t['id']}@{row['revision']}") for t in tools
-    ]
-    result.extend(_regression_tools(s, alias))
-    need(
-        len({t["id"] for t in result}) == len(result), "Periksa ID ganda pada katalog dan regresi."
-    )
-    return result
-
-
-def listing(s, alias):
-    row = _load(s, alias)
-    return {"project": alias, "revision": row["revision"], "tools": reviewed(s, alias)}
-
-
-def check_ref(s, alias, ref):
-    if isinstance(ref, str) and ref:
-        for item in reviewed(s, alias):
-            if item.get("tool_ref") == ref:
-                return item
-    raise ValueError("Alat berbeda proyek atau revisi. Baca ork catalog list dan perbarui rencana.")
-
-
-def scenarios(s, alias, job, paths):
-    chosen = []
-    for tool in reviewed(s, alias):
-        filters = tool.get("jobs", [])
-        if filters and job not in filters:
-            continue
-        patterns = tool.get("paths", [])
-        matches = sorted(
-            {path for path in paths or [] for pattern in patterns if fnmatchcase(path, pattern)}
-        )
-        if patterns and not matches:
-            continue
-        details = [f"Aturan {tool['tool_ref']}"]
-        if filters:
-            details.append(job)
-        if matches:
-            details.append(", ".join(matches[:5]))
-        scenario = {k: v for k, v in tool.items() if k not in ("jobs", "paths")}
-        chosen.append(dict(scenario, reason=" · ".join(details)))
-    return chosen
-
-
-def _read(root, name):
-    path = Path(root)
-    need(path.is_absolute() and ".." not in path.parts, "Root proyek tidak valid.")
-    try:
-        with graph._directory(path.parts) as fd:
-            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-            need(
-                stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
-                "Peta dan panduan harus berupa file biasa.",
-            )
-            data = graph._Scan().read(fd, name, info)
-            need(data is not None, "Berkas tidak terbaca atau melebihi 256 KiB.")
-            if name == discovery.SKILL:
-                clean(data, graph.MAX_FILE_BYTES)
-            return data
-    except FileNotFoundError:
-        return None
-
-
-def features(root):
-    from .workflow import _unique_keys
-
-    data = _read(root, discovery.FEATURES)
-    if data is None:
-        return []
-    try:
-        doc = json.loads(data, object_pairs_hook=_unique_keys)
-    except RecursionError:
-        raise ValueError("Peta terlalu dalam.") from None
-    need(
-        isinstance(doc, dict) and isinstance(doc.get("features"), list), "Gunakan daftar features."
-    )
-    for row in doc["features"]:
-        need(isinstance(row, dict), "Fitur tidak valid.")
-        slug(row.get("id"))
-        for field in ("goal", "role", "expected"):
-            clean(row.get(field), 2000)
-        for field in (
-            "entries",
-            "prerequisites",
-            "steps",
-            "limits",
-            "scenarios",
-            "data",
-            "selectors",
-        ):
-            _strings(row.setdefault(field, []))
-        for name in row["scenarios"]:
-            slug(name)
-        need(isinstance(row.get("sources"), list) and row["sources"], "Fitur memerlukan sumber.")
-        for ref in row["sources"]:
-            need(
-                isinstance(ref, dict)
-                and isinstance(ref.get("path"), str)
-                and not Path(ref["path"]).is_absolute()
-                and ".." not in Path(ref["path"]).parts
-                and type(ref.get("line")) is int
-                and ref["line"] > 0,
-                "Sumber perlu file relatif dan baris.",
-            )
-            if "test" in ref:
-                clean(ref["test"], 500)
-        clean(encode(row), 24000)
-    return doc["features"]
-
-
-def _one(items, feature_id):
-    matches = [f for f in items if f["id"] == slug(feature_id)]
-    need(len(matches) == 1, "ID fitur tidak ada atau ganda. Periksa ork catalog audit.")
-    return matches[0]
-
-
-def feature(root, feature_id):
-    return _one(features(root), feature_id)
-
-
-def mapped(s, alias, root):
-    from . import lab
-
-    items = features(root)
-    for test in lab.regressions(s, alias):
-        for item in items:
-            if item["id"] == test["feature_id"]:
-                if test["scenario_id"] not in item["scenarios"]:
-                    item["scenarios"].append(test["scenario_id"])
-                item.setdefault("regressions", []).append(test)
-    return items
-
-
-def _root(s, task):
-    if task["attempt_id"]:
-        return Path(s.one("SELECT root FROM sessions WHERE id=?", task["attempt_id"])["root"])
-    grant = s.one("SELECT checkout FROM grants WHERE task_id=?", task["id"], optional=True)
-    return Path(grant["checkout"] if grant else s.project(task["project"])["root"])
-
-
-def _index(items):
-    return [
-        {
-            "id": f["id"],
-            "goal": f["goal"],
-            "scenarios": f["scenarios"],
-            "draft": f.get("draft", False),
-        }
-        for f in items
-    ]
-
-
-def assignment(s, task):
-    from . import testplan
-    from .profiles import assigned
-
-    alias = task["project"]
-    profile = assigned(s, task["id"]) or {}
-    result = {"project": alias, "tools": [], "features": []}
-    try:
-        current = listing(s, alias)
-        refs = profile.get("tools", [])
-        pinned = (testplan.plan(s, task["id"]) or {}).get("scenarios", [])
-        required_refs = {t["tool_ref"] for t in pinned if t.get("tool_ref")}
-        if not set(refs).union(required_refs).issubset(t["tool_ref"] for t in current["tools"]):
-            result["warning"] = "Versi alat berubah. Tinjau rencana dan buat tugas baru."
-            return result
-        result["revision"] = current["revision"]
-        result["tools"] = [
-            {
-                k: v
-                for k, v in t.items()
-                if k in ("id", "tool_ref", "feature", "expected", "required")
-            }
-            for t in current["tools"]
-            if not refs or t["tool_ref"] in refs or t["tool_ref"] in required_refs
-        ]
-        root = _root(s, task)
-        items = mapped(s, alias, root)
-        selected = {c["id"] for c in pinned}
-        items.sort(key=lambda item: not selected.intersection(item["scenarios"]))
-        result["features"] = _index(items)[:50]
-        result["skill"] = discovery.SKILL if _read(root, discovery.SKILL) is not None else None
-    except (OSError, ValueError) as exc:
-        result["warning"] = str(exc)
-    return result
 
 
 def draft(s, alias, root):
@@ -451,15 +262,13 @@ def _query(s, project, action, task_id=None, feature_id=None):
 
 
 def handle(s, a):
-    from . import catalog_reports, workflow
+    from . import catalog_reports
 
     if a.action == "approve":
         return approve(
             s,
             a.project,
-            json.loads(
-                Path(a.file).read_text(encoding="utf-8"), object_pairs_hook=workflow._unique_keys
-            ),
+            json.loads(Path(a.file).read_text(encoding="utf-8"), object_pairs_hook=unique_keys),
             preview=a.preview,
         )
     if a.action == "impact":

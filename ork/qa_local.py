@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import folders, integration, jobs, probes, qa, testplan, verify
+from . import browser, folders, integration, jobs, probes, qa_plan, testplan, verify
 from .common import clean, need, slug
 from .sources import git_environment
 
@@ -39,7 +39,7 @@ def _refinement(s, tid, previous, plan):
     """Only refine table targeting before the first assertion ever ran."""
     if previous is None:
         return None
-    qa._validate(previous)
+    qa_plan._validate(previous)
     name = "qa-" + testplan.digest(previous)
     rows = s.rows(
         "SELECT body FROM verification_runs WHERE task_id=? AND scenario=? ORDER BY rowid",
@@ -112,7 +112,7 @@ def _server(config, root, origin, build, plan):
                         "Server QA berhenti. " + probes.safe(output.read().decode(errors="replace"))
                     )
                 try:
-                    qa.preflight(plan, build)
+                    browser.preflight(plan, build)
                     break
                 except ValueError:
                     if time.monotonic() >= deadline:
@@ -170,7 +170,7 @@ def run(s, tid, plan, config, previous=None):
         "Isi argv server uji dengan larik argumen.",
     )
     clean(" ".join(config["argv"]))
-    origin, _, _ = qa._validate(plan)
+    origin, _, _ = qa_plan._validate(plan)
     need(urlsplit(origin).port, "Periksa port server uji.")
     rules = [c for c in selected["scenarios"] if c["kind"] == "qa"]
     if rules:

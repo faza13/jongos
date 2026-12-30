@@ -1,6 +1,5 @@
 """Operator-approved local reproductions, regression cases and API measurements."""
 
-import hashlib
 import http.client
 import json
 import os
@@ -11,26 +10,22 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import changes, folders, lab_runtime, probes, workflow, worktrees
-from .common import clean, encode, need, now, slug, uid
+from . import catalog_data, changes, folders, lab_runtime, probe_files, testplan, worktrees
+from .common import clean, encode, need, now, slug, uid, unique_keys
+from .lab_data import _digest, _get, _identity, regressions, reviewed
 
-
-def _digest(obj):
-    return hashlib.sha256(encode(obj).encode()).hexdigest()
-
-
-def _identity(s, project):
-    from .recurring import _identity as project_identity
-
-    removed = s.one(
-        "SELECT max(id) AS id FROM events WHERE kind='project_removed' AND summary=?", project
-    )
-    return _digest([project_identity(s, project), removed["id"]])
-
-
-def _get(s, key):
-    row = s.one("SELECT value FROM metadata WHERE key=?", key)
-    return json.loads(row["value"])
+__all__ = [
+    "add_commands",
+    "add_mcp",
+    "draft",
+    "handle",
+    "history",
+    "regressions",
+    "review",
+    "reviewed",
+    "run",
+    "verify",
+]
 
 
 def _load(s, run_id):
@@ -154,13 +149,11 @@ def _copy(root, base, edits, dest):
 
 
 def draft(s, task_id, feature_id, report, scenario_id=None):
-    from . import catalog
-
     task = s.task(slug(task_id))
     root, base, edits = _source(s, task, False)
     if task["mode"] == "write":
         root = Path(s.one("SELECT checkout FROM grants WHERE task_id=?", task_id)["checkout"])
-    feature = catalog.feature(root, slug(feature_id))
+    feature = catalog_data.feature(root, slug(feature_id))
     ids = list(feature["scenarios"]) + [
         item["scenario_id"]
         for item in regressions(s, task["project"])
@@ -217,7 +210,7 @@ def run(s, task_id, plan, *, base_only=False, checkout=None, repeat=None, verify
         root = checkout or data / "app"
         if checkout is None:
             _copy(*source, root)
-        result["build"] = probes.fingerprint(root)
+        result["build"] = probe_files.fingerprint(root)
         if repeat:
             prior, _ = _load(s, repeat)
             need(
@@ -305,10 +298,10 @@ def review(s, run_id, kind, criterion, *, fixed=None, test_path=None):
         need(not fixed and not test_path, "Koreksi data atau pemeriksaan lalu ulangi tes.")
     with s.tx():
         if kind == "application":
-            from . import catalog, testplan
-
             alias = record["project"]
-            existing = [item["id"] for item in catalog.reviewed(s, alias) if item["kind"] != "lab"]
+            existing = [
+                item["id"] for item in catalog_data.reviewed(s, alias) if item["kind"] != "lab"
+            ]
             existing.extend(item["id"] for item in testplan._rules(s, alias)["rules"])
             need(
                 plan["scenario_id"] not in existing, "ID telah dipakai oleh alat atau aturan lain."
@@ -316,41 +309,6 @@ def review(s, run_id, kind, criterion, *, fixed=None, test_path=None):
         s.sql("INSERT INTO metadata VALUES(?,?)", ("lab-review:" + run_id, encode(record)))
         s.event(failure["task_id"], "lab_review", f"{plan['scenario_id']} · {kind}", detail=record)
     return record
-
-
-def regressions(s, project):
-    rows = s.rows(
-        "SELECT value FROM metadata WHERE key GLOB 'lab-review:*' AND json_extract(value,'$.project')=? ORDER BY rowid",
-        project,
-    )
-    cases = {}
-    identity = _identity(s, project) if rows else None
-    for row in rows:
-        item = json.loads(row["value"])
-        if item["kind"] == "application" and item["identity"] == identity:
-            cases[item["scenario_id"]] = item
-    return list(cases.values())
-
-
-def reviewed(s, project):
-    result = []
-    for item in regressions(s, project):
-        record = _get(s, "lab:" + item["run_id"])
-        plan = record["plan"]
-        result.append(
-            {
-                "kind": "lab",
-                "id": item["scenario_id"],
-                "feature": item["feature_id"],
-                "tool_ref": "lab." + item["run_id"],
-                "expected": plan["steps"][-1]["expect"],
-                "required": False,
-                "paths": item["paths"],
-                "jobs": [],
-                "timeout": plan.get("timeout", 30),
-            }
-        )
-    return result
 
 
 def verify(s, task_id, scenario_id, checkout_path, *, tool_ref, verify_run_id=None):
@@ -434,9 +392,7 @@ def handle(s, a):
                 s, previous["task_id"], plan, base_only=previous["base_only"], repeat=a.run_id
             )
         plan = lab_runtime.validate(
-            json.loads(
-                Path(a.plan).read_text(encoding="utf-8"), object_pairs_hook=workflow._unique_keys
-            )
+            json.loads(Path(a.plan).read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
         )
         if a.action == "run":
             return run(s, a.task, plan, base_only=a.base)

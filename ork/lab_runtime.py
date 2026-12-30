@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager, suppress
 
 from .common import clean, encode, need, slug
-from .probes import safe
+from .probe_files import safe
 
 
 def validate(plan):

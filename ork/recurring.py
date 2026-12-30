@@ -3,10 +3,23 @@
 import json
 import time
 from datetime import UTC, datetime
-from pathlib import Path
 
 from . import scheduler
 from .common import clean, encode, need, slug, uid
+from .recurring_checks import _check, _identity, verify_project
+
+__all__ = [
+    "add_commands",
+    "create",
+    "due",
+    "handle",
+    "history",
+    "install",
+    "pause",
+    "schedules",
+    "tick",
+    "verify_project",
+]
 
 
 def install(s):
@@ -104,38 +117,6 @@ def _get(s, name):
     row = s.one("SELECT * FROM recurring WHERE name=?", slug(name), optional=True)
     need(row, "Jadwal tidak ditemukan. Periksa ork recurring list.")
     return row
-
-
-def _identity(s, project):
-    ref = s.project(project)
-    root = Path(ref["root"])
-    need(root.is_dir() and root.resolve() == root, "Lokasi proyek berubah.")
-    parts = [root] if ref["kind"] == "folder" else [root, root / ".git"]
-    keys = []
-    for path in parts:
-        need(not path.is_symlink(), "Lokasi proyek berubah.")
-        st = path.stat()
-        keys.append((st.st_dev, st.st_ino))
-    return encode([ref, keys])
-
-
-def _check(s, row):
-    try:
-        current = _identity(s, row["project"])
-    except (OSError, RuntimeError):
-        current = None
-    need(current == row["identity"], "Proyek berubah. Periksa folder asal dan jadwal berkala.")
-
-
-def verify_project(s, task_id):
-    row = s.one(
-        """SELECT r.project,r.identity FROM recurring_runs u JOIN recurring r USING(name)
-           WHERE u.task_id=?""",
-        task_id,
-        optional=True,
-    )
-    if row:
-        _check(s, row)
 
 
 def create(s, name, project, brief, every_minutes, start=None, *, catalog=False):

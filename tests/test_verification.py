@@ -443,7 +443,7 @@ class Verification(Base):
 
     def test_unplanned_qa_failure_cannot_hide_behind_declared_pass(self):
         tid = self.start()
-        with patch("ork.qa.preflight"), patch.dict(sys.modules, {"playwright": None}):
+        with patch("ork.browser.preflight"), patch.dict(sys.modules, {"playwright": None}):
             check = qa.run(self.s, tid, browser_rule("http://127.0.0.1:8000/")["plan"])
         self.assertEqual(check["state"], "FAIL")
         with self.assertRaises(ValueError):

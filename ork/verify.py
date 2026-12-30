@@ -8,8 +8,9 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import catalog, jobs, probes, testplan, worktrees
-from .common import clean, encode, need, now, slug, uid
+from . import browser as browser_engine
+from . import catalog_data, jobs, probes, testplan, worktrees
+from .common import clean, encode, need, now, slug, uid, unique_keys
 from .testplan import plan
 
 INVALID = (OSError, ValueError, subprocess.SubprocessError)
@@ -216,7 +217,7 @@ def _begin(
             )
         item = extra or _find(selected, scenario_id)
         if item.get("tool_ref"):
-            catalog.check_ref(s, owner["project"], item["tool_ref"])
+            catalog_data.check_ref(s, owner["project"], item["tool_ref"])
         if link:
             need(item["kind"] == "qa", "Hanya skenario QA pemilik perubahan.")
             reference(s, actor)
@@ -297,7 +298,7 @@ def _intact(s, record, current):
         need(qa and all(record.get(k) == v for k, v in qa.items()), "Percobaan QA berubah.")
         reference(s, s.task(qa["qa_task_id"]))
     if record.get("tool_ref"):
-        catalog.check_ref(s, record["project"], record["tool_ref"])
+        catalog_data.check_ref(s, record["project"], record["tool_ref"])
     if record["kind"] == "qa" and record["state"] == "PASS" and record["mode"] != "manual":
         expected_build = current["content_hash"]
         if server := record.get("server"):
@@ -325,7 +326,6 @@ def _intact(s, record, current):
 
 
 def _finish(s, record, started):
-    from . import qa
 
     tid = record["task_id"]
     with s.tx():
@@ -348,7 +348,7 @@ def _finish(s, record, started):
             folder = Path(tempfile.mkdtemp(prefix="evidence-", dir=s.home))
             report = folder / "report.json"
             record["report_path"] = str(report)
-            qa._save(report, encode(record).encode())
+            browser_engine._save(report, encode(record).encode())
             names = [str(report), *record.get("screenshots", [])]
             if record.get("lab_report"):
                 names.append(record["lab_report"])
@@ -397,7 +397,6 @@ def browser(s, task, browser_plan):
         testplan._rule(extra)
         ready = None
         if not link and not _latest(s, tid, name, manual=False):
-            from . import qa
 
             need(
                 selected
@@ -411,7 +410,7 @@ def browser(s, task, browser_plan):
             )
             # Keep HEAD outside the transaction but bind its response to this exact input.
             initial = _input(s, task, selected)
-            qa.preflight(browser_plan, initial["content_hash"])
+            browser_engine.preflight(browser_plan, initial["content_hash"])
 
             def ready(owner, current):
                 need(
@@ -699,7 +698,7 @@ def _related(result):
 
 
 def status(s, task_id, compare=None):
-    from . import integration, lab, qa
+    from . import integration, lab
 
     link = testplan.qa_owner(s, task_id)
     task = s.task(link["owner"] if link else _review_owner(s, task_id))
@@ -734,7 +733,7 @@ def status(s, task_id, compare=None):
         runs=runs,
         repairs=repairs(s, tid),
         lab=lab.history(s, tid, details=True),
-        browser=qa.history(s, tid),
+        browser=browser_engine.history(s, tid),
         integration=combined,
     )
     runs.extend(_related(result))
@@ -888,12 +887,11 @@ def add_commands(commands):
 
 
 def handle(s, a):
-    from . import workflow
     from .identity import job_for
 
     if a.action == "rules":
         rules = json.loads(
-            Path(a.file).read_text(encoding="utf-8"), object_pairs_hook=workflow._unique_keys
+            Path(a.file).read_text(encoding="utf-8"), object_pairs_hook=unique_keys
         )
         return testplan.approve(s, a.project, rules, preview=a.preview)
     if a.action == "preview":

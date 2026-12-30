@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from . import budgets, hc, models, usage
+from . import budget_usage, models, terminal_identity, usage
 from .common import encode, now
 
 COUNTS = (
@@ -32,18 +32,22 @@ def _verified(s, sessions):
             return False
         try:
             result = subprocess.run(
-                [hc.HC, "get", a["terminal"]],
+                [terminal_identity.HC, "get", a["terminal"]],
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 timeout=0.5,
                 check=True,
             )
-            return hc.verified(s, a, json.loads(result.stdout))
+            return terminal_identity.verified(s, a, json.loads(result.stdout))
         except (OSError, subprocess.SubprocessError, ValueError, AttributeError, RecursionError):
             return False
 
     # Usage, rollout paths and process measurements are specific to Codex.
-    sessions = [dict(a, provider="codex") for a in sessions if hc.session_provider(s, a) == "codex"]
+    sessions = [
+        dict(a, provider="codex")
+        for a in sessions
+        if terminal_identity.session_provider(s, a) == "codex"
+    ]
     with ThreadPoolExecutor(max_workers=6) as pool:
         for session, valid in zip(sessions, pool.map(probe, sessions), strict=True):
             if valid:
@@ -259,7 +263,7 @@ def snapshot(s):
         )
     return {
         "total_tokens": s.one("SELECT SUM(tokens) AS n FROM usage_totals")["n"],
-        "budgets": budgets.usage(s),
+        "budgets": budget_usage.usage(s),
         "active_tokens": sum(totals) if totals else None,
         "measured": len(totals),
         "active": len(sessions),

@@ -107,7 +107,7 @@ class LocalQA(Base):
             report.update(build_changed=True, build_id=None)
             report["steps"].append({"action": "open", "state": "FAIL", "actual": "Tanpa build"})
 
-        with patch("ork.qa.preflight"), patch("ork.qa._browse", side_effect=no_build):
+        with patch("ork.browser.preflight"), patch("ork.browser._browse", side_effect=no_build):
             failed = qa.run(self.s, self.tid, self.previous)
         self.assertEqual(failed["state"], "FAIL")
         self.assertTrue(verify.status(self.s, self.tid)["blockers"])
@@ -134,7 +134,7 @@ class LocalQA(Base):
         )
 
     def test_single_task_retry_cannot_replace_failed_server_run_even_in_old_history(self):
-        with patch("ork.qa._browse", return_value="Browser tidak tersedia"):
+        with patch("ork.browser._browse", return_value="Browser tidak tersedia"):
             failed = qa_local.run(self.s, self.tid, self.plan, self.config)
         self.assertEqual(failed["state"], "ERROR")
         with self.assertRaisesRegex(ValueError, "--server"):
@@ -143,7 +143,7 @@ class LocalQA(Base):
         # Simulasikan versi lama yang masih menerima PASS satu tugas sesudah uji gabungan.
         with (
             patch("ork.verify._last_server", return_value=None),
-            patch("ork.qa._browse", side_effect=self.fake_pass),
+            patch("ork.browser._browse", side_effect=self.fake_pass),
         ):
             result = qa.run(self.s, self.tid, self.plan)
         self.assertEqual(result["state"], "PASS")
@@ -153,7 +153,7 @@ class LocalQA(Base):
         self.assertFalse(verify.qa_recheck_complete(self.s, self.tid))
         with self.assertRaises(ValueError):
             verify.require(self.s, self.s.task(self.tid))
-        with patch("ork.qa._browse", side_effect=self.fake_pass):
+        with patch("ork.browser._browse", side_effect=self.fake_pass):
             self.assertEqual(
                 qa_local.run(self.s, self.tid, self.plan, self.config)["state"], "PASS"
             )
@@ -188,7 +188,7 @@ class LocalQA(Base):
             self.assertIn("--server", criterion["retry"])
             self.fake_pass(plan, report)
 
-        with patch("ork.qa._browse", side_effect=observe):
+        with patch("ork.browser._browse", side_effect=observe):
             measured = qa_local.run(self.s, tid, self.plan, config)
         self.assertEqual(measured["state"], "PASS")
         with self.assertRaisesRegex(ValueError, "--server"):
@@ -198,8 +198,8 @@ class LocalQA(Base):
         self.assertEqual(len(verify.status(self.s, tid)["runs"]), 1)
 
     def test_only_existing_server_scenario_can_repeat_after_report_without_changing_decisions(self):
-        with patch("ork.qa._browse", side_effect=self.fake_pass):
-            with patch("ork.qa.preflight"):
+        with patch("ork.browser._browse", side_effect=self.fake_pass):
+            with patch("ork.browser.preflight"):
                 qa.run(self.s, self.tid, self.previous)
             qa_local.run(self.s, self.tid, self.plan, self.config)
             self.submit()

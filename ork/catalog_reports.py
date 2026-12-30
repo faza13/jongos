@@ -8,23 +8,25 @@ from contextlib import contextmanager
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from . import catalog, discovery, graph, integration, jobs, testplan
+from . import catalog_data, discovery, graph, integration, jobs, probe_files, testplan
 from .common import need, slug
 
 
 def _known(s, alias):
-    return {t["id"]: t for t in [*catalog.reviewed(s, alias), *testplan._rules(s, alias)["rules"]]}
+    return {
+        t["id"]: t for t in [*catalog_data.reviewed(s, alias), *testplan._rules(s, alias)["rules"]]
+    }
 
 
 def _passed(s, run):
     # Historical audits can outlive the checkout. Require the stored evidence, not a live worker.
-    from . import probes
-
     artifacts = run.get("artifacts") or {}
     if not run.get("finished_at") or run.get("report_path") not in artifacts:
         return False
     try:
-        return all(probes.artifact(s.home, path) == digest for path, digest in artifacts.items())
+        return all(
+            probe_files.artifact(s.home, path) == digest for path, digest in artifacts.items()
+        )
     except (OSError, ValueError):
         return False
 
@@ -65,7 +67,7 @@ def _selector(selector, sources):
 
 
 def _skill_issues(root, sources, items, current):
-    content = catalog._read(root, discovery.SKILL)
+    content = catalog_data._read(root, discovery.SKILL)
     if content is None:
         return [{"kind": "missing_skill", "value": discovery.SKILL}]
     issues = []
@@ -85,7 +87,7 @@ def _skill_issues(root, sources, items, current):
 
 def audit(s, alias, root):
     report, sources = discovery.scan(root)
-    items = catalog.mapped(s, alias, root)
+    items = catalog_data.mapped(s, alias, root)
     current = _known(s, alias)
     evidence = _latest(s, alias)
     issues = _skill_issues(root, sources, items, current)
@@ -271,7 +273,7 @@ def impact(s, alias, *, task_id=None, request_id=None, paths=None, projects=None
         suggested = {}
         wider = []
         for project in scope:
-            items = catalog.mapped(s, project, roots.get(project, s.project(project)["root"]))
+            items = catalog_data.mapped(s, project, roots.get(project, s.project(project)["root"]))
             tools = _known(s, project)
             wider.extend({"project": project, "id": name} for name in tools)
             locations = [row for row in related if row["project"] == project]

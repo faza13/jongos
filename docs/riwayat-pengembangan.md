@@ -26,6 +26,18 @@ satu transaksi untuk mengganti penugasan dan menyimpan konteksnya.
 [Uji struktur dan transaksi](verification.md#regresi-arsitektur-lokal)
 memeriksa batas impor dan hasil saat penulisan gagal.
 
+### Batas impor antarmodul
+
+[Antrean](../ork/queue_dispatch.py) menerima fungsi peluncuran worker dari
+pemanggil. Pemeriksaan identitas terminal, batas worker dan pemakaian
+anggaran bisa berjalan tanpa mengimpor peluncur. Inspeksi dan pemulihan
+diff berbagi [operasi berkas](../ork/diff_files.py).
+
+Pembacaan katalog, hasil lab dan validasi rencana QA terpisah dari
+eksekusi. [Mesin browser](../ork/browser.py) menerima tugas yang sudah
+dipilih. Perintah `ork qa` tetap memilih alur langsung, verifikasi tugas
+atau tes gabungan dengan server lokal.
+
 ### Deteksi versi MCP pada Claudia dan worker
 
 Dua proses dengan label `mp4` yang sama bisa menjalankan kode berbeda.

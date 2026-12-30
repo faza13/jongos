@@ -59,9 +59,9 @@ def reserve(s, tid, revision, *, paths=None):
     project = s.project(task["project"])
     plain = project["kind"] == "folder"
     folder = Path(project["root"])
-    from . import recurring
+    from . import recurring_checks
 
-    recurring.verify_project(s, tid)
+    recurring_checks.verify_project(s, tid)
     sha = s.project_base(task["project"])
     baseline = None
     if task["mode"] == "read":
@@ -94,10 +94,10 @@ def reserve(s, tid, revision, *, paths=None):
 def reserve_worker(s, task, revision, folder, sha, baseline, brief):
     """Shared capacity, dependency and write guards for fresh and resumed work."""
     need(s.db.in_transaction, "Reservasi memerlukan transaksi")
-    from . import models, recurring
+    from . import models, recurring_checks
 
     tid = task["id"]
-    recurring.verify_project(s, tid)
+    recurring_checks.verify_project(s, tid)
     _check_ready(s, task, revision)
     model = models.selection(s, tid)
     if task["mode"] == "write":

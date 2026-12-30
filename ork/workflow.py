@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import checkouts, conflicts, jobs, limits, models, profiles, scheduler, testplan, worktrees
 from .common import clean, encode, need, scoped_paths, slug, uid
+from .common import unique_keys as _unique_keys
 from .identity import job_for
 
 # Stage ID, job, brief and direct parents. Only the operator supplies file scopes.
@@ -100,12 +101,6 @@ def add_commands(commands):
     p.add_argument("task_id")
     p.add_argument("revision", type=int)
     p.add_argument("reason")
-
-
-def _unique_keys(pairs):
-    obj = dict(pairs)
-    need(len(obj) == len(pairs), "Hapus kunci ganda dalam objek JSON")
-    return obj
 
 
 def _read(file, text=None):

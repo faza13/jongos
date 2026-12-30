@@ -9,7 +9,7 @@ from threading import Thread
 from types import SimpleNamespace
 
 from . import changes, checkouts, conflicts, folders, jobs, scheduler, workflow, worktrees
-from .common import clean, encode, need, now, slug, uid
+from .common import clean, encode, need, now, slug, uid, unique_keys
 
 
 def add_commands(commands):
@@ -43,7 +43,7 @@ def handle(s, a):
     if a.action == "retest":
         return retest(s, a.request, a.run_id)
     plan = json.loads(
-        Path(a.plan).read_text(encoding="utf-8"), object_pairs_hook=workflow._unique_keys
+        Path(a.plan).read_text(encoding="utf-8"), object_pairs_hook=unique_keys
     )
     return run(s, a.request, plan, timeout=a.timeout, max_repairs=a.max_repairs)
 
@@ -119,9 +119,9 @@ def _assemble(s, group, base, *, pending_qa=None):
 
 
 def _execute(base, project, argv, timeout):
-    from . import probes
+    from . import probe_files
 
-    result = probes.command(
+    result = probe_files.command(
         base / project,
         {"argv": argv, "timeout": timeout},
         environment={"ORK_INTEGRATION_ROOT": str(base)},

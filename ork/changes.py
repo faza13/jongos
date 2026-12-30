@@ -1,21 +1,28 @@
 """Review a write grant and publish one explicitly selected snapshot."""
 
 import ctypes
-import difflib
-import errno
 import hashlib
 import json
 import os
 import shutil
-import stat
 import sys
 import tempfile
 from contextlib import ExitStack, contextmanager, nullcontext
-from dataclasses import dataclass
 from pathlib import Path
 
 from . import conflicts, folders, jobs, worktrees
 from .common import encode, need, slug
+from .diff_files import (
+    _check_head,
+    _describe,
+    _directory,
+    _Edit,
+    _File,
+    _file,
+    _read,
+    _remove_empty,
+    _remove_installed,
+)
 from .sources import _plain_root
 
 
@@ -40,53 +47,6 @@ def add_commands(commands):
     )
     action.add_argument("--restore", metavar="FINGERPRINT", help="Konfirmasi pemulihan")
     action.add_argument("--reject", metavar="FINGERPRINT", help="Tolak tanpa mengubah sumber")
-
-
-@dataclass(frozen=True)
-class _File:
-    mode: int
-    data: bytes
-
-    def digest(self):
-        return hashlib.sha256(self.data).hexdigest()
-
-
-@dataclass(frozen=True)
-class _Edit:
-    path: str
-    before: _File | None
-    after: _File | None
-
-
-def _read(path, *, parent=None, links=1):
-    try:
-        info = os.stat(path, dir_fd=parent, follow_symlinks=False)
-    except FileNotFoundError:
-        return None
-    need(
-        stat.S_ISREG(info.st_mode)
-        and info.st_nlink == links
-        and stat.S_IMODE(info.st_mode) <= 0o777,
-        "Gunakan file biasa tanpa tautan atau izin khusus.",
-    )
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
-    with os.fdopen(fd, "rb") as stream:
-        need(os.path.samestat(info, os.fstat(fd)), "File berubah saat dibaca. Muat ulang diff.")
-        return _File(stat.S_IMODE(info.st_mode), stream.read())
-
-
-def _file(root, name, *, links=1):
-    path = root / name
-    try:
-        worktrees._mode(path)
-    except ValueError as exc:
-        raise ValueError(
-            "Periksa jalur file. Semua folder induk harus bebas tautan simbolik."
-        ) from exc
-    for parent in Path(name).parents:
-        if parent != Path("."):
-            need(not os.path.lexists(root / parent / ".git"), "Jangan ubah repo Git bersarang.")
-    return _read(path, links=links)
 
 
 def _git_source(root, checkout, base, violations):
@@ -131,44 +91,6 @@ def _git_edit(root, entries, edit):
             permissions = (before.mode & ~0o111) | (after.mode & (before.mode >> 2) & 0o111)
         edit = _Edit(name, before, _File(permissions, after.data))
     return edit
-
-
-def _describe(edit):
-    name, old, new = edit.path, edit.before, edit.after
-    item = {
-        "path": name,
-        "status": "added" if old is None else "deleted" if new is None else "modified",
-        "violations": [],
-        "diff": "",
-        "binary": False,
-        "truncated": False,
-    }
-    for key, file in (("before", old), ("after", new)):
-        item[key] = (
-            {"mode": f"{file.mode:04o}", "size": len(file.data), "sha256": file.digest()}
-            if file
-            else None
-        )
-    a, b = old.data if old else b"", new.data if new else b""
-    if b"\0" in a or b"\0" in b:
-        item["binary"] = True
-    elif len(a) + len(b) > 256 * 1024:
-        item["truncated"] = True
-    else:
-        try:
-            lines = difflib.unified_diff(
-                a.decode().splitlines(keepends=True),
-                b.decode().splitlines(keepends=True),
-                f"a/{name}" if old else "/dev/null",
-                f"b/{name}" if new else "/dev/null",
-            )
-            item["diff"] = "".join(
-                line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
-                for line in lines
-            )
-        except UnicodeDecodeError:
-            item["binary"] = True
-    return item
 
 
 def _integration(s, task, payload, view):
@@ -335,12 +257,6 @@ def _selection(s, tid, together):
     return combined, root, edits, pins, parts
 
 
-def _directory(stack, path, parent=None):
-    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
-    stack.callback(os.close, fd)
-    return fd
-
-
 def _rename_directory(backup_fd, parent, part):
     """Publish one empty directory. Plain rename could replace an existing directory."""
     libc = ctypes.CDLL(None, use_errno=True)
@@ -377,15 +293,6 @@ def _create_directory(handles, backup_fd, parent, name, created, journal):
         "Direktori berubah saat penerapan.",
     )
     return child
-
-
-def _remove_installed(parent, leaf, staged, expected):
-    need(
-        os.path.samestat(staged.stat(), os.stat(leaf, dir_fd=parent, follow_symlinks=False))
-        and _read(leaf, parent=parent, links=2) == expected,
-        "File berubah saat pemulihan.",
-    )
-    os.unlink(leaf, dir_fd=parent)
 
 
 @contextmanager
@@ -509,38 +416,6 @@ def publish_files(root, edits, *, backup=None):
             raise ValueError(f"Hasil sudah diterapkan. Periksa sisa cadangan di {backup}.") from exc
 
 
-def _remove_empty(root, created, *, strict=False):
-    for name, device, inode in reversed(created):
-        try:
-            with ExitStack() as stack:
-                parent = _directory(stack, root)
-                *parts, leaf = name.split("/")
-                for part in parts:
-                    parent = _directory(stack, part, parent)
-                info = os.stat(leaf, dir_fd=parent, follow_symlinks=False)
-                if (info.st_dev, info.st_ino) == (device, inode):
-                    os.rmdir(leaf, dir_fd=parent)
-        except OSError as exc:
-            if strict and exc.errno not in (errno.ENOENT, errno.ENOTEMPTY, errno.EEXIST):
-                raise
-
-
-def _checkpoint(s, token, edits):
-    for edit in edits:
-        before, after = edit.before, edit.after
-        s.sql(
-            "INSERT INTO checkpoints VALUES(?,?,?,?,?,?)",
-            (
-                token,
-                edit.path,
-                before.data if before else None,
-                before.mode if before else None,
-                after.digest() if after else None,
-                after.mode if after else None,
-            ),
-        )
-
-
 def _rollback(s, tid, expected, backup=None):
     with ExitStack() as writes, s.tx() if backup else nullcontext():
         row = s.one("SELECT value FROM metadata WHERE key=?", "diff:" + tid, optional=True)
@@ -614,21 +489,13 @@ def _rollback(s, tid, expected, backup=None):
     return {"task_id": tid, "task_ids": members, "decision": "restored"}
 
 
-def _check_head(root, base):
-    need(
-        worktrees._head(root)[0] == base
-        and not worktrees._git(root, "diff", "--cached", "--name-only", "-z", base),
-        "HEAD atau indeks Git berubah. Periksa pekerjaan terbaru.",
-    )
-
-
 def handle(s, a):
     from . import diff_recovery
 
     if a.apply is None and a.reject is None and not a.rollback and a.restore is None:
         tid = slug(a.id)
         return diff_recovery.pending_view(s, tid) or _selection(s, tid, a.group)[0]
-    return diff_recovery.run(s, a)
+    return diff_recovery.run(s, a, _decide)
 
 
 def _decide(s, a, backup=None):

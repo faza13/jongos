@@ -31,9 +31,12 @@ def analyze(folder):
     for name, path in sources.items():
         for node in ast.walk(ast.parse(path.read_bytes(), filename=str(path))):
             graph[name].update(dep for dep in imports(node) if dep in sources)
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                if node.func.attr == "tx":
-                    transactions[name] += 1
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "tx"
+            ):
+                transactions[name] += 1
     return graph, transactions
 
 
@@ -54,15 +57,15 @@ def cycles(graph):
 
 def summary(folder):
     graph, tx = analyze(folder)
-    return dict(
-        modules=len(graph),
-        imports=sum(map(len, graph.values())),
-        imports_store=sum("store" in deps for deps in graph.values()),
-        cycles=cycles(graph),
-        transactions=tx.total(),
-        owners=len(tx),
-        by_module=tx,
-    )
+    return {
+        "modules": len(graph),
+        "imports": sum(map(len, graph.values())),
+        "imports_store": sum("store" in deps for deps in graph.values()),
+        "cycles": cycles(graph),
+        "transactions": tx.total(),
+        "owners": len(tx),
+        "by_module": tx,
+    }
 
 
 class Structure(unittest.TestCase):
@@ -77,7 +80,7 @@ class Structure(unittest.TestCase):
         self.assertLessEqual({name for name, deps in graph.items() if "store" in deps}, {"cli"})
         self.assertFalse(graph["common"])
         self.assertLessEqual(graph["sources"], {"common"})
-        self.assertLessEqual(sum(map(len, cycles(graph))), 27)
+        self.assertLessEqual(sum(map(len, cycles(graph))), 12)
         self.assertLessEqual(tx["store"], 2)
         self.assertEqual(tx["reservations"], 1)
         self.assertFalse(set(tx) & {"tasks", "grants"})

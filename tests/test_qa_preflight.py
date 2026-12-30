@@ -93,8 +93,8 @@ class Preflight(unittest.TestCase):
             (verify._source(self.s, self.tid) / "a").write_text("Build baru")
 
         with (
-            patch("ork.qa.preflight", side_effect=change),
-            patch("ork.qa._browse") as browser,
+            patch("ork.browser.preflight", side_effect=change),
+            patch("ork.browser._browse") as browser,
             self.assertRaisesRegex(ValueError, "selama HEAD"),
         ):
             qa.run(self.s, self.tid, self.plan)
@@ -123,8 +123,8 @@ class Preflight(unittest.TestCase):
             )
 
         with (
-            patch("ork.qa.preflight", side_effect=submit),
-            patch("ork.qa._browse") as browser,
+            patch("ork.browser.preflight", side_effect=submit),
+            patch("ork.browser._browse") as browser,
             self.assertRaisesRegex(ValueError, "selama HEAD"),
         ):
             qa.run(self.s, self.tid, self.plan)
@@ -148,14 +148,14 @@ class Preflight(unittest.TestCase):
             ],
         )
         self.start()
-        with patch("ork.qa._browse", return_value="Browser tidak tersedia"):
+        with patch("ork.browser._browse", return_value="Browser tidak tersedia"):
             self.assertEqual(qa.run(self.s, self.tid, self.plan)["state"], "FAIL")
         self.assertEqual(self.server.hits, [])
         self.assertTrue(verify.status(self.s, self.tid)["blockers"])
 
     def test_failed_actual_run_remains_required_and_retry_skips_head(self):
         self.start()
-        with patch("ork.qa._browse", return_value="Browser tidak tersedia"):
+        with patch("ork.browser._browse", return_value="Browser tidak tersedia"):
             self.assertEqual(qa.run(self.s, self.tid, self.plan)["state"], "FAIL")
             self.server.status = 405
             self.assertEqual(qa.run(self.s, self.tid, self.plan)["state"], "FAIL")

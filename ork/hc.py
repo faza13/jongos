@@ -9,17 +9,33 @@ import time
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
-from . import browser_mcp, limits, models, providers, runtime
+from . import (
+    browser_mcp,
+    models,
+    providers,
+    queue_dispatch,
+    runtime,
+    terminal_identity,
+    worker_limits,
+)
 from .common import need, uid
 from .identity import COORDINATOR
+from .terminal_identity import (
+    HC,
+    foreground_matches,
+    owned,
+    same_terminal,
+    session_provider,
+    verified,
+)
 
+APPS = terminal_identity.APPS
 BROWSERS = browser_mcp.diagnostics()
 RUNTIME = browser_mcp.runtime(BROWSERS) + "-qa2-mp4"
 COORDINATOR_RUNTIME = RUNTIME + "-pr2-release-maint"
 ROOT = Path(__file__).resolve().parents[1]
 # Keep the launcher and MCP fingerprints fixed for their entire process lifetimes.
 LOADED_BUILDS = runtime.builds(ROOT)
-HC = shutil.which("hc") or str(Path.home() / ".local/bin/hc")
 CODEX = shutil.which("codex") or str(Path.home() / ".local/bin/codex")
 
 
@@ -41,65 +57,6 @@ def call(*args):
 def terminals(*filters):
     result = call("ls", "--json", "--all", *filters)
     return result["terminals"] if isinstance(result, dict) else result
-
-
-APPS = {"codex": "codex", "claude": "claude-code", "agy": "antigravity"}
-
-
-def session_provider(s, a):
-    if "provider" in a:  # Preloaded before parallel probes (the SQLite handle is thread-local).
-        return a["provider"]
-    return models.saved(s, a["id"])["provider"]
-
-
-def foreground_matches(provider, data):
-    fg = data.get("foreground") or {}
-    name = fg.get("name")
-    if name == provider:
-        return True
-    # macOS reports the versioned target of the Claude CLI symlink.
-    if provider != "claude" or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", str(name)):
-        return False
-    argv, active_argv = data.get("argv"), fg.get("argv")
-    return bool(
-        argv and active_argv and argv[0] == active_argv[0] and Path(argv[0]).name == "claude"
-    )
-
-
-def owned(s, a, data):
-    labels = (data or {}).get("labels") or {}
-    provider = session_provider(s, a)
-    return bool(
-        data
-        and labels.get("ork") == s.instance
-        and labels.get("ork.session") == a["id"]
-        and labels.get("ork.provider", "codex") == provider
-        and data.get("cwd") == a["root"]
-        and data.get("address")
-        and data.get("pid")
-        and data.get("created_ms")
-    )
-
-
-def same_terminal(s, a, data):
-    return bool(
-        owned(s, a, data)
-        and (data.get("address"), data.get("created_ms"), data.get("pid"))
-        == (a["terminal"], a["created_ms"], a["pid"])
-    )
-
-
-def verified(s, a, data):
-    fg = (data or {}).get("foreground") or {}
-    provider = session_provider(s, a)
-    return bool(
-        same_terminal(s, a, data)
-        and data.get("state") == "live"
-        and foreground_matches(provider, data)
-        and fg.get("pid") == a["pid"]
-        and fg.get("cwd") == data["cwd"]
-        and (data.get("status") or {}).get("app") == APPS[provider]
-    )
 
 
 def attach(s, a, data):
@@ -332,10 +289,10 @@ def launch(s, a, *, resume=None):
         if provider == "codex":
             options = flags(s, a) + providers.codex_options(config)
         else:
-            from . import provider_launch
+            from . import provider_args
 
             need(not resume, "Percakapan Codex tidak bisa dipindahkan ke provider lain.")
-            options = provider_launch.options(s, a, config)
+            options = provider_args.options(s, a, config, mcp_servers)
         args = launch_args(s, a, options, prompt, resume=resume, provider=provider)
     except providers.Unavailable:
         retire(s, a)
@@ -515,7 +472,7 @@ def worker_lock(s):
 
 
 def auto_release_candidates(s, sid=None):
-    if not limits.current(s)["auto_release"]:
+    if not worker_limits.current(s)["auto_release"]:
         return []
     return s.rows(
         """SELECT a.id,a.task_id,a.terminal,a.created_ms,a.pid,a.root,t.revision
@@ -585,9 +542,7 @@ def release(s, sid, cancel=False, *, expected_turn=None, expected_target=None):
     with worker_lock(s) if a["task_id"] else nullcontext():
         _close(s, a, cancel=cancel, expected_turn=expected_turn, expected_target=expected_target)
     if a["task_id"]:
-        from .scheduler import drain
-
-        drain(s)
+        queue_dispatch.drain(s, launch_worker)
 
 
 def _close(s, a, *, cancel=False, expected_turn, expected_target, candidate=None):
@@ -627,7 +582,7 @@ def _close(s, a, *, cancel=False, expected_turn, expected_target, candidate=None
         )
     need(idle_turn(d), "Terminal belum siap dilepas")
     need(not pending_refresh(s, sid) and s.binding(sid) == a, "Sesi berubah. Segarkan status.")
-    with limits.auto_release_lock(s) if candidate is not None else nullcontext():
+    with worker_limits.auto_release_lock(s) if candidate is not None else nullcontext():
         if candidate is not None:
             need(auto_release_candidates(s, sid) == [candidate], "Pilihan atau tugas berubah.")
         call("kill", a["terminal"])
@@ -806,9 +761,7 @@ def recover(s, apply=False):
                     s.change(tid, "blocked", "Identitas terminal belum terverifikasi")
         result.append({"id": session["id"], "terminal": session["terminal"], "action": action})
     if freed_slot:
-        from .scheduler import drain
-
-        drain(s)
+        queue_dispatch.drain(s, launch_worker)
     return result
 
 
@@ -1008,9 +961,7 @@ def forget_missing(s, sid):
     )
     retire(s, a, missing=True)
     if a["task_id"]:
-        from .scheduler import drain
-
-        drain(s)
+        queue_dispatch.drain(s, launch_worker)
     return {"detached": sid}
 
 

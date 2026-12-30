@@ -2,6 +2,7 @@
 
 import json
 
+from .catalog_data import check_ref
 from .common import clean, encode, need, slug
 
 
@@ -46,10 +47,8 @@ def selected(s, ref, project=None):
     need(row, "Profil berubah atau tidak tersedia. Periksa ork profile list.")
     profile = json.loads(row["body"])
     if project:
-        from . import catalog
-
         for tool in profile.get("tools", []):
-            catalog.check_ref(s, project, tool)
+            check_ref(s, project, tool)
     return profile
 
 
@@ -75,11 +74,9 @@ def save(s, name, instructions, skills, *, previous=None, tools=None):
     )
     with s.tx():
         if tools:
-            from . import catalog
-
             alias = tools[0].partition(":")[0]
             for tool in tools:
-                catalog.check_ref(s, alias, tool)
+                check_ref(s, alias, tool)
         if previous is not None:
             need(selected(s, previous)["name"] == name, "Nama profil berbeda.")
             s.sql("UPDATE worker_profiles SET active=0 WHERE ref=?", (previous,))

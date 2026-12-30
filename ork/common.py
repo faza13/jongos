@@ -54,3 +54,9 @@ def scoped_paths(paths):
 
 def encode(obj):
     return json.dumps(obj, ensure_ascii=False, sort_keys=True)
+
+
+def unique_keys(pairs):
+    obj = dict(pairs)
+    need(len(obj) == len(pairs), "Hapus kunci ganda dalam objek JSON")
+    return obj

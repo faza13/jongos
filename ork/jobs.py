@@ -58,7 +58,7 @@ class Agent:
         return a, t
 
     def assignment(self):
-        from . import catalog, verify
+        from . import catalog_assignment, verify
         from .handoff import assignment as handoff_assignment
         from .memory import approved
         from .messages import peers
@@ -77,7 +77,7 @@ class Agent:
             "request_id": t["request_id"],
             "peers": peers(self.s, t),
             "profile": assigned(self.s, t["id"]),
-            "project_tools": catalog.assignment(self.s, t),
+            "project_tools": catalog_assignment.assignment(self.s, t),
             "verification": verify.assignment(self.s, t),
             "project_memory": approved(self.s, t["project"]),
             "attempt_id": a["id"],

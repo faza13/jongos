@@ -8,8 +8,19 @@ import uuid
 from contextlib import ExitStack, nullcontext
 from pathlib import Path
 
-from . import changes, folders
+from . import folders
 from .common import encode, need, slug
+from .diff_files import (
+    _check_head,
+    _describe,
+    _directory,
+    _Edit,
+    _File,
+    _file,
+    _read,
+    _remove_empty,
+    _remove_installed,
+)
 from .sources import _plain_root
 
 
@@ -50,7 +61,23 @@ def pending_view(s, tid):
     }
 
 
-def run(s, args):
+def _checkpoint(s, token, edits):
+    for edit in edits:
+        before, after = edit.before, edit.after
+        s.sql(
+            "INSERT INTO checkpoints VALUES(?,?,?,?,?,?)",
+            (
+                token,
+                edit.path,
+                before.data if before else None,
+                before.mode if before else None,
+                after.digest() if after else None,
+                after.mode if after else None,
+            ),
+        )
+
+
+def run(s, args, decide):
     tid = slug(args.id)
     alias = s.task(tid)["project"]
     key = "diff-pending:" + alias
@@ -75,10 +102,10 @@ def run(s, args):
             if last.get("fingerprint") == args.restore:
                 return last
         if args.rollback or args.reject is not None:
-            return changes._decide(s, args)
+            return decide(s, args)
 
         # Validate again after committing the checkpoint. Nothing has moved yet.
-        view, root, edits = changes._decide(s, args)
+        view, root, edits = decide(s, args)
         info = root.stat()
         backup = root / (".ork-diff-" + uuid.uuid4().hex)
         plan = {
@@ -102,10 +129,10 @@ def run(s, args):
             "interrupted": "restore" if args.restore is not None else "apply",
         }
         with s.tx():
-            changes._checkpoint(s, plan["token"], edits)
+            _checkpoint(s, plan["token"], edits)
             s.sql("INSERT INTO metadata VALUES(?,?)", (key, encode(plan)))
         try:
-            return changes._decide(s, args, backup)
+            return decide(s, args, backup)
         finally:
             # An incomplete undo or cleanup must retain the journal for inspection.
             if not os.path.lexists(backup):
@@ -149,11 +176,11 @@ def _inspect(root, backup, index, row, committed, unfinished):
     new = backup / f"{index}.new"
     linked_old = _same(root / name, old)
     linked_new = _same(root / name, new)
-    current = changes._file(root, name, links=2 if linked_old or linked_new else 1)
-    prior = changes._File(row["mode"], row["content"]) if row["content"] is not None else None
+    current = _file(root, name, links=2 if linked_old or linked_new else 1)
+    prior = _File(row["mode"], row["content"]) if row["content"] is not None else None
     target = row["after_hash"], row["after_mode"]
-    saved = changes._read(old, links=2 if linked_old else 1)
-    staged = changes._read(new, links=2 if linked_new else 1)
+    saved = _read(old, links=2 if linked_old else 1)
+    staged = _read(new, links=2 if linked_new else 1)
     need(not saved or saved == prior, "Cadangan lama berubah.")
     if staged and _signature(staged) != target:
         need(
@@ -171,20 +198,20 @@ def _inspect(root, backup, index, row, committed, unfinished):
         return None
     need(current is None or linked_new, "Ada suntingan lokal.")
     need(saved == prior, "Cadangan lama tidak lengkap.")
-    return changes._Edit(name, current, prior)
+    return _Edit(name, current, prior)
 
 
 def _undo(root, backup, index, edit):
     with ExitStack() as stack:
-        parent = changes._directory(stack, root)
+        parent = _directory(stack, root)
         *parts, leaf = edit.path.split("/")
         for part in parts:
-            parent = changes._directory(stack, part, parent)
+            parent = _directory(stack, part, parent)
         if edit.before:
-            changes._remove_installed(parent, leaf, backup / f"{index}.new", edit.before)
+            _remove_installed(parent, leaf, backup / f"{index}.new", edit.before)
         if edit.after:
             old = backup / f"{index}.old"
-            need(changes._read(old) == edit.after, "Cadangan berubah.")
+            need(_read(old) == edit.after, "Cadangan berubah.")
             os.link(old, leaf, dst_dir_fd=parent, follow_symlinks=False)
 
 
@@ -218,7 +245,7 @@ def _inventory(backup, paths, missing):
     if missing is not None:
         parents.intersection_update(missing)
     if backup / "created.json" in entries:
-        created = json.loads(changes._read(backup / "created.json").data)
+        created = json.loads(_read(backup / "created.json").data)
         need(isinstance(created, list), "Daftar direktori berubah.")
         for name, device, inode in created:
             need(
@@ -228,7 +255,7 @@ def _inventory(backup, paths, missing):
             parents.remove(name)
     if temp in entries:
         info = slot.lstat()
-        data = changes._read(temp).data
+        data = _read(temp).data
         need(
             any(
                 encode([*created, (name, info.st_dev, info.st_ino)]).encode().startswith(data)
@@ -259,7 +286,7 @@ def _recover(s, key, plan, tid, expected):
     problems, actions, created, entries = [], [], [], []
     try:
         if plan["kind"] == "git":
-            changes._check_head(root, plan["base_sha"])
+            _check_head(root, plan["base_sha"])
         else:
             _plain_root(root)
         entries, created = _inventory(backup, plan["paths"], plan.get("missing_dirs"))
@@ -276,7 +303,7 @@ def _recover(s, key, plan, tid, expected):
                 actions.append((index, edit))
     except (ValueError, OSError, TypeError) as exc:
         problems.append(str(exc))
-    files = [changes._describe(edit) for _, edit in actions]
+    files = [_describe(edit) for _, edit in actions]
     unverified = []
     if not problems and not committed and "missing_dirs" not in plan:
         # Version 1 could stop after mkdir but before recording ownership. Existing
@@ -315,7 +342,7 @@ def _recover(s, key, plan, tid, expected):
             "Pemulihan belum lengkap.",
         )
     if not committed or plan["interrupted"] == "restore":
-        changes._remove_empty(root, created, strict=True)
+        _remove_empty(root, created, strict=True)
     for entry in entries:
         if entry.name == "pending.dir":
             entry.rmdir()

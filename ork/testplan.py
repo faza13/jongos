@@ -4,6 +4,7 @@ import fnmatch
 import hashlib
 import json
 
+from . import architecture, catalog_data, qa_plan
 from .common import clean, encode, need, slug
 
 
@@ -26,8 +27,6 @@ def install(s):
 
 
 def _rule(item):
-    from . import qa
-
     need(isinstance(item, dict), "Periksa aturan skenario.")
     kind = item.get("kind")
     fields = {"manual": set(), "qa": {"plan"}, "architecture": {"rules"}}
@@ -63,7 +62,7 @@ def _rule(item):
         )
     if kind == "qa":
         plan = item.get("plan")
-        qa._validate(plan)
+        qa_plan._validate(plan)
         last = max(
             (
                 i
@@ -77,15 +76,11 @@ def _rule(item):
             "Periksa dampak setelah aksi terakhir dengan langkah expect_*.",
         )
     if kind == "architecture":
-        from . import quality
-
-        quality.rules(item.get("rules"))
+        architecture.rules(item.get("rules"))
     return item
 
 
 def approve(s, project, rules, *, preview=False):
-    from . import catalog
-
     s.project(project)
     need(isinstance(rules, list) and len(rules) <= 100, "Gunakan daftar maksimal 100 aturan.")
     ids = [_rule(rule)["id"] for rule in rules]
@@ -93,7 +88,7 @@ def approve(s, project, rules, *, preview=False):
     key = "verification:" + project
     with s.tx():
         need(
-            not set(ids).intersection(t["id"] for t in catalog.reviewed(s, project)),
+            not set(ids).intersection(t["id"] for t in catalog_data.reviewed(s, project)),
             "ID skenario sudah ada di katalog.",
         )
         previous = _rules(s, project)
@@ -114,13 +109,11 @@ def _rules(s, project):
 
 
 def preview(s, project, job, paths=None, scenarios=None, plan_hash=None):
-    from . import catalog
-
     s.project(project)
     config = _rules(s, project)
     matches = []
     if paths:
-        matches = catalog.scenarios(s, project, job, sorted(paths))
+        matches = catalog_data.scenarios(s, project, job, sorted(paths))
         for rule in config["rules"]:
             if rule.get("jobs") and job not in rule["jobs"]:
                 continue
@@ -147,7 +140,7 @@ def preview(s, project, job, paths=None, scenarios=None, plan_hash=None):
         "project": project,
         "job": job,
         "paths": sorted(paths or []),
-        "version": 1 + config["version"] + catalog._load(s, project)["revision"],
+        "version": 1 + config["version"] + catalog_data._load(s, project)["revision"],
         "scenarios": selected,
         "excluded": sorted(index.keys() - {item["id"] for item in selected}),
     }
