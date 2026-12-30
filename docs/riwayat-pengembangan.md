@@ -6,6 +6,12 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Rencana Claudia per proyek di T3 Code
+
+[Rangkuman dan mockup lokal](t3-code.md) memperlihatkan dua kelompok agen dalam satu repo. Pengguna dapat memberi arahan langsung ke BE-02 di masing-masing kelompok. Untuk mencegah arahan salah tujuan atau saling bertentangan, [12 usulan ORK-048 sampai ORK-059](backlog.md#claudia-per-proyek-di-t3-code) memisahkan identitas proyek dan penugasan, pilihan model, pengakuan revisi dan keputusan konflik. Langkah pertama menguji bagian yang memerlukan dukungan T3 Code.
+
+**Simulasi.** Pada mockup, memilih batas 22 kredit untuk T-01 mengurangi jumlah konflik dari empat menjadi tiga. Dua konflik T-02 tetap terbuka. **Undo** mengembalikan keempat kasus. Integrasi dan pengiriman instruksi ke agen nyata belum diuji. Pencatatan backlog tidak menjadwalkan tugas atau mengubah perilaku Ork dan Herdr.
+
 ### Pemulihan slot worker dan perawatan Ork
 
 Sebelumnya terminal yang sudah berhenti gagal melewati pemeriksaan worker hidup. Akibatnya slot masih terpakai sampai operator menjalankan pemulihan. Kini bilah atas Herdr dan MCP Claudia memeriksa [terminal yang sudah berhenti](monitor.md#saat-terminal-worker-berhenti). Setelah Core mengonfirmasi `finished` dan identitas yang sama, Ork melepaskan reservasi satu kali tanpa mengirim perintah penutupan. Smart Queue dapat memakai slotnya. Tugas yang belum melapor menjadi `blocked`, sedangkan laporan dan hasil review tetap tersedia.

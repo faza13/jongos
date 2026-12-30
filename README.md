@@ -6,6 +6,8 @@
 
 [Hasil dan batas pengujian](docs/verification.md) · [Claudia dan dua worker di Herdr](docs/team-checks.json) · [Panduan pemulihan](docs/recovery.md) · [Sumber pekerjaan](docs/connectors.md)
 
+**Usulan T3 Code.** [Rangkuman dan mockup Claudia per proyek](docs/t3-code.md) memperlihatkan percakapan langsung dengan agen dan konflik instruksi pada dua tugas paralel. [ORK-048 sampai ORK-059](docs/backlog.md#claudia-per-proyek-di-t3-code) masih dalam tahap perencanaan.
+
 Untuk merencanakan pekerjaan, minta Claudia membuat draf. Buka **Board → Alur kerja dan templat → Draf Claudia** untuk [mengedit tahap, memeriksa konflik dan memperkirakan slot](docs/workflow.md#merencanakan-pekerjaan-dengan-claudia). [Smart Queue](docs/smart-queue.md#kapasitas-reviewer) menyisakan kapasitas reviewer. Setelah tugas selesai, kamu bisa melepas worker melalui **Monitor**. Worker Codex juga mendukung [Lepas otomatis](docs/monitor.md#melepas-sesi-secara-otomatis).
 
 Sebelum penugasan, tinjau [profil worker](docs/pstack.md#profil-worker) dan [pemanggil endpoint](docs/peta-proyek.md). Ikuti **Board → Detail tugas → Linimasa** untuk melihat [aktivitas satu permintaan](docs/kolaborasi.md#linimasa-permintaan). Pantau [anggaran token](docs/monitor.md#anggaran-token) di **Monitor**. Untuk menguji tampilan, gunakan [QA browser lokal](docs/qa-browser.md). Untuk perubahan di GitHub.com dan GitLab.com, setelah review akhir Claudia mengirim [tautan PR atau MR](docs/pengiriman-git.md) untuk kamu tinjau.

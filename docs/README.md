@@ -5,6 +5,7 @@ Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koo
 | Saya ingin… | Buka |
 |---|---|
 | Mengetahui perubahan terbaru dan rilis sebelumnya | [Riwayat pengembangan dan batas pengujian](riwayat-pengembangan.md) |
+| Meninjau usulan satu Claudia per proyek di T3 Code | [Rangkuman dan mockup](t3-code.md) · [Backlog ORK-048 sampai ORK-059](backlog.md#claudia-per-proyek-di-t3-code) |
 | Memeriksa kriteria selesai ORK-028 sampai ORK-047 | [Backlog PStack dan Build the Lever](backlog.md#pstack-dan-build-the-lever) |
 | Menentukan tes wajib, membandingkan bukti atau mengizinkan satu perbaikan | [Verifikasi tugas](verifikasi-tugas.md) · [Kapan QA lanjut tanpa persetujuan](verifikasi-tugas.md#kapan-agen-langsung-melanjutkan) |
 | Menemukan alat, skenario dan fitur proyek | [Katalog proyek](katalog-proyek.md) · [Peta Ork](../ork-features.json) · [Skill verifikasi Ork](../ork-verification.md) |
