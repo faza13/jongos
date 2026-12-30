@@ -356,7 +356,6 @@ def _rename_directory(backup_fd, parent, part):
 
 
 def _create_directory(handles, backup_fd, parent, name, created, journal):
-    # Record the identity before the directory can become visible in the source.
     os.mkdir("pending.dir", dir_fd=backup_fd)
     child = _directory(handles, "pending.dir", backup_fd)
     info = os.fstat(child)

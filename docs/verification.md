@@ -2,21 +2,49 @@
 
 ## Regresi arsitektur lokal
 
-Dari root sumber Ork, gunakan Python 3.12 atau lebih baru dan Git lokal. Jalankan kedua tahap dengan satu perintah.
+Dari root sumber Ork, gunakan Python 3.12 atau lebih baru dan Git lokal. Jalankan ketiga tahap dengan satu perintah.
 
 ```sh
 python3 -B tests/check_architecture.py
 ```
 
-Tambahkan `p0` atau `p1` untuk memilih satu tahap. Tanpa argumen, pengujian berhenti jika P0 gagal. Setiap tahap yang berhasil berakhir dengan `OK`. [Skrip](../tests/check_architecture.py) membuat direktori pengguna, proyek dan SQLite sementara. Tes menghentikan proses anak milik pengujian dan menyimulasikan terminal. Tidak perlu menjalankan Claudia atau menutup sesi.
+Tambahkan `p0`, `p1` atau `p2` untuk memilih satu tahap. Tanpa argumen, skrip menjalankan setiap tahap secara berurutan dan berhenti saat ada kegagalan. Setiap tahap yang berhasil berakhir dengan `OK`. [Skrip](../tests/check_architecture.py) membuat direktori pengguna, proyek dan SQLite sementara. Tes menghentikan proses anak milik pengujian dan menyimulasikan terminal. Tidak perlu menjalankan Claudia atau menutup sesi.
 
 | Skenario | Sebelum perbaikan | Hasil yang diperiksa |
 |---|---|---|
-| P0 · Proses mati setelah file dipindahkan | Sumber kehilangan satu jalur dan tidak ada titik pemulihan | Pratinjau tersedia. Konfirmasi memulihkan isi awal. Suntingan lokal menahan pemulihan. Setelah keputusan tersimpan, hanya sisa cadangan yang dibersihkan. |
+| P0 · Proses berhenti sebelum `chmod` file kedua | File pertama tertahan di cadangan saat izin sementara berbeda dari tujuan | Sumber tetap utuh. Pemulihan menerima catatan lama yang cocok dan menolak perubahan lokal. |
+| P0 · Proses mati setelah file dipindahkan | Sumber kehilangan satu jalur dan tidak ada titik pemulihan | Pratinjau tersedia. Konfirmasi memulihkan isi awal. Suntingan lokal menahan pemulihan. Setelah keputusan tersimpan, isi hasil keputusan tetap sama. |
 | P0 · Tahap kedua gagal dua kali | Dua salinan tak terdaftar dan penulis SQLite lain tertahan | Satu salinan terlindungi di pratinjau untuk folder maupun Git. Koneksi kedua dapat menulis saat penyalinan. Sesudah perbaikan, seluruh tahap terbit bersama. |
 | P1 · Audit hanya memiliki cek gagal | Laporan terlanjur masuk review tanpa bukti | Worker masih bisa melengkapi bukti dan mengirim ulang ID yang sama. |
 | P1 · Batas turun dari dua ke satu | Rencana memilih penulis yang tak bisa mengambil slot | Penulis menunggu QA, lalu mulai sekali setelah kapasitas dipulihkan. |
 | P1 · Reservasi dari koneksi kedua | Status mencampur dua revisi | Pembacaan pertama konsisten. Pembacaan berikutnya memperlihatkan reservasi. Status dari terminal yang berganti diabaikan. |
+| P2 · Proses berhenti setelah `mkdir` atau setelah keputusan `restore` | Folder kosong tertinggal | Ork menghapus hanya folder kosong miliknya. Folder pengganti dan data lokal tetap ada. Board menampilkan folder lama tanpa identitas. |
+| P2 · Tugas baca mengirim `BLOCKED` dengan daftar file | Ork menerima klaim perubahan | Laporan ditolak sebelum dicatat. ID yang sama dapat dikirim ulang dengan `changed_files=[]`, tanpa bukti atau cek lulus. |
+
+### Uji ulang P0 dan P2 pada 30 Desember 2026
+
+Pembanding memakai kode `4d0c081`. Pada macOS, proses anak menjalankan CLI dan
+operasi file di folder biasa dan repo Git sementara. Pengujian memeriksa isi
+file, izin, keputusan di SQLite, sisa cadangan dan konfirmasi berulang.
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Regresi bawaan | Seluruh 646 tes Python 3.12 lulus dalam empat kelompok tanpa ada yang dilewati. Pengulangan terarah meluluskan 18 tes P0, 8 tes P1 dan 11 tes P2. |
+| Izin saat penerapan dan pemulihan | Sebelumnya 6 dari 10 kasus tertahan dengan pesan `File persiapan berubah.` Kesepuluh kasus kini lulus dengan `umask` 022 dan 077 serta mode tujuan 0644 dan 0755. Sepuluh operasi yang dimulai memakai kode lama juga berhasil dipulihkan. |
+| Direktori dan penghapusan | Sebelumnya 8 dari 36 kasus menyisakan folder kosong. Semua 36 kasus dan dua penghentian sesudah folder dipasang lulus. Sepuluh kasus penghapusan dan penambahan juga lulus. |
+| Delapan operasi direktori dari versi lama | Enam operasi menyelesaikan pembersihan setelah keputusan `restore`. Pada dua operasi, Ork mempertahankan direktori tanpa identitas dan mencantumkannya di `unverified_directories`. Seluruh konfirmasi usang ditolak. |
+| 96 kombinasi laporan baca | Ork menolak 62 laporan dan menerima perbaikan dengan ID yang sama. Ini mencakup 16 laporan `BLOCKED` dengan klaim perubahan. Sebanyak 16 laporan terhambat yang sah diterima dan 18 laporan selesai setelah review. |
+| MCP dan kapasitas QA | Sepuluh skenario laporan melalui MCP dan 30 kombinasi penanda runtime sesuai harapan. Untuk 26 kombinasi kapasitas, 17 pasangan menunggu dan 9 mendapat slot sesuai prediksi. |
+| Salinan dan konkurensi | Dari 21 kasus, dua salinan dipakai ulang dan 19 dilindungi. Enam skenario pembuatan tugas memakai enam thread per skenario. Empat worker simulasi mengirim 300 pembaruan. Seluruh 214 pembacaan Board konsisten. |
+| Panel | 96 tes panel dan 28 skenario tambahan lulus. `herdr-app check herdr/mods/ork-codex` lulus. Setelah pemasangan versi lama, pembaruan dan pemasangan ulang di direktori sementara, seluruh 18 file Herdr cocok. |
+
+Uji proses memakai penghentian terencana, tanpa mensimulasikan mati daya fisik.
+Pengujian ini memakai SQLite, Git dan browser lokal. Panel, identitas terminal
+dan worker memakai simulasi. Sesi Claudia harian tidak menerima tugas uji.
+Jalur pemasangan direktori di Linux belum diuji. Sebagian skenario mengulang
+tes bawaan sehingga angka di setiap baris tidak dapat dijumlahkan.
+
+### Hasil lokal sebelum uji ulang P0 dan P2
 
 **Hasil lokal.** Seluruh 630 tes Python lulus dalam empat kelompok menggunakan Python dari lingkungan Playwright. Sebanyak 96 tes panel lulus dengan `node --test tests/panel.mjs`. Pemeriksaan `herdr-app check herdr/mods/ork-codex` juga lulus. Tes terarah dijalankan lagi sesudah memperluas pengujian pemulihan. Sebanyak 14 tes P0 dan 8 tes P1 lulus. Satu tes P0 mengulang 12 kombinasi dengan Git dan folder biasa, penerapan dan pemulihan balik, serta tiga titik penghentian proses. Titiknya setelah file lama dipindahkan, setelah file baru terpasang dan setelah keputusan tersimpan.
 

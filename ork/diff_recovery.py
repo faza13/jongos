@@ -124,7 +124,6 @@ def _signature(data):
 
 
 def _unfinished_stage(backup, entries, version, committed):
-    """Only the last uninstalled file can still have its creation mode."""
     need(version in (1, 2), "Versi rencana pemulihan tidak dikenal.")
     paths, probe = backup / "paths.json", backup / "probe"
     if committed or paths not in entries:
@@ -227,7 +226,6 @@ def _inventory(backup, paths, missing):
             )
             parents.remove(name)
     if temp in entries:
-        # A crash during a manifest write can leave only a prefix of the next snapshot.
         info = slot.lstat()
         data = changes._read(temp).data
         need(
@@ -317,7 +315,6 @@ def _recover(s, key, plan, tid, expected):
         )
     if not committed or plan["interrupted"] == "restore":
         changes._remove_empty(root, created, strict=True)
-    # Sorted inventory removes numbered stages before paths.json and probe.
     for entry in entries:
         if entry.name == "pending.dir":
             entry.rmdir()
