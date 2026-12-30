@@ -1,0 +1,179 @@
+{
+  "sebelum": "8cf6f4f30cfd38cbbf981e89951c37ec47ffb4c4",
+  "sesudah": "45b2a242bc2a4d5e7ab36100ee986355304fd937",
+  "metode": "python3 -B tests/test_structure.py [root]",
+  "graf": [
+    {
+      "commit": "8cf6f4f30cfd38cbbf981e89951c37ec47ffb4c4",
+      "modules": 64,
+      "imports": 318,
+      "imports_store": 49,
+      "cycle_sizes": [
+        41
+      ],
+      "transactions": 92,
+      "owners": 38
+    },
+    {
+      "commit": "401d0d72ae29f215c1e8aa7b9509208f0863a9da",
+      "modules": 66,
+      "imports": 330,
+      "imports_store": 2,
+      "cycle_sizes": [
+        6,
+        23
+      ],
+      "transactions": 92,
+      "owners": 38
+    },
+    {
+      "commit": "16d14cca512fdbe5e239e879cbe42ef907e05d0f",
+      "modules": 68,
+      "imports": 337,
+      "imports_store": 1,
+      "cycle_sizes": [
+        6,
+        21
+      ],
+      "transactions": 92,
+      "owners": 39
+    },
+    {
+      "commit": "39e48d4d06d672dc50dd64f5b009bbae1b71d265",
+      "modules": 71,
+      "imports": 348,
+      "imports_store": 1,
+      "cycle_sizes": [
+        6,
+        21
+      ],
+      "transactions": 92,
+      "owners": 40
+    },
+    {
+      "commit": "071b71f17231c8f6bebaffa12234fc4ee8c5f3e3",
+      "modules": 84,
+      "imports": 377,
+      "imports_store": 1,
+      "cycle_sizes": [
+        12
+      ],
+      "transactions": 92,
+      "owners": 41
+    },
+    {
+      "commit": "153c9c04cd7f76904db7d66a86eaaac380ab0136",
+      "modules": 88,
+      "imports": 399,
+      "imports_store": 1,
+      "cycle_sizes": [],
+      "transactions": 92,
+      "owners": 38
+    },
+    {
+      "commit": "45b2a242bc2a4d5e7ab36100ee986355304fd937",
+      "modules": 89,
+      "imports": 405,
+      "imports_store": 1,
+      "cycle_sizes": [],
+      "transactions": 92,
+      "owners": 38
+    }
+  ],
+  "uji_langsung": [
+    {
+      "commit": "153c9c04cd7f76904db7d66a86eaaac380ab0136",
+      "sesi_terverifikasi": 4,
+      "runtime_current": true,
+      "tiga_worker_running_dan_empat_terminal_working": {
+        "pengamatan_pertama": "2026-12-30T18:19:43.513+07:00",
+        "pengamatan_terakhir": "2026-12-30T18:20:13.328+07:00",
+        "jumlah_pengamatan": 41
+      },
+      "ack_event": 3,
+      "tugas": [
+        {
+          "id": "t01f509a4deb1f661",
+          "job": "BE",
+          "state": "done",
+          "slice_id": "struktur",
+          "outcome": "PASS",
+          "evidence": 7,
+          "checks": 6
+        },
+        {
+          "id": "t24954370eba9457c",
+          "job": "DATA",
+          "state": "done",
+          "slice_id": "transaksi",
+          "outcome": "PASS",
+          "evidence": 7,
+          "checks": 5
+        },
+        {
+          "id": "tf89c37d29ef3be8a",
+          "job": "DEVOPS",
+          "state": "done",
+          "slice_id": "checkout",
+          "outcome": "PASS",
+          "evidence": 9,
+          "checks": 5
+        }
+      ],
+      "sidik_runtime": {
+        "coordinator": "2d560483052a1f46c622ea8fd4428e2ee2c0525c8b1d2b2e7031a6d6477e57d5",
+        "worker": "9f56451c995f219923bacaf3a0d1e482e899a1f97d576bb869f5516844c6d19a"
+      },
+      "sesi_aktif_setelah_uji": 0,
+      "core_uji_dihentikan": true,
+      "sqlite_quick_check": "ok"
+    },
+    {
+      "commit": "45b2a242bc2a4d5e7ab36100ee986355304fd937",
+      "sesi_terverifikasi": 4,
+      "runtime_current": true,
+      "tiga_worker_running_dan_empat_terminal_working": {
+        "pengamatan_pertama": "2026-12-30T18:22:27.873+07:00",
+        "pengamatan_terakhir": "2026-12-30T18:22:52.564+07:00",
+        "jumlah_pengamatan": 34
+      },
+      "ack_event": 3,
+      "tugas": [
+        {
+          "id": "t8430f13bf838ce87",
+          "job": "BE",
+          "state": "done",
+          "slice_id": "struktur",
+          "outcome": "PASS",
+          "evidence": 6,
+          "checks": 4
+        },
+        {
+          "id": "t177cd4ffc48f6265",
+          "job": "DATA",
+          "state": "done",
+          "slice_id": "transaksi",
+          "outcome": "PASS",
+          "evidence": 4,
+          "checks": 4
+        },
+        {
+          "id": "t1b0dc0a83e55960c",
+          "job": "DEVOPS",
+          "state": "done",
+          "slice_id": "pemulihan",
+          "outcome": "PASS",
+          "evidence": 5,
+          "checks": 4
+        }
+      ],
+      "sidik_runtime": {
+        "coordinator": "b57e11600cc89c07f52206ff18160968eecddce0534da46145b2642f9f337a4c",
+        "worker": "cb244f190599800582186d92ac4c89d123cbdb7ee94ec9114914a3b38f7ea3b4"
+      },
+      "sesi_aktif_setelah_uji": 0,
+      "core_uji_dihentikan": true,
+      "sqlite_quick_check": "ok"
+    }
+  ]
+}

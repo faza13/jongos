@@ -102,11 +102,6 @@ di `ork/` termasuk impor di dalam fungsi, dan mengabaikan `__init__.py`
 yang kosong. `transactions` menghitung lokasi pemanggilan `.tx()` di sumber.
 Satu lokasi bisa dijalankan berulang kali atau tidak dijalankan sama sekali.
 
-Pada `8cf6f4f` terdapat 64 modul, 318 hubungan impor, 49 modul pengimpor
-`store` dan satu kelompok siklik berisi 41 modul. Ada 92 lokasi pemanggilan
-`.tx()` pada 38 modul. Tes juga memicu kegagalan saat mencatat izin dan
-reservasi, lalu menguji pengulangan tugas dan notifikasi setelah rollback.
-
 Dari root sumber Ork, gunakan Python 3.12 atau lebih baru dan Git lokal. Jalankan pemeriksaan struktur dan ketiga kelompok regresi dengan satu perintah.
 
 ```sh
@@ -125,6 +120,71 @@ Tambahkan `structure`, `p0`, `p1` atau `p2` untuk memilih satu tahap. Tanpa argu
 | P1 · Reservasi dari koneksi kedua | Status mencampur dua revisi | Pembacaan pertama konsisten. Pembacaan berikutnya memperlihatkan reservasi. Status dari terminal yang berganti diabaikan. |
 | P2 · Proses berhenti setelah `mkdir` atau setelah keputusan `restore` | Folder kosong tertinggal | Ork menghapus hanya folder kosong miliknya. Folder pengganti dan data lokal tetap ada. Board menampilkan folder lama tanpa identitas. |
 | P2 · Tugas baca mengirim `BLOCKED` dengan daftar file | Ork menerima klaim perubahan | Laporan ditolak sebelum dicatat. ID yang sama dapat dikirim ulang dengan `changed_files=[]`, tanpa bukti atau cek lulus. |
+
+### Pemisahan modul dan uji paralel
+
+Pada 30 Desember 2026, pemeriksaan memakai versi awal `8cf6f4f`. Perubahan
+dokumentasi PStack di `1de344a` tidak mengubah kode Python. [Hasil per tahap](struktur-checks.json)
+mencatat ukuran setiap kelompok modul yang saling bergantung.
+
+| Ukuran | Awal | Setelah pemisahan utilitas | Kode akhir `45b2a24` |
+|---|---:|---:|---:|
+| Modul Python | 64 | 66 | 89 |
+| Hubungan impor | 318 | 330 | 405 |
+| Modul yang mengimpor `store` | 49 | 2 | 1 |
+| Modul dalam siklus | 41 | 29 | 0 |
+| Lokasi pemanggilan `.tx()` | 92 | 92 | 92 |
+| Modul yang memanggil `.tx()` | 38 | 38 | 38 |
+
+Pemisahan menambah modul dan hubungan impor. Hanya `cli` yang mengimpor
+`store`. [Tes struktur](../tests/test_structure.py) gagal jika muncul siklus,
+jika modul lain mengimpor `store` atau jika CLI, MCP, panel dan pembaca bukti
+membuka transaksi tulis. Analisis statis menghitung impor eksplisit dan
+pemanggilan `.tx()`. Angka ini tidak mengukur frekuensi atau durasi kunci.
+
+**Batas transaksi.** [Database.tx](../ork/database.py) memakai
+`BEGIN IMMEDIATE` dan menerbitkan revisi setelah commit. [Publikasi checkout](../ork/checkouts.py)
+menyimpan rencana, melepas kunci tulis selama penyalinan, lalu memeriksa
+ulang rencana sebelum menerbitkan hasil. Reservasi dan serah terima
+masing-masing memiliki transaksi sendiri. Menggabungkan tahap tersebut
+akan menahan penulis SQLite lain selama operasi berkas.
+
+**Regresi lokal.** [Tes penyimpanan](../tests/test_store.py) memicu kegagalan
+saat mencatat izin dan reservasi. Tes memeriksa rollback, pengulangan
+permintaan dan notifikasi. Dua database sementara menghasilkan skema
+versi 4, tugas, izin, sesi, event, revisi dan isi salinan yang sama sebelum
+dan sesudah perubahan untuk data uji yang sama. Pengujian membuka ulang
+database dan memeriksa identitas instalasi.
+
+Untuk menguji impor tertunda, satu proses memuat CLI dan MCP awal lalu
+membaca modul berikutnya dari kode akhir. Sebanyak 37 tes lama untuk diff,
+dependensi dan penyimpanan lulus. Tes ini mencakup pemanggilan
+`diff_recovery.run(s, args)` dari CLI lama. Pengujian memakai data sementara.
+
+**Uji langsung.** Dua Core Herdr terisolasi masing-masing menjalankan satu
+Claudia dan tiga worker Codex dalam mode baca. Panel mencatat keempat
+terminal `working`, tiga tugas `running` serta `verified=true` dan
+`runtime_current=true` pada keempat sesi secara bersamaan. Setiap worker
+menjalankan empat tes. Claudia memeriksa laporan dan menyelesaikan ketiga
+tugas pada setiap putaran.
+
+| Kode | Pemeriksaan | Hasil |
+|---|---|---|
+| `153c9c0` | Struktur, skema, izin, reservasi, checkout dan serah terima | 12 tes lulus, 3 laporan `PASS`, 3 tugas `done` |
+| `45b2a24` | Struktur, rollback, penerapan diff, jurnal lama dan perlindungan perubahan lokal | 12 tes lulus, 3 laporan `PASS`, 3 tugas `done` |
+
+Kedua putaran mengulang sebagian tes yang sama. Penugasan dan pelaporan
+melalui MCP berlangsung langsung. Skenario gangguan berjalan pada fixture
+sementara. Pemeriksaan checksum sumber dan `PRAGMA quick_check` lulus.
+Setelah semua sesi uji tenang, operator melepas sesi dan menghentikan
+kedua Core uji. Claudia harian tidak menerima perintah atau pembaruan sesi.
+
+**Verifikasi akhir.** Uji lengkap menemukan rujukan ke nomor baris lama
+di [peta fitur](../ork-features.json). Setelah koreksi di `a70e1f1`,
+658 tes Python dan 96 tes panel lulus tanpa ada yang dilewati. Pemeriksaan
+`herdr-app check herdr/mods/ork-codex` lulus. Empat kelompok arsitektur
+mencakup 11 tes struktur, 18 P0, 8 P1 dan 11 P2. Semuanya termasuk dalam
+suite Python. Kode runtime tidak berubah sejak putaran langsung kedua.
 
 ### Uji ulang P0 dan P2 pada 30 Desember 2026
 

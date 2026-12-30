@@ -45,6 +45,7 @@ Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koo
 | Memperbarui satu worker Codex tanpa kehilangan progres atau percakapan | [Perbarui worker](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) |
 | Meminta revisi pada worker yang sudah melapor | [Arahan saat tugas ditinjau](recovery.md#meminta-revisi-saat-tugas-ditinjau) |
 | Melanjutkan tugas macet, memperbarui Claudia atau memeriksa sesi yang hilang | [Pemulihan sesi](recovery.md) |
+| Memeriksa siklus impor dan transaksi Ork | [Pemisahan modul dan uji paralel](verification.md#pemisahan-modul-dan-uji-paralel) · [Angka tiap tahap dan hasil worker](struktur-checks.json) |
 | Menguji ulang pemulihan diff, salinan, laporan baca, kapasitas QA dan Board | [Regresi arsitektur lokal](verification.md#regresi-arsitektur-lokal) · [Uji ulang P0 dan P2](verification.md#uji-ulang-p0-dan-p2-pada-30-desember-2026) · [Uji langsung Claudia dengan empat worker](verification.md#uji-langsung-claudia-dengan-empat-worker) |
 | Menelusuri bukti uji dan alasan perubahan | [Regresi QA, pemasangan, Git dan Inbox](verification.md#regresi-qa-pemasangan-git-dan-inbox) · [Verifikasi per versi](verification.md) · [Log keputusan](decisions.tsv) |
 | Memperbarui dokumentasi saat mengubah fitur | [Aturan kerja Ork](../AGENTS.md) |

@@ -217,7 +217,7 @@ Data lokal mencakup brief, laporan, keputusan, path, judul dan tautan. Jangan me
 
 ## Verifikasi
 
-Jalankan `python3 -B tests/check_architecture.py` untuk [menguji pemulihan diff, persiapan salinan, laporan, kapasitas QA dan Board](docs/verification.md#regresi-arsitektur-lokal) dengan data sementara. Tambahkan `p0`, `p1` atau `p2` untuk menjalankan satu tahap. Untuk seluruh pengujian, gunakan perintah berikut.
+Jalankan `python3 -B tests/check_architecture.py` untuk [menguji batas impor, transaksi, pemulihan diff, persiapan salinan, laporan, kapasitas QA dan Board](docs/verification.md#regresi-arsitektur-lokal) dengan data sementara. Tambahkan `structure`, `p0`, `p1` atau `p2` untuk menjalankan satu tahap. Untuk seluruh pengujian, gunakan perintah berikut.
 
 ```sh
 python3 -B -m unittest discover -s tests -v
