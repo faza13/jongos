@@ -6,6 +6,12 @@ Jika hasil **Simpan proyek** belum terkonfirmasi, klik **Segarkan** lalu buka pe
 
 Jika proyek belum ada, periksa folder dengan `ork project inspect PATH`. Jika hasilnya memuat `parent`, pilih **Gunakan folder utama** di [formulir pendaftaran](panduan-penggunaan.md#menambahkan-proyek-di-herdr). Untuk proyek yang pernah dinonaktifkan, alias, lokasi dan jenis harus sama dengan pendaftaran semula.
 
+## Mengaktifkan kembali proyek
+
+Jika hasil **Hapus proyek** belum jelas, klik **Segarkan** lalu periksa `ork project list` di terminal kontrol. Alias yang sudah dinonaktifkan tidak muncul di sana. File dan riwayat tetap ada.
+
+Untuk mengaktifkan kembali `latihan`, buka [Tambah proyek](panduan-penggunaan.md#menambahkan-proyek-di-herdr), pilih folder asal dan pertahankan alias lama yang disarankan. Pastikan jenisnya sama, lalu klik **Simpan proyek**. Periksa hasilnya dengan `ork project info latihan`. Alias dan folder lama tetap terikat sehingga keduanya tidak bisa dipasangkan dengan proyek lain.
+
 ## Memulihkan tes yang terputus
 
 1. Baca `ork verify status TASK` dan cari `run_id` yang masih `RUNNING`. Periksa terminal yang menjalankan tes.

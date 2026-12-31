@@ -248,7 +248,7 @@ Untuk melepas sesi sendiri, pilih **Monitor → Worker aktif → Lepas sesi → 
 ork release ID_SESI
 ```
 
-Perintah ini menutup terminal worker dan membebaskan satu slot. Riwayat tugas dan salinan kerja tetap tersimpan. Jangan gunakan ID Claudia, ID tugas atau nama tab untuk melepas worker. Jika ingin menonaktifkan alias latihan setelah semua tugas dan sesi terkait selesai, jalankan `ork project remove latihan`. Folder asal tetap ada.
+Perintah ini menutup terminal worker dan membebaskan satu slot. Riwayat tugas dan salinan kerja tetap tersimpan. Jangan gunakan ID Claudia, ID tugas atau nama tab untuk melepas worker. Jika ingin menonaktifkan alias latihan setelah semua tugas dan sesi terkait selesai, gunakan [Hapus proyek](#menghapus-proyek-dari-daftar) atau jalankan `ork project remove latihan`. Folder asal tetap ada.
 
 ## Menyiapkan pekerjaan berikutnya
 
@@ -290,6 +290,16 @@ Perintah ini menutup terminal worker dan membebaskan satu slot. Riwayat tugas da
 **Batal** menutup formulir tanpa mendaftarkan proyek. Jika alias sudah dipakai, ganti namanya. Jika folder sudah aktif, gunakan alias yang ditampilkan. Bila hasil simpan belum jelas, [periksa pendaftaran](recovery.md#memeriksa-pendaftaran-proyek) sebelum mengulang.
 
 Untuk memeriksa pilihan dari terminal tanpa mendaftarkannya, jalankan `ork project inspect ~/dev/aplikasi`. Hasil memuat `root`, `kind` (`git` atau `folder`), saran `alias` dan `branch` jika tersedia. Untuk subfolder Git, hasil hanya memuat `parent` yang menunjuk folder utama.
+
+### Menghapus proyek dari daftar
+
+1. Buka **Ork → Board → Semua proyek** atau **Ork → History → Semua proyek**. Jika pemilih sudah menampilkan alias, klik alias itu untuk membuka daftar.
+2. Klik **Hapus** di samping proyek, misalnya `latihan`. Klik nama proyek hanya untuk menyaring tampilan.
+3. Periksa alias, jenis dan lokasi folder pada layar **Hapus proyek dari daftar?**. Pilih **Batal** untuk kembali tanpa perubahan atau **Hapus proyek** untuk menonaktifkan alias.
+
+Setelah berhasil, `latihan` hilang dari daftar. Jika sebelumnya dipilih, filter kembali ke **Semua proyek**. Filter proyek lain dan teks pencarian tetap sama. Folder, file, konfigurasi dan riwayat tugas tetap tersimpan. Untuk menggunakan proyek itu lagi, [aktifkan kembali dengan alias, lokasi dan jenis yang sama](recovery.md#mengaktifkan-kembali-proyek).
+
+Jika masih ada tugas yang belum selesai atau sesi aktif terkait proyek, Ork menolak penghapusan. Periksa tugas di **Board** dan sesi di **Monitor**. Setelah tugas dan sesi selesai, klik **Segarkan** dan periksa kembali proyek yang dipilih. Menghapus proyek tidak menghentikan agen.
 
 ### Repo Git
 

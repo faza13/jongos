@@ -6,6 +6,16 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Hapus proyek dari pemilih di Herdr
+
+Pengguna bisa [menonaktifkan proyek](panduan-penggunaan.md#menghapus-proyek-dari-daftar) dari **Board** atau **History** tanpa berpindah ke terminal. Tombol **Hapus** terpisah dari pemilihan filter. Konfirmasi menampilkan alias, jenis dan folder. Panel memeriksa ulang pilihan sebelum memanggil `ork project remove`. Perintah ini menolak tugas yang belum selesai atau sesi terkait yang masih aktif. Panel menunggu pembacaan ulang daftar sebelum menyatakan berhasil. Hanya filter yang merujuk proyek yang dihapus yang kembali ke **Semua proyek**.
+
+**Simulasi panel.** Jalankan `node --test tests/panel.mjs` untuk memeriksa pembatalan, klik ganda, perubahan daftar, penolakan dan filter. Jalankan `herdr-app check herdr/mods/ork-codex` untuk memeriksa pemuatan mod.
+
+**Uji lokal.** Jalankan `python3.12 -B -m unittest tests.test_registry` untuk memeriksa riwayat, sesi aktif dan pendaftaran ulang. Uji tambahan memakai tombol panel simulasi dengan CLI, Git dan basis data asli di direktori sementara. Repo Git dan folder biasa hilang dari daftar setelah konfirmasi, file contoh tetap utuh dan kedua alias dapat diaktifkan kembali. Dialog di sesi Herdr pengguna belum diuji langsung.
+
+**Peta fitur.** Nomor baris Inbox dan tes gabungan di [ork-features.json](../ork-features.json) disesuaikan dengan letak fungsi, panduan dan tes saat ini. Jalankan `python3.12 -B -m unittest tests.test_catalog -k test_ork_map_and_test_references` untuk memeriksa rujukannya.
+
 ### PR setelah tes gabungan lulus seluruhnya
 
 Untuk menghilangkan langkah konfirmasi Board yang menahan pengiriman perubahan Git, Ork kini [mencatat hasil katalog yang lulus 100%](tes-gabungan.md#dari-tes-gabungan-ke-pr) dan meneruskan permintaan ke Claudia. Jika ada reviewer aktif saat tes selesai, semua laporan mereka harus lulus dan Claudia harus menyetujui bukti. Sesudah review akhir penulis terakhir, event `delivery_ready` mengarahkan Claudia untuk memeriksa draf dan membuka satu [PR atau MR](pengiriman-git.md) per repo yang berubah. Instruksi lokal saja tetap berlaku.

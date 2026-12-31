@@ -11,7 +11,7 @@ import { row, col, line, mono, monoLine, agentLine, body, card, accentCard, icon
 
 import { automationFields, handoffView } from "./automation.js";
 import { modelHistory, modelSettings, launchSummary, providerTag } from "./providers.js";
-import { addProjectButton, closeProjectForm, projectFormView } from "./projects.js";
+import { addProjectButton, closeProjectForm, projectFormView, reconcileProjectRemoval, removeProjectButton } from "./projects.js";
 import { openNotes, notesView } from "./memory.js";
 import { openWorkflow, workflowFields, workflowView } from "./workflow.js";
 import { diffView, reviewView } from "./changes.js";
@@ -294,6 +294,7 @@ export default class OrkCodex extends View {
             this.project = "";
             this.limit = 40;
           }
+          reconcileProjectRemoval(this);
           if (!this.explorer) reconcileThreads(this);
           if (this.tab === "Inbox") reconcileMail(this);
           if (this.upgrade !== this.data.coordinator?.refresh_target) this.upgrade = null;
@@ -563,14 +564,16 @@ export default class OrkCodex extends View {
       .child(icon("layers", t.muted, 16))
       .child(line("Semua proyek", t.foreground, 13).flex_1())
       .when(!this.project, el => el.child(icon("check", t.done))))
-      .children(list.map((p, i) => click(card(t).when(p === added, el => el.bg(tint(t.done, "18"))),
-        t, "project-" + i, () => choose(p.alias))
-        .role("button").accessibility_label(p.alias + ", " + p.root)
-        .child(row().child(icon("folder", t.muted, 16))
-          .child(line(p.alias, t.foreground, 13).flex_1().font_semibold().tooltip(p.alias))
-          .child(line(p.kind === "folder" ? "Folder" : "Git", t.muted, 11))
-          .when(p.alias === this.project, el => el.child(icon("check", t.done))))
-        .child(line(p.root, t.muted, 11)).tooltip(String(p.root))))
+      .children(list.map((p, i) => row(8).flex_none()
+        .child(click(card(t).flex_1().when(p === added, el => el.bg(tint(t.done, "18"))),
+          t, "project-" + i, () => choose(p.alias))
+          .role("button").accessibility_label(p.alias + ", " + p.root)
+          .child(row().child(icon("folder", t.muted, 16))
+            .child(line(p.alias, t.foreground, 13).flex_1().font_semibold().tooltip(p.alias))
+            .child(line(p.kind === "folder" ? "Folder" : "Git", t.muted, 11))
+            .when(p.alias === this.project, el => el.child(icon("check", t.done))))
+          .child(line(p.root, t.muted, 11)).tooltip(String(p.root)))
+        .when(!this.overlay, el => el.child(removeProjectButton(this, t, p)))))
       .when(!this.overlay, el => el.child(body("Explorer menampilkan proyek yang punya worker. Semua proyek terdaftar bisa dipilih di sini.", t.muted)));
   }
 

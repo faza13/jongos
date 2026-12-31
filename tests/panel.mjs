@@ -3037,3 +3037,124 @@ test('Board allows a single extra repair only for the current exhausted automati
   clicks.get('allow-repair')(null,cx)
   assert.deepEqual(calls,[['integration','allow','both','r2']])
 })
+
+test('Removing a project requires explicit confirmation and keeps unrelated filters and searches', async t => {
+  const before = exec
+  t.after(() => { exec = before })
+  const git = {alias:'api',root:'/repos/layanan',kind:'git'}
+  const folder = {alias:'notes',root:'/docs/My Notes',kind:'folder'}
+  for (const [tab, selected] of [['Board',true],['History',false]]) {
+    const target = selected ? git : folder
+    const remaining = selected ? [folder] : [git]
+    const {view,render} = await createPanel(tab,{projects:[git,folder],workers:[],tasks:[]})
+    view.search = TextareaState.new({value:'Gemma'})
+    view.project = git.alias
+    view.limit = 80
+    const calls = []
+    let pending
+    const cx = {notify(){},spawn(fn){pending=fn(cx)}}
+    exec = async (_,args) => {
+      calls.push(args)
+      return {code:0,stdout:JSON.stringify(args[0]==='dashboard'
+        ? {...JSON.parse(panel(3)),projects:remaining,workers:[],tasks:[]} : target)}
+    }
+    function click(id) {assert.ok(clicks.has(id),id); clicks.get(id)(null,cx); render()}
+    render()
+    click('projects')
+    assert.ok(labels.includes('Hapus proyek '+target.alias))
+    click('remove-project-'+target.alias)
+    assert.ok(texts.includes(target.alias) && texts.includes(target.root))
+    assert.ok(texts.some(s=>s.includes('riwayat tugas tetap ada')))
+    assert.equal(texts.includes('Filter akan kembali ke Semua proyek.'),selected)
+    const stale = clicks.get('confirm-remove-project')
+    click('cancel-remove-project')
+    assert.equal(view.project,git.alias)
+    assert.ok(view.picking)
+    click('remove-project-'+target.alias)
+    stale(null,cx)
+    assert.deepEqual(calls,[])
+    const confirm = clicks.get('confirm-remove-project')
+    click('confirm-remove-project')
+    assert.ok(texts.includes('Menghapus…') && !clicks.has('cancel-remove-project'))
+    confirm(null,cx)
+    await pending
+    render()
+    assert.deepEqual(calls,[['project','remove','--',target.alias],['dashboard','--json']])
+    assert.ok(view.picking && !view.projectForm && !clicks.has('remove-project-'+target.alias))
+    assert.ok(texts.some(s=>s.includes(target.alias+' dihapus dari daftar proyek')))
+    assert.equal(view.project,selected?'':'api')
+    assert.equal(view.limit,selected?40:80)
+    assert.equal(view.search.value(),'Gemma')
+    assert.equal(view.tab,tab)
+  }
+})
+
+test('Removal cannot target an open task, active session, replaced folder or stale confirmation', async t => {
+  const before = exec
+  t.after(() => { exec = before })
+  const project = {alias:'api',root:'/repos/layanan',kind:'git'}
+  const {view,render} = await createPanel('Board',{projects:[project],tasks:[],workers:[]})
+  const cx = {notify(){},spawn:assert.fail}
+  exec = assert.fail
+  view.picking = true
+  render()
+  clicks.get('remove-project-api')(null,cx)
+  render()
+  const confirm = clicks.get('confirm-remove-project')
+  assert.ok(confirm)
+  for (const change of [{tasks:[{project:'api',state:'review'}]},
+    {workers:[{project:'api'}]},{coordinator:{root:project.root}},
+    {projects:[{...project,root:'/other'}]},{projects:[]}]) {
+    Object.assign(view.data,{projects:[project],tasks:[],workers:[],coordinator:null},change)
+    render()
+    assert.ok(!clicks.has('confirm-remove-project'))
+    confirm(null,cx)
+  }
+  Object.assign(view.data,{projects:[project],tasks:[{project:'api',state:'done'}]})
+  render()
+  assert.ok(clicks.has('confirm-remove-project'))
+  view.select('History')
+  confirm(null,cx)
+  assert.ok(!view.projectForm)
+  for (const tab of ['Inbox','Kanban']) {
+    const overlay = await createPanel(tab,{projects:[project]})
+    overlay.view.picking = true
+    overlay.render()
+    assert.ok(clicks.has('project-0') && !clicks.has('remove-project-api'))
+  }
+})
+
+test('A refused remove stays visible and external removal invalidates confirmation without retry', async t => {
+  const before = exec
+  t.after(() => { exec = before })
+  const project = {alias:'api',root:'/repos/layanan',kind:'git'}
+  const {view,render} = await createPanel('Board',{projects:[project]})
+  view.project = project.alias
+  view.picking = true
+  const calls = []
+  let pending, active = [project]
+  const cx = {notify(){},spawn(fn){pending=fn(cx)}}
+  exec = async (_,args) => {
+    calls.push(args)
+    if (args[0]==='project') return {code:1,stderr:'Masih ada sesi proyek yang aktif'}
+    return {code:0,stdout:JSON.stringify({...JSON.parse(panel(3)),projects:active})}
+  }
+  render()
+  clicks.get('remove-project-api')(null,cx)
+  render()
+  const confirm = clicks.get('confirm-remove-project')
+  confirm(null,cx)
+  await pending
+  render()
+  assert.equal(view.project,'api')
+  assert.ok(texts.includes('Masih ada sesi proyek yang aktif') && view.projectForm)
+  active = []
+  clicks.get('refresh')(null,cx)
+  await pending
+  render()
+  confirm(null,cx)
+  assert.equal(view.project,'')
+  assert.ok(!view.projectForm && clicks.has('add-project'))
+  assert.ok(!texts.some(s=>s.includes('dihapus dari daftar')))
+  assert.deepEqual(calls,[['project','remove','--','api'],['dashboard','--json'],['dashboard','--json']])
+})

@@ -81,7 +81,7 @@ ork project info repository
 
 Jika ragu, jalankan `git -C ~/dev/repository/aplikasi rev-parse --show-toplevel`. Gunakan path hasilnya. Jika root sudah terdaftar, gunakan alias yang ada.
 
-Untuk menonaktifkan alias, jalankan `ork project remove repository`. Ork menolak jika masih ada tugas yang belum selesai atau sesi terkait yang aktif. File, direktori, riwayat dan konfigurasi lama tetap ada. Daftarkan kembali dengan alias, root dan jenis proyek yang sama untuk mengaktifkannya. Nama dan folder yang pernah dipakai tetap terikat demi konsistensi riwayat.
+Untuk menonaktifkan alias, buka **Ork → Board → Semua proyek**, klik **Hapus** di samping alias lalu pilih [**Hapus proyek**](docs/panduan-penggunaan.md#menghapus-proyek-dari-daftar). Di terminal, jalankan `ork project remove repository`. Ork menolak jika masih ada tugas yang belum selesai atau sesi terkait yang aktif. File, direktori, riwayat dan konfigurasi lama tetap ada. Daftarkan kembali dengan alias, root dan jenis proyek yang sama untuk mengaktifkannya. Nama dan folder yang pernah dipakai tetap terikat demi konsistensi riwayat.
 
 ## Proyek tanpa Git
 
