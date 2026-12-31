@@ -42,12 +42,43 @@ def policy(s, project, *, enable=None, disable=False):
         return {"project": project, "tool_ref": ref, "enabled": bool(ref and target == ref)}
 
 
+def enabled_projects(s, run):
+    return sorted(
+        alias for alias, rule in run["automatic"].items() if _permission(s, alias) == rule["ref"]
+    )
+
+
 def delegated(s, run):
+    if not run or run["state"] != "PASS" or not run.get("automatic"):
+        return False
+    required = run.get("required_reviewers", sorted(run["automatic"]))
+    return bool(required and set(required) <= set(enabled_projects(s, run)))
+
+
+def full_pass(run):
+    """One successful command per project, matching the approved plan when present."""
+    projects = {t["project"] for t in run["tasks"]}
+    commands = run.get("automatic")
     return bool(
-        run
+        projects
         and run["state"] == "PASS"
-        and run.get("automatic")
-        and all(_permission(s, alias) == rule["ref"] for alias, rule in run["automatic"].items())
+        and run.get("finished")
+        and sorted(c["project"] for c in run["checks"]) == sorted(projects)
+        and (commands is None or set(commands) == projects)
+        and all(
+            c["state"] == "PASS"
+            and c.get("exit_code") == 0
+            and not c.get("counts", {}).get("FAIL")
+            and not c.get("counts", {}).get("SKIP")
+            and (
+                commands is None
+                or (
+                    c["argv"] == commands[c["project"]]["argv"]
+                    and c["timeout"] == commands[c["project"]]["timeout"]
+                )
+            )
+            for c in run["checks"]
+        )
     )
 
 
@@ -61,25 +92,14 @@ def validate(s, run, group, coordinator):
         == [(t["task_id"], t["revision"]) for t in run["tasks"]],
         "Kelompok atau revisi tugas berubah.",
     )
-    commands = run["automatic"]
-    need(
-        sorted(c["project"] for c in run["checks"]) == sorted(commands)
-        and all(
-            c["state"] == "PASS"
-            and c["exit_code"] == 0
-            and c["argv"] == commands[c["project"]]["argv"]
-            and c["timeout"] == commands[c["project"]]["timeout"]
-            for c in run["checks"]
-        ),
-        "Bukti tes gabungan tidak lengkap.",
-    )
+    need(full_pass(run), "Bukti tes gabungan tidak lengkap.")
 
 
 def enqueue(s, run, coordinator):
     """Only called in the transaction that verified the run and its evidence."""
     reviewers = {}
     key = _SLICE + run["id"]
-    for alias in sorted(run["automatic"]):
+    for alias in run.get("required_reviewers", sorted(run["automatic"])):
         need(
             not s.one(
                 "SELECT id FROM tasks WHERE request_id=? AND project=? AND slice_id=?",
@@ -178,7 +198,7 @@ def reviewers(s, run):
 def record(s, run, coordinator, report_ids, verdict):
     rows = reviewers(s, run)
     need(
-        set(run.get("reviewers", {})) == set(run["automatic"])
+        set(run.get("reviewers", {})) == set(run.get("required_reviewers", run["automatic"]))
         and all(r["state"] == "done" and r["passed"] for r in rows),
         "Tunggu review independen lulus tanpa kekurangan untuk setiap proyek.",
     )

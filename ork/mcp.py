@@ -590,7 +590,8 @@ def tools(s, sid):
         "run_integration",
         "Schedule one INTEGRATION worker for the approved catalog tests. On QUEUED, do not poll. "
         "After FAIL check repairs_left. At zero diagnose before allow_integration_repair. "
-        "After delegated PASS, schedule independent readers. Never confirms results.",
+        "After delegated PASS, schedule independent readers. For Git changes a full catalog "
+        "PASS without reviewers is confirmed automatically. Check integration_status.",
         lambda request_id: integration.advance(s, request_id, coordinator=sid),
         {"request_id": STR},
     )
@@ -750,7 +751,8 @@ def tools(s, sid):
     )
     add(
         "review",
-        "Accept an independently verified report, with a concise verdict",
+        "Accept an independently verified report, with a concise verdict. On delivery_ready "
+        "check pr_status and publish one PR/MR per eligible project for the current request.",
         lambda **kw: jobs.review(s, **kw),
         {"task_id": STR, "report_id": STR, "verdict": STR},
     )

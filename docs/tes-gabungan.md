@@ -2,7 +2,7 @@
 
 [Indeks](README.md) · [Workflow](workflow.md) · [Perubahan lokal](local-write.md)
 
-Setiap penulis perlu meluluskan [cek wajib tugasnya](verifikasi-tugas.md) sebelum menyerahkan laporan lulus. Untuk membandingkan dua eksekusi gabungan yang mencakup tugas yang sama, gunakan `ork verify status TASK --compare RUN_A RUN_B`. Pilih konfirmasi pengguna atau [delegasikan kepada Claudia dan reviewer](#konfirmasi-otomatis-dengan-reviewer). Untuk permintaan dengan satu tugas tulis, lihat [izin perbaikan satu tugas](verifikasi-tugas.md#mengizinkan-perbaikan-satu-tugas).
+Setiap penulis perlu meluluskan [cek wajib tugasnya](verifikasi-tugas.md) sebelum menyerahkan laporan lulus. Untuk membandingkan dua eksekusi gabungan yang mencakup tugas yang sama, gunakan `ork verify status TASK --compare RUN_A RUN_B`. Untuk perubahan Git, lihat [kapan Claudia membuka PR](#dari-tes-gabungan-ke-pr). Untuk permintaan dengan satu tugas tulis, lihat [izin perbaikan satu tugas](verifikasi-tugas.md#mengizinkan-perbaikan-satu-tugas).
 
 ## Menjalankan tes
 
@@ -13,7 +13,7 @@ Setelah [izin tes gabungan](katalog-proyek.md#izin-tes-gabungan) tersimpan sekal
 1. Ork menunggu sedikitnya dua tugas tulis yang tidak dibatalkan dalam permintaan yang sama. Semua harus berstatus **Ditinjau**. Laporan, cek wajib, review dependensi dan reviewer independen yang diwajibkan harus lulus. Tugas baca tidak menambah jumlah penulis.
 2. Claudia memanggil `run_integration(request_id)` atau MCP koordinator yang terverifikasi memeriksa antrean saat siaga. Saat `QUEUED`, Claudia bisa melanjutkan pekerjaan lain. Panggilan ulang memakai tugas yang sama. Agen menerima `assignment.integration_runner`, mengakui revisi lewat `ack`, lalu memanggil `execute_integration()` tanpa argumen. Ork menggabungkan salinan sementara dan menjalankan satu perintah katalog per alias, sesuai urutan nama alias. Tiga penulis pada satu alias menjalankan satu perintah. Agen tidak dapat memilih perintah atau memasukkan hasil lulus sendiri.
 3. Jika hasilnya `FAIL`, Claudia memeriksa bukti. Jika bukti kurang, Claudia [meminta bantuan worker lain](smart-queue.md#bantuan-investigasi). Bila tindakan sudah jelas, Claudia [menjadwalkan perbaikan dan tes ulang](#mengizinkan-perbaikan-terbatas). Ork menyediakan dua putaran awal. Saat jatah habis, Claudia dapat [menambah satu putaran](#jika-jatah-otomatis-habis) berdasarkan diagnosis. Hasil usang atau lingkungan bermasalah menghentikan percobaan ulang. Pilihan di luar kewenangan Claudia masuk ke Inbox.
-4. Saat `PASS`, ikuti [mode reviewer](#konfirmasi-otomatis-dengan-reviewer) jika aktif. Dalam mode bawaan, klik **Board → Tes gabungan siap dikonfirmasi**. Periksa salinan, tugas, revisi, perintah dan keluaran. Klik **Konfirmasi hasil ini** sekali untuk seluruh permintaan. Ork memeriksa ulang laporan, isi salinan, sumber dan revisi katalog. Claudia menerima konfirmasi untuk menyelesaikan review. Penerapan perubahan ke sumber tetap terpisah.
+4. Untuk perubahan Git yang lulus seluruh tes katalog, Claudia melanjutkan ke review akhir setelah [reviewer yang aktif](#konfirmasi-otomatis-dengan-reviewer) lulus. Untuk folder biasa tanpa delegasi atau rencana manual, klik **Board → Tes gabungan siap dikonfirmasi**. Periksa salinan, tugas, revisi, perintah dan keluaran. Klik **Konfirmasi hasil ini** sekali untuk seluruh permintaan. Ork memeriksa ulang laporan, isi salinan, sumber dan revisi katalog. Claudia menerima konfirmasi untuk menyelesaikan review. Penerapan perubahan ke sumber tetap terpisah.
 
 Buka **Board → Detail tugas → Tes gabungan** atau jalankan `ork integration status R1`. Ganti `R1` dengan ID permintaan. Selama **Agen tes gabungan dijadwalkan**, lihat `runner.task_id`, `runner.task_state` dan `runner.queue_error`. Putaran baru muncul di `runs` saat tes mulai. Selama menunggu tes ulang, putaran terakhir masih menunjukkan hasil sebelumnya.
 
@@ -21,7 +21,21 @@ Saat `RUNNING`, proses MCP agen menjalankan tes di latar belakang. Ork mencatat 
 
 **Lihat hasil otomatis** menyegarkan hasil. Jika muncul **Tes gabungan belum diatur**, periksa proyek yang disebutkan dan izin katalognya. Draf, laporan dan instruksi agen tidak memberikan izin eksekusi. Jika tidak ada hasil, periksa juga apakah Claudia aktif dan seluruh reviewer selesai.
 
-Untuk memeriksa dari terminal kontrol, gunakan `ork integration status R1`. Jika agen belum dijadwalkan, `ork integration auto R1` menjalankan tes langsung di terminal dengan izin katalog yang sama. Tunggu agen yang sudah dijadwalkan agar tidak memulai tes ganda. Panggilan berulang mengembalikan putaran terakhir atau menguji ulang perbaikan yang siap. Panggilan itu tidak mengganti putaran manual, menambah jatah atau mengonfirmasi hasil.
+Untuk memeriksa dari terminal kontrol, gunakan `ork integration status R1`. Jika agen belum dijadwalkan, `ork integration auto R1` menjalankan tes langsung di terminal dengan izin katalog yang sama. Tunggu agen yang sudah dijadwalkan agar tidak memulai tes ganda. Panggilan berulang mengembalikan putaran terakhir atau menguji ulang perbaikan yang siap. Panggilan itu tidak mengganti putaran manual atau menambah jatah. Hasil katalog mengikuti aturan konfirmasi yang sama dengan hasil agen.
+
+### Dari tes gabungan ke PR
+
+Untuk permintaan aktif dengan perubahan Git, biarkan Claudia berjalan. Tidak perlu klik **Konfirmasi hasil ini** setelah seluruh tes katalog lulus. Contohnya, jika dua penulis mengubah proyek `api` dalam permintaan `R1`, periksa hasilnya dengan perintah berikut.
+
+```sh
+ork integration status R1
+ork timeline R1
+ork delivery show R1 api
+```
+
+1. Putaran terbaru harus selesai dengan tepat satu cek `PASS` dan `exit_code=0` per proyek, termasuk folder biasa yang ikut diuji. Perintah dan batas waktu harus sesuai izin katalog. Ork memeriksa ulang revisi, laporan, basis dan isi salinan. Untuk `python -m unittest` dan `node --test` dengan ringkasan TAP atau spec, tes kosong atau dilewati menahan kelulusan. Untuk perintah lain, pastikan skrip mengembalikan kode bukan nol bila ada tes gagal atau dilewati.
+2. Putaran yang lulus mencatat alias Git yang berubah di `git_projects`. Jika `required_reviewers=[]`, Ork langsung mencatat `confirmed=true`. Jika ada reviewer wajib, Claudia memeriksa seluruh laporan mereka dahulu. Event `integration` meminta Claudia menyelesaikan review akhir setiap tugas tulis.
+3. Setelah seluruh penulis aktif berstatus `done`, hasil `review` terakhir dan linimasa memuat `delivery_ready`. Untuk setiap repo yang boleh dikirim, Claudia memeriksa status, menyiapkan draf dan [menerbitkan satu PR GitHub atau MR GitLab](pengiriman-git.md). Jalankan `delivery show` setelah draf ada. Saat `state=published`, periksa `url` dan `commit_sha`. Instruksi “cukup lokal, jangan push” tetap berlaku.
 
 ### Konfirmasi otomatis dengan reviewer
 
@@ -33,14 +47,14 @@ ork integration reviewer aplikasi --enable aplikasi:gabungan@1
 ork integration status R1
 ```
 
-Perintah pertama menampilkan `tool_ref` dan `enabled`. Gunakan referensi persis dari katalog aktif. Setelah `enabled=true`, izin berlaku juga untuk hasil otomatis terbaru yang sudah lulus dan masih menunggu konfirmasi. Untuk permintaan lintas proyek, aktifkan pada setiap alias tulis. Jika ada alias tanpa izin atau tes memakai rencana manual, konfirmasi tetap dilakukan pengguna.
+Perintah pertama menampilkan `tool_ref` dan `enabled`. Gunakan referensi persis dari katalog aktif. Untuk perubahan Git, aktifkan reviewer sebelum tes selesai. Ork menyimpan alias yang mengaktifkannya di `required_reviewers` pada putaran tersebut. Untuk permintaan yang hanya mengubah folder biasa, aktifkan di semua alias tulis agar Claudia dapat mengonfirmasi hasil katalog yang masih menunggu. Rencana manual tetap memerlukan konfirmasi pengguna.
 
-1. Biarkan [Claudia versi terbaru](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) aktif dan sediakan slot worker. Setelah `PASS`, MCP Claudia memeriksa hasil dan menjadwalkan satu tugas baca `REVIEW` per proyek. Panggilan ulang `run_integration` memakai tugas yang sama. **Board → Review tes gabungan oleh Claudia** menampilkan ID dan status reviewer.
+1. Biarkan [Claudia versi terbaru](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) aktif dan sediakan slot worker. Setelah `PASS`, MCP Claudia memeriksa hasil dan menjadwalkan satu tugas baca `REVIEW` per alias yang memerlukan reviewer. Panggilan ulang `run_integration` memakai tugas yang sama. **Board → Review tes gabungan oleh Claudia** menampilkan ID dan status reviewer.
 2. Reviewer memeriksa hasil yang diharapkan di katalog, perintah, cuplikan keluaran, revisi, berkas, cek dan keterbatasan laporan proyeknya melalui `assignment.integration_review`. Ia menilai bukti yang sudah tersedia tanpa menjalankan ulang seluruh tes. Catatan kegagalan lama perlu dibandingkan dengan bukti terbaru. Hanya laporan reviewer `PASS` dengan cek yang semuanya lulus dan `gaps=[]` yang memenuhi syarat.
 3. Claudia membaca laporan dan menilai bukti secara terpisah. Bila setuju, ia menyelesaikan `review` setiap tugas baca lalu memanggil `accept_reviewed_integration(request_id, run_id, report_ids, verdict)`. Hanya sesi Claudia aktif yang memiliki alat ini. Ork memeriksa ulang seluruh izin, hasil tes, laporan, revisi, sumber dan isi salinan dalam satu transaksi. Panggilan ulang tidak menggandakan konfirmasi.
 4. Periksa `confirmed=true` di `ork integration status R1`. Putaran menyimpan `reviewers`, `review_reports`, `confirmed_by`, `confirmed_at` dan `review_verdict`. Sesudah event `integration`, Claudia menyelesaikan review akhir tugas tulis secara terpisah. Konfirmasi tidak menerapkan perubahan ke sumber. [Pengiriman Git](pengiriman-git.md) tetap mengikuti aturan permintaan.
 
-Jika muncul **Review tes gabungan terhambat**, periksa `reviewers` di status, laporan dan [antrean](recovery.md#jika-tes-gabungan-berhenti). Bila ada temuan, kekurangan bukti atau perbedaan penilaian, Claudia menyelidikinya dan meminta keputusan yang diperlukan lewat Inbox. Konfirmasi otomatis tertahan. Untuk kembali ke konfirmasi pengguna, jalankan `ork integration reviewer aplikasi --disable`. Ini tidak membatalkan tugas yang sudah dijadwalkan atau konfirmasi yang sudah tercatat. Mengubah katalog juga menghentikan delegasi untuk revisi baru. Periksa perintah dan aktifkan kembali menggunakan referensi yang baru bila diinginkan.
+Jika muncul **Review tes gabungan terhambat**, periksa `reviewers` di status, laporan dan [antrean](recovery.md#jika-tes-gabungan-berhenti). Bila ada temuan, kekurangan bukti atau perbedaan penilaian, Claudia menyelidikinya dan meminta keputusan yang diperlukan lewat Inbox. Konfirmasi otomatis tertahan. Untuk menonaktifkan reviewer pada putaran berikutnya, jalankan `ork integration reviewer aplikasi --disable`. Langkah ini tidak menghapus syarat reviewer pada putaran Git yang sudah lulus. Aktifkan kembali izin yang sama untuk melanjutkan review yang tertunda. Mengubah katalog juga menghentikan delegasi untuk revisi baru. Periksa perintah dan aktifkan kembali menggunakan referensi yang baru bila diinginkan.
 
 ### Saat katalog berubah
 
@@ -81,7 +95,7 @@ Untuk rencana manual pada workflow yang sudah dibuat, jalankan `ork integration 
 - Saat `FAIL`, Claudia memeriksa log dan laporan. Jika penyebabnya jelas, ia mengirim diagnosis ke tahap tulis lewat `heal_workflow`. Ork mengganti tahap dan turunannya sesuai aturan revisi, mempertahankan daftar file dan kewajiban reviewer, lalu menjadwalkan kembali tugas yang sebelumnya sudah berjalan atau terjadwal. Sesi lama tetap tersedia. Periksa kapasitas sebelum menunggu worker.
 - Setelah pemeriksaan hasil pengganti, Claudia memanggil `retest_integration` dengan ID tes gagal. Ork mengulang perintah yang sama dengan batas waktu semula. Untuk tes katalog, MCP menjadwalkan agen `INTEGRATION` baru dan mengembalikan `QUEUED`. Untuk rencana manual, MCP memulai tes langsung di latar belakang dengan status `RUNNING`. CLI menunggu proses selesai. Satu tes gagal hanya dapat menghasilkan satu perbaikan. Jika `repairs_left=0`, Ork menolak perbaikan lanjutan sampai ada izin baru. Periksa `runs`, `repair` dan `parent` di riwayat.
 - Jika perlu melanjutkan dari terminal, periksa `ork workflow status R1` serta `ork integration status R1`. Untuk kegagalan yang belum ditangani dan masih punya jatah, gunakan misalnya `ork integration heal R1 ID_TES be 'Status cancelled tidak ada pada respons API'`. Setelah semua laporan pengganti siap, jalankan `ork integration retest R1 ID_TES`. Jangan memakai ID putaran sebelumnya untuk tugas lain.
-- `ERROR` menandai perintah yang tidak bisa dimulai atau melewati batas waktu. `STALE` menandai hasil yang berubah ketika tes berjalan. Keduanya menghentikan perbaikan. Jika proses terputus dan catatan tetap `RUNNING`, periksa proses serta direktori sementara sebelum memulai tes baru. Hasil itu tidak bisa dikonfirmasi.
+- `ERROR` menandai perintah yang tidak bisa dimulai, melewati batas waktu atau menghasilkan cek `SKIP`. `STALE` menandai hasil yang berubah ketika tes berjalan. Keduanya menghentikan perbaikan. Jika proses terputus dan catatan tetap `RUNNING`, periksa proses serta direktori sementara sebelum memulai tes baru. Hasil itu tidak bisa dikonfirmasi.
 
 ## Jika jatah otomatis habis
 

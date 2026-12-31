@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from . import inbox, integration_review, integration_runner, reviews
-from .common import clean, encode, need, now, slug
+from .common import clean, encode, need, slug
 from .dependencies import dependency_results
 from .evidence import _dependency_chain, _write_result, group_digest, require, write_group
 from .snapshots import _validate_evidence, _write_snapshot, checkout_changes
@@ -356,6 +356,30 @@ def _follow_up_investigation(s, task, report):
     )
 
 
+def _delivery_ready(s, request, digest):
+    from . import integration
+
+    run = integration.latest(s, request)
+    if not run or not run.get("git_projects"):
+        return
+    try:
+        integration.require_delivery(s, run, digest)
+    except (ValueError, OSError):
+        # A local review can still finish if publication is no longer allowed.
+        return
+    projects = run["git_projects"]
+    event = s.event(
+        None,
+        "delivery_ready",
+        f"{request} · {run['id']} · Tes gabungan 100% PASS dan review akhir selesai. "
+        f"Periksa pr_status dan lanjutkan PR/MR sesuai permintaan untuk {', '.join(projects)}.",
+        "lead",
+        request_id=request,
+        detail={"run_id": run["id"], "projects": projects},
+    )
+    return {"event_id": event, "run_id": run["id"], "projects": projects}
+
+
 def review(s, task_id, report_id, verdict):
     from .scheduler import drain
 
@@ -365,6 +389,7 @@ def review(s, task_id, report_id, verdict):
     if t["mode"] == "read":
         require(s, t)
         report = _check_read(s, t, report_id)
+    ready = None
     with s.tx():
         need(s.task(task_id)["revision"] == t["revision"], "Revisi berubah")
         if t["mode"] == "write":
@@ -391,8 +416,13 @@ def review(s, task_id, report_id, verdict):
         s.change(task_id, "done", clean(verdict, 1000))
         if t["mode"] == "read":
             _follow_up_investigation(s, t, report)
+        elif len(group) > 1 and all(m["state"] == "done" or m["id"] == task_id for m in group):
+            ready = _delivery_ready(s, t["request_id"], entry["digest"])
     drain(s)
-    return s.task(task_id)
+    result = s.task(task_id)
+    if ready:
+        result["delivery_ready"] = ready
+    return result
 
 
 def answer(s, did, revision, option=None, *, text=None):
@@ -414,7 +444,7 @@ def confirm_integration(
     report_ids=None,
     verdict=None,
 ):
-    from .integration import check_approval, latest, verify_sources
+    from .integration import check_approval, latest, save_confirmation, verify_sources
 
     if coordinator is not None:
         need(run_id is not None, "Pilih hasil PASS otomatis terbaru.")
@@ -427,6 +457,8 @@ def confirm_integration(
         run = latest(s, request_id)
         need(not run or run["state"] != "RUNNING", "Tunggu tes yang sedang berjalan.")
         old = s.one("SELECT digest FROM integrations WHERE request_id=?", request_id, optional=True)
+        if coordinator is None and run and run.get("required_reviewers") and not old:
+            need(not integration_review.delegated(s, run), "Tunggu Claudia dan reviewer aktif.")
         if run_id is not None:
             need(
                 run and run["id"] == run_id and run["digest"] == digest and run["state"] == "PASS",
@@ -447,11 +479,7 @@ def confirm_integration(
                 checks += " · Claudia dan reviewer · " + run["review_verdict"]
         checks = clean(checks, 1500)
         if not old or old["digest"] != digest:
-            s.sql(
-                "INSERT OR REPLACE INTO integrations VALUES (?,?,?,?)",
-                (request_id, digest, checks, now()),
-            )
-            s.event(None, "integration", request_id + " · " + checks, "lead", request_id=request_id)
+            save_confirmation(s, request_id, digest, checks)
     return {"request_id": request_id, "digest": digest}
 
 

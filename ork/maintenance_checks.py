@@ -7,28 +7,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-
-def _panel_passed(output):
-    # Node's default reporter uses either TAP (#) or spec (ℹ).
-    rows = re.findall(
-        r"^[#ℹ] (tests|pass|fail|cancelled|skipped|todo) (\d+)$", output, re.MULTILINE
-    )
-    counts = dict(rows)
-    total = counts.get("tests")
-    return (
-        len(rows) == 6
-        and total is not None
-        and int(total) > 0
-        and counts
-        == {
-            "tests": total,
-            "pass": total,
-            "fail": "0",
-            "cancelled": "0",
-            "skipped": "0",
-            "todo": "0",
-        }
-    )
+from .probe_files import node_test_counts
 
 
 def run_checks(root: Path) -> list[str]:
@@ -84,8 +63,10 @@ def run_checks(root: Path) -> list[str]:
                 r"^Ran [1-9]\d* tests? in [\d.]+s\n\nOK\Z", output, re.MULTILINE
             ):
                 raise ValueError("unittest harus lulus tanpa tes kosong atau terlewat.")
-            if name == "panel" and not _panel_passed(output):
-                raise ValueError("Tes panel harus lulus tanpa tes kosong atau terlewat.")
+            if name == "panel":
+                totals = node_test_counts(output)
+                if not totals or totals["FAIL"] or totals["SKIP"]:
+                    raise ValueError("Tes panel harus lulus tanpa tes kosong atau terlewat.")
             if name == "herdr-app" and not output.startswith("check passed:"):
                 raise ValueError("herdr-app tidak mengonfirmasi hasil pemeriksaan.")
             if name == "SHA256SUMS" and (

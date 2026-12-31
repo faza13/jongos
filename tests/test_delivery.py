@@ -2,11 +2,12 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from ork import changes, delivery, hc, jobs, mcp
+from ork import catalog, changes, delivery, hc, integration, integration_review, jobs, mcp
 from ork.store import Store, git
 from tests.test_store import Base
 
@@ -548,6 +549,143 @@ class GitDelivery(Base):
             return tools[name][1](request_id="R1", project="api", **kwargs)
 
         return call
+
+    def combined(
+        self, check="assert Path('second').read_text() == 'ok'", *, reviewer=False, runner=False
+    ):
+        self.remote("git@github.com:tim/api.git")
+        self.response = {"html_url": "https://github.com/tim/api/pull/17"}
+        call = self.claudia()
+        tasks = [self.report(), self.report({"second": b"ok"}, name="T2")]
+        tool = {
+            "id": "combined",
+            "required": True,
+            "integration": True,
+            "expected": "Semua tes lulus",
+            "argv": [sys.executable, "-c", "from pathlib import Path;" + check],
+        }
+        catalog.approve(self.s, "api", {"project": "api", "revision": 0, "tools": [tool]})
+        if reviewer:
+            integration_review.policy(self.s, "api", enable="api:combined@1")
+        if runner:
+            import time
+
+            sid = self.s.lead()["id"]
+            with patch("ork.scheduler.hc.launch_worker", side_effect=lambda s, a: a):
+                queued = mcp.tools(self.s, sid)["run_integration"][1]("R1")
+            worker = self.s.task(queued["task_id"])["attempt_id"]
+            jobs.Agent(self.s, worker).ack(1)
+            mcp.tools(self.s, worker)["execute_integration"][1]()
+            end = time.monotonic() + 15
+            while (run := integration.latest(self.s, "R1"))["state"] == "RUNNING":
+                self.assertLess(time.monotonic(), end)
+                time.sleep(0.03)
+        else:
+            run = integration.advance(self.s, "R1", background=False)
+        return call, tasks, run
+
+    def ready_events(self):
+        return self.s.rows(
+            """SELECT e.summary FROM events e JOIN deliveries d ON d.event_id=e.id
+               WHERE e.kind='delivery_ready' AND d.target=?""",
+            self.s.lead()["id"],
+        )
+
+    def test_combined_pass_prompts_claudia_after_last_review_and_publishes_once(self):
+        call, tasks, run = self.combined(runner=True)
+        self.assertEqual(run["state"], "PASS")
+        self.assertTrue(run["runner_task_id"])
+        tools = mcp.tools(self.s, self.s.lead()["id"])
+        events = tools["next_events"][1](timeout_s=0)
+        self.assertEqual(
+            [e["kind"] for e in events if e["kind"].startswith("integration")], ["integration"]
+        )
+        self.assertTrue(integration.status(self.s, "R1")["confirmed"])
+        self.assertEqual(integration.advance(self.s, "R1"), run)
+        self.review(tasks[0])
+        self.assertFalse(self.ready_events())
+        with self.assertRaisesRegex(ValueError, "review akhir"):
+            call("prepare_pr")
+        last = tasks[1]["id"]
+        result = tools["review"][1](task_id=last, report_id=last, verdict="Lulus")
+        self.assertEqual(result["delivery_ready"]["projects"], ["api"])
+        self.assertEqual(result["delivery_ready"]["run_id"], run["id"])
+        (event,) = self.ready_events()
+        self.assertIn(run["id"], event["summary"])
+        self.assertIn("api", event["summary"])
+        self.assertFalse(self.network)
+        draft = call("prepare_pr")
+        self.assertIn(run["id"], draft["evidence"]["integration"]["checks"])
+        published = call("publish_pr", revision=draft["revision"])
+        self.assertEqual(published["url"], self.response["html_url"])
+        self.assertEqual(call("publish_pr", revision=draft["revision"]), published)
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(git(self.bare, "show", published["commit_sha"] + ":second"), "ok")
+
+    def test_combined_failure_cannot_trigger_claudia_even_with_manual_note(self):
+        call, tasks, run = self.combined("raise SystemExit(1)")
+        self.assertEqual(run["state"], "FAIL")
+        self.assertFalse(integration.confirmed(self.s, "R1"))
+        jobs.confirm_integration(self.s, "R1", "Tes terpisah lulus")
+        self.review(*tasks)
+        self.assertFalse(self.ready_events())
+        with self.assertRaisesRegex(ValueError, "PASS"):
+            call("prepare_pr")
+        self.assertFalse(self.network)
+
+    def test_combined_pass_waits_for_enabled_reviewer(self):
+        call, tasks, run = self.combined(reviewer=True)
+        self.assertTrue(integration.status(self.s, "R1")["delegated"])
+        self.assertFalse(integration.confirmed(self.s, "R1"))
+        with self.assertRaisesRegex(ValueError, "reviewer"):
+            jobs.confirm_integration(self.s, "R1", None, run_id=run["id"])
+        with self.assertRaisesRegex(ValueError, "konfirmasi"):
+            self.review(tasks[0])
+        self.assertFalse(self.ready_events())
+        self.assertEqual(call("pr_status")["state"], "missing")
+
+        tools = mcp.tools(self.s, self.s.lead()["id"])
+        with patch("ork.scheduler.hc.launch_worker", side_effect=lambda s, a: a):
+            reviewed = tools["run_integration"][1]("R1")
+        reviewer = self.s.task(reviewed["reviewers"]["api"])
+        agent = jobs.Agent(self.s, reviewer["attempt_id"])
+        assignment = agent.assignment()
+        agent.ack(assignment["revision"])
+        agent.submit_report(
+            "independent",
+            "PASS",
+            "Bukti sesuai",
+            assignment["base_sha"],
+            [],
+            [{"name": "Tes gabungan", "result": "PASS"}],
+            [],
+            [],
+        )
+        jobs.review(self.s, reviewer["id"], "independent", "Lulus")
+        tools["accept_reviewed_integration"][1](
+            "R1", run["id"], ["independent"], "Bukti tes sesuai hasil"
+        )
+        self.review(*tasks)
+        self.assertEqual(len(self.ready_events()), 1)
+        self.assertEqual(call("prepare_pr")["state"], "draft")
+
+    def test_combined_draft_rechecks_complete_pass_before_remote_access(self):
+        call, tasks, run = self.combined()
+        self.review(*tasks)
+        draft = call("prepare_pr")
+        for checks in (
+            [],
+            [dict(run["checks"][0], exit_code=1)],
+            [dict(run["checks"][0], counts={"PASS": 1, "SKIP": 1})],
+            run["checks"] * 2,
+        ):
+            self.s.sql(
+                "UPDATE integration_runs SET body=?", (json.dumps(dict(run, checks=checks)),)
+            )
+            with self.assertRaisesRegex(ValueError, "PASS"):
+                call("publish_pr", revision=draft["revision"])
+        self.assertFalse(self.network)
+        self.assertFalse(self.posts)
 
     def test_pr_tools_are_coordinator_only_and_require_a_supported_origin(self):
         task = self.report()

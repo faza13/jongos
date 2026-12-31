@@ -97,6 +97,22 @@ def _unittest(text, case):
     return [{"name": case or "unittest", "state": state}], "skipped" if skipped else ""
 
 
+def node_test_counts(text):
+    """Node spec and TAP reporters both include nested cases in the final summary."""
+    rows = re.findall(
+        r"^[#ℹ] (tests|pass|fail|cancelled|skipped|todo) (\d{1,12})$", text, re.MULTILINE
+    )
+    totals = {key: int(value) for key, value in rows}
+    if len(rows) != 6 or len(totals) != 6 or not totals["tests"]:
+        return None
+    counts = {
+        "PASS": totals["pass"],
+        "FAIL": totals["fail"] + totals["cancelled"],
+        "SKIP": totals["skipped"] + totals["todo"],
+    }
+    return counts if sum(counts.values()) == totals["tests"] else None
+
+
 def command(root, item, *, store=None, run_id=None, environment=None):
     argv = item["argv"]
     case = item.get("case")
@@ -179,8 +195,17 @@ def command(root, item, *, store=None, run_id=None, environment=None):
             actual="Periksa program, modul, file dan izin lingkungan.",
         )
     cases, problem = [], ""
-    python_tests = store is not None and is_unittest(argv)
-    if case or python_tests or (store and "--test-reporter=tap" in argv):
+    combined = item.get("integration")
+    python_tests = (store is not None or combined) and is_unittest(argv)
+    if combined and Path(argv[0]).name == "node" and "--test" in argv:
+        totals = node_test_counts(text)
+        if not totals or totals["FAIL"]:
+            problem = "missing"
+        elif totals["SKIP"]:
+            problem = "skipped"
+        if totals:
+            result["counts"] = totals
+    elif case or python_tests or (store and "--test-reporter=tap" in argv):
         cases, problem = (_unittest if python_tests else _tap)(text, case)
         if not cases or size > MAX_LOG:
             problem = "missing"

@@ -12,6 +12,10 @@ Contoh pesan di tab **Claudia** untuk proyek dengan branch sumber `main`
 
 Sesudah review akhir, Claudia mengembalikan tautan PR atau MR, branch sumber dan tujuan, serta SHA commit. Periksa diff dan hasil CI di penyedia Git. Untuk pekerjaan lokal, sertakan “cukup di salinan lokal, jangan kirim ke remote” pada permintaan. Analisis, draf rencana, folder biasa, pekerjaan berkala dan riwayat tugas tidak memicu pengiriman. Untuk hasil lama, minta pengiriman dengan ID permintaan dan alias yang tepat.
 
+Untuk beberapa tugas tulis, [tes gabungan otomatis yang lulus 100%](tes-gabungan.md#dari-tes-gabungan-ke-pr) dilanjutkan ke review akhir tanpa klik Board. Setelah menerima `delivery_ready`, Claudia memeriksa `pr_status` untuk setiap alias di `git_projects`. Event itu menandakan kesiapan untuk mengirim. Bukti publikasi adalah `state=published` dan tautan dari penyedia.
+
+Sebelum membuat draf, mengganti branch, membuat commit, melakukan push atau menerbitkan PR/MR, Ork memeriksa ulang hasil gabungan terbaru untuk pengiriman Claudia. Semua cek harus lulus, bukti harus sesuai dengan konfirmasi dan reviewer wajib harus lulus. Catatan manual saja tidak cukup untuk pengiriman Claudia dengan beberapa penulis. Jika tes dijalankan di luar Ork, gunakan [pengiriman manual](#pengiriman-manual-dari-terminal-kontrol) setelah memeriksa buktinya.
+
 ### Prasyarat
 
 - Gunakan repo tepercaya dengan satu URL push `origin` di GitHub.com atau GitLab.com. Siapkan identitas Git, akses push dan akun CLI yang sesuai. Periksa login dengan `gh auth status --hostname github.com` atau `glab auth status --hostname gitlab.com`. Login saja belum memastikan izin tulis untuk tiap repo. Jika menggunakan agen SSH atau lokasi konfigurasi khusus, Ork meneruskan `SSH_AUTH_SOCK`, `GH_CONFIG_DIR` dan `GLAB_CONFIG_DIR` ke MCP Claudia. Branch tujuan harus menunjuk SHA basis yang ditinjau. Sinkronisasi Inbox tetap terpisah.
@@ -125,4 +129,4 @@ Jalankan `ork delivery show R1 api` dan periksa kondisi repo sebelum mengambil t
 
 ## Verifikasi lokal
 
-Jalankan `python3.12 -B -m unittest -v tests.test_delivery.GitDelivery tests.test_startup` dari root Ork. Tes memakai SQLite, worktree dan remote bare sementara. Pembuatan commit dan push lokal memakai Git langsung. Sesi agen serta respons `gh` dan `glab` disimulasikan tanpa menerbitkan PR atau MR. Tes mencakup benturan nama sebelum dan sesudah commit, pemulihan pada SHA yang sama serta penolakan sesi lama, draf manual, revisi usang dan publikasi ganda.
+Jalankan `python3.12 -B -m unittest -v tests.test_delivery.GitDelivery tests.test_startup` dari root Ork. Tes memakai SQLite, worktree dan remote bare sementara. Pembuatan commit dan push lokal memakai Git langsung. Sesi agen serta respons `gh` dan `glab` disimulasikan tanpa menerbitkan PR atau MR. Tes mencakup pengiriman setelah tes gabungan, penolakan hasil gagal atau tidak lengkap, benturan nama sebelum dan sesudah commit, pemulihan pada SHA yang sama serta penolakan sesi lama, draf manual, revisi usang dan publikasi ganda.

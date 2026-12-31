@@ -1036,6 +1036,13 @@ def deliver(s, sid):
             "hubungkan request_decision dengan blocked_report_id dan resume_options. "
             "Jangan mengulang instruksi lama atau meminta klik Monitor."
         )
+    if not a["task_id"] and pending["kind"] == "delivery_ready":
+        text = (
+            f"ORK event {pending['event_id']} (delivery_ready). Baca next_events, status dan "
+            "integration_status. Untuk permintaan Git aktif yang boleh dikirim, periksa pr_status "
+            "lalu siapkan dan terbitkan PR/MR lewat prepare_pr dan publish_pr. Patuhi batas lokal, "
+            "jangan kirim pekerjaan lama atau menggandakan publikasi."
+        )
     if not a["task_id"] and pending["kind"] == "integration_follow_up":
         text = (
             f"ORK event {pending['event_id']} (integration_follow_up). Baca next_events, "

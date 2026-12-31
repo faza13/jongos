@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import quote
 
-from . import conflicts, connectors, diff_files, diff_publish, evidence, worktrees
+from . import conflicts, connectors, diff_files, diff_publish, evidence, integration, worktrees
 from .common import clean, encode, need, slug
 from .sources import git_environment
 
@@ -424,6 +424,12 @@ def _load(s, key, a):
     sid = getattr(a, "coordinator_sid", None)
     if sid is not None:
         need((s.lead() or {}).get("id") == sid, "Sesi Claudia sudah berubah.")
+        if a.action != "show" and len(evidence.write_group(s, key[0])) > 1:
+            approval = s.one(
+                "SELECT digest FROM integrations WHERE request_id=?", key[0], optional=True
+            )
+            need(approval, "Tunggu konfirmasi tes gabungan dan review akhir.")
+            integration.require_delivery(s, integration.latest(s, key[0]), approval["digest"])
     row = s.one("SELECT body FROM git_drafts WHERE request_id=? AND project=?", *key, optional=True)
     if a.action == "draft":
         need(not row, "Draf sudah ada. Periksa pr_status atau ork delivery show.")

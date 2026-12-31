@@ -25,7 +25,7 @@ const tags = {
   integration:"Konfirmasi tes gabungan", integration_start:"Tes dimulai", integration_result:"Hasil tes",
   integration_review:"Review tes gabungan", integration_policy:"Izin konfirmasi tes gabungan",
   integration_budget:"Izin perbaikan tambahan", integration_repair:"Perbaikan", budget:"Anggaran", profile:"Profil worker", workflow_plan:"Draf alur",
-  delivery_draft:"Draf Git", delivery_committed:"Commit lokal", delivery_pushing:"Mengirim branch",
+  delivery_ready:"Siap untuk PR/MR", delivery_draft:"Draf Git", delivery_committed:"Commit lokal", delivery_pushing:"Mengirim branch",
   delivery_pushed:"Branch terkirim", delivery_publishing:"Menerbitkan", delivery_published:"Terbit",
   delivery_uncertain:"Periksa publikasi",
   blocked: "Terhambat", waiting: "Menunggu", failed: "Gagal", issues: "Kendala", paused: "Dijeda",

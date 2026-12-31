@@ -39,7 +39,7 @@ function integrationHint(info) {
       " sedang menjalankan tes gabungan." : "Tunggu hasil tes. Board akan memuat hasil terbaru.";
     case "REPAIRING": return "Claudia menunggu laporan perbaikan untuk menguji ulang. " +
       (info.run.repair?.diagnosis || "Tes ulang akan mencakup tugas tulis tambahan.");
-    case "REVIEWING": return "Claudia akan mengonfirmasi hasil setelah memeriksa laporan reviewer tiap proyek.";
+    case "REVIEWING": return "Claudia akan mengonfirmasi hasil setelah memeriksa semua laporan reviewer yang diwajibkan.";
     case "REVIEW_BLOCKED": return "Periksa tugas reviewer dan kendala di Inbox bersama Claudia.";
     case "PASS": return "Periksa hasil di bawah. Satu konfirmasi berlaku untuk seluruh salinan.";
     case "FAIL": return left ? "Jika perbaikan perlu izin tambahan, periksa Inbox. Sisa perbaikan · " + left

@@ -6,6 +6,14 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### PR setelah tes gabungan lulus seluruhnya
+
+Untuk menghilangkan langkah konfirmasi Board yang menahan pengiriman perubahan Git, Ork kini [mencatat hasil katalog yang lulus 100%](tes-gabungan.md#dari-tes-gabungan-ke-pr) dan meneruskan permintaan ke Claudia. Jika ada reviewer aktif saat tes selesai, semua laporan mereka harus lulus dan Claudia harus menyetujui bukti. Sesudah review akhir penulis terakhir, event `delivery_ready` mengarahkan Claudia untuk memeriksa draf dan membuka satu [PR atau MR](pengiriman-git.md) per repo yang berubah. Instruksi lokal saja tetap berlaku.
+
+Alat pengiriman Claudia memeriksa ulang hasil terbaru, kelengkapan cek dan izin katalog. Catatan manual tidak dapat menggantikan tes gabungan yang gagal untuk pengiriman Claudia. Ork memeriksa ringkasan `unittest` dan `node --test` untuk mendeteksi tes kosong atau dilewati meski proses keluar dengan kode nol. Pemeriksaan panel dan tes gabungan memakai pembaca ringkasan Node.js yang sama.
+
+**Pemeriksaan.** Jalankan `python3.12 -B -m unittest tests.test_runs tests.test_delivery tests.test_startup tests.test_maintenance_checks`, `node --test tests/panel.mjs` dan `herdr-app check herdr/mods/ork-codex`. Tes menguji agen pelaksana melalui MCP, penundaan sampai reviewer dan penulis terakhir selesai, bukti yang berubah serta pengulangan publikasi. Perintah tes, commit dan push ke repo bare sementara berjalan langsung. Sesi Herdr dan respons penyedia Git disimulasikan.
+
 ### Pendaftaran proyek dari panel Herdr
 
 [Ork → Board → Semua proyek → Tambah proyek](panduan-penggunaan.md#menambahkan-proyek-di-herdr) membuka formulir di panel yang sama. Pengguna dapat memilih folder lokal tanpa menyalin path ke terminal. Saat daftar kosong, bagian Koordinator juga menyediakan tombol tersebut. Daftar menampilkan alias baru di atas tanpa mengubah pilihan proyek, bagian Board atau pencarian. Explorer tetap mengelompokkan proyek berdasarkan worker.

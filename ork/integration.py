@@ -55,7 +55,7 @@ def add_commands(commands):
     policy.add_argument("project")
     options = policy.add_mutually_exclusive_group()
     options.add_argument("--enable", metavar="TOOL_REF", help="Ikat izin ke tool_ref katalog aktif")
-    options.add_argument("--disable", action="store_true", help="Kembali ke konfirmasi pengguna")
+    options.add_argument("--disable", action="store_true", help="Nonaktifkan reviewer proyek")
     actions.add_parser("auto", help="Lanjutkan tes gabungan dari katalog").add_argument("request")
     actions.add_parser("status", help="Lihat riwayat tes").add_argument("request")
 
@@ -158,6 +158,36 @@ def advance(s, request_id, *, background=True, coordinator=None):
 
 def confirmed(s, request_id):
     return bool(s.sql("SELECT 1 FROM integrations WHERE request_id=?", (request_id,)).fetchone())
+
+
+def save_confirmation(s, request_id, digest, checks):
+    """Called inside the transaction that validated the result and its source."""
+    s.sql(
+        "INSERT OR REPLACE INTO integrations VALUES (?,?,?,?)",
+        (request_id, digest, checks, now()),
+    )
+    s.event(None, "integration", request_id + " · " + checks, "lead", request_id=request_id)
+
+
+def require_delivery(s, run, digest):
+    need(
+        run and run["digest"] == digest and integration_review.full_pass(run),
+        "Pengiriman Claudia memerlukan tes gabungan terbaru dengan seluruh cek PASS.",
+    )
+    check_approval(s, run)
+    required = set(run.get("required_reviewers", run.get("reviewers", {})))
+    if required:
+        need(
+            run.get("confirmed_by")
+            and set(run.get("reviewers", {})) == set(run.get("review_reports", {})) == required
+            and all(
+                row["state"] == "done"
+                and row["passed"]
+                and run["review_reports"][row["project"]] == row["report_id"]
+                for row in integration_review.reviewers(s, run)
+            ),
+            "Tunggu konfirmasi Claudia dan reviewer tes gabungan.",
+        )
 
 
 def refresh(s, request_id, run_id, *, coordinator=None, background=True):
@@ -284,7 +314,7 @@ def _execute(base, project, argv, timeout):
 
     result = probe_files.command(
         base / project,
-        {"argv": argv, "timeout": timeout},
+        {"argv": argv, "timeout": timeout, "integration": True},
         environment={"ORK_INTEGRATION_ROOT": str(base)},
     )
     return {
@@ -295,6 +325,7 @@ def _execute(base, project, argv, timeout):
         "timeout": timeout,
         "output": result.get("log", result["actual"]),
         "truncated": result.get("truncated", False),
+        **({"counts": result["counts"]} if "counts" in result else {}),
     }
 
 
@@ -486,13 +517,29 @@ def _finish(s, folder, result, plan):
         try:
             check_approval(s, result)
             verify_sources(s, result["tasks"])
-            if evidence.group_digest(s, evidence.write_group(s, request_id)) != result["digest"]:
+            group = evidence.write_group(s, request_id)
+            if evidence.group_digest(s, group) != result["digest"] or [
+                (t["id"], t["revision"]) for t in group
+            ] != [(t["task_id"], t["revision"]) for t in result["tasks"]]:
                 result["state"] = "STALE"
         except (ValueError, OSError, subprocess.SubprocessError):
             result["state"] = "STALE"
+        result["finished"] = now()
+        if result["state"] == "PASS" and not integration_review.full_pass(result):
+            result["state"] = "ERROR"
         if result.get("runner_task_id"):
             integration_runner.finish(s, result)
-        result["finished"] = now()
+        if result.get("automatic") and result["state"] == "PASS":
+            projects = sorted(
+                {
+                    t["project"]
+                    for t in result["tasks"]
+                    if t["files"] and s.project(t["project"])["kind"] == "git"
+                }
+            )
+            if projects:
+                result["git_projects"] = projects
+                result["required_reviewers"] = integration_review.enabled_projects(s, result)
         s.sql("UPDATE integration_runs SET body=? WHERE id=?", (encode(result), result["id"]))
         summary = f"{request_id} · {result['id']} · {result['state']}"
         if result["state"] == "FAIL":
@@ -506,10 +553,16 @@ def _finish(s, folder, result, plan):
             None,
             "integration_result",
             summary,
-            None if integration_review.delegated(s, result) else "lead",
+            None
+            if result.get("git_projects") or integration_review.delegated(s, result)
+            else "lead",
             request_id=request_id,
             detail={"checks": [f"{c['project']} · {c['state']}" for c in result["checks"]]},
         )
+        if result.get("git_projects") and not result["required_reviewers"]:
+            save_confirmation(
+                s, request_id, result["digest"], f"Tes gabungan PASS · {result['id']} · otomatis"
+            )
     return result
 
 

@@ -98,6 +98,39 @@ class Runs(unittest.TestCase):
         self.assertEqual(integration.run(self.s, "R", plan)["state"], "PASS")
         self.assertFalse((Path(self.s.project("api")["root"]) / "other").exists())
 
+    def test_combined_node_reports_skipped_tests_even_at_exit_zero(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / "api"
+            folder.mkdir()
+            script = folder / "test.cjs"
+            for method, expected in (("test", "PASS"), ("test.skip", "SKIP")):
+                script.write_text(f"const {{test}}=require('node:test'); {method}('ok',()=>{{}})")
+                for reporter in ("tap", "spec"):
+                    argv = ["node", "--test", "--test-reporter=" + reporter, script.name]
+                    check = integration._execute(Path(root), "api", argv, 5)
+                    self.assertEqual(check["exit_code"], 0)
+                    self.assertEqual(check["state"], expected, check["output"])
+
+    def test_combined_unittest_skip_and_empty_suite_are_not_a_full_pass(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / "api"
+            folder.mkdir()
+            suite = folder / "test_check.py"
+            for decorator, expected in (("", "PASS"), ("@unittest.skip('later')", "SKIP")):
+                suite.write_text(
+                    f"import unittest\nclass Check(unittest.TestCase):\n    {decorator}\n"
+                    "    def test_check(self): pass\n"
+                )
+                check = integration._execute(
+                    Path(root), "api", [sys.executable, "-B", "-m", "unittest"], 5
+                )
+                self.assertEqual(check["state"], expected)
+            suite.unlink()
+            check = integration._execute(
+                Path(root), "api", [sys.executable, "-B", "-m", "unittest"], 5
+            )
+            self.assertEqual(check["state"], "FAIL")
+
     def test_timeout_and_missing_program(self):
         self.pair()
         plan = self.plan("import time;time.sleep(10)")
