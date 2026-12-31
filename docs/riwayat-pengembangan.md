@@ -6,6 +6,19 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Penataan ulang Detail tugas dan konfirmasi Tes gabungan
+
+Pada **Board → Tugas → Detail tugas**, instruksi tugas yang panjang, daftar puluhan file izin tulis dan laporan berisi banyak bukti serta pemeriksaan sebelumnya tampil penuh sekaligus di satu kolom scroll, sehingga kartu **Tes gabungan** terkubur di paling bawah. Daftar salinan pada kartu **Tes gabungan** juga hanya berupa teks jalur mentah tanpa nama agen atau pembeda tugas aktif, dan jalur tes otomatis bercampur dengan konfirmasi manual.
+
+Perubahan pada [panel utama](../herdr/mods/ork-codex/main.js) dan [tampilan laporan](../herdr/mods/ork-codex/ui.js):
+
+- **Pintas Tes gabungan di Board & submenu Detail tugas.** Saat ada permintaan dengan beberapa tugas tulis berstatus `review` yang menunggu **Tes gabungan**, bagian atas **Board** menampilkan banner pintas yang langsung membuka **Detail tugas** pada submenu **Tes gabungan**. Di dalam **Detail tugas**, tersedia bilah submenu **Semua**, **Tes gabungan** (saat aktif), **Perubahan**, **Laporan** dan **Aktivitas**. Berpindah submenu membatalkan konfirmasi pembaruan worker yang masih terbuka.
+- **Prioritas & ringkasan konten panjang.** Kartu **Tes gabungan** dipindahkan ke bagian atas **Detail tugas** (sebelum daftar file, diff dan laporan). Instruksi tugas di atas 220 karakter diringkas dengan tombol **Lihat instruksi lengkap / Ringkas instruksi**, dan daftar izin tulis di atas 5 file diringkas dengan tombol **Lihat semua N / Ringkas daftar**.
+- **Kartu Tes gabungan terstruktur.** Daftar salinan menampilkan alias proyek, nama agen (dicocokkan dari tugas dalam permintaan yang sama), lencana **Tugas ini**, status tiap salinan, nama folder checkout monospace dan tautan klik untuk membuka detail tugas pasangannya. Jalur **1. Hasil tes otomatis** (lengkap dengan petunjuk `ork integration run`, daftar tugas terukur dan kartu perintah uji monospace beserta status `PASS`/`FAIL`) dipisahkan jelas dari jalur **2. Bukti manual dari tes terpisah** beserta penghitung karakter dan cakupan konfirmasi.
+- **Laporan dapat dilipat.** [Tampilan laporan](../herdr/mods/ork-codex/ui.js) kini menampilkan ringkasan hitungan pada kartu header, merender bagian **File berubah**, **Bukti**, **Pemeriksaan** dan **Belum terverifikasi** sebagai kelompok lipat, serta merapikan hasil **Pemeriksaan** menjadi tabel dengan pil status di sisi kanan.
+
+**Simulasi lokal.** Jalankan `node --test tests/panel.mjs`, `herdr-app check herdr/mods/ork-codex` dan `python3 -B -m unittest tests.test_structure tests.test_installer`. [Tes panel](../tests/panel.mjs) kini mencakup 104 pengujian termasuk banner pintas **Tes gabungan**, perpindahan submenu **Detail tugas**, ringkasan judul/daftar file panjang, lipatan bagian laporan dan pembatalan konfirmasi pembaruan worker saat berpindah submenu. Pemeriksaan mod GPUI dan uji struktur lulus tanpa galat. Tangkapan layar native baru pada Herdr App berjalan tidak diambil pada perubahan ini.
+
 ### Penataan ulang submenu Board dan detail proyek agen
 
 Pada tab **Board**, tiga bagian utama (**Koordinator global**, **Agen** dan **Tugas**) sebelumnya selalu bertumpuk tanpa pemilih cepat sehingga koordinator dan daftar agen memenuhi tinggi sidebar dan mendorong daftar tugas ke bawah. Daftar agen juga hanya menampilkan teks `alias · terminal` tanpa informasi jenis proyek, folder kerja, mode tugas, tahap atau model agen.

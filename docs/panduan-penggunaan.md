@@ -338,9 +338,9 @@ Lihat **Ork → Board → Detail tugas**. Untuk tugas FE, **Smart Queue · Prior
 
 Untuk satu tugas tulis, Claudia bisa meninjau hasil setelah pemeriksaan lulus. Jika satu permintaan memuat lebih dari satu tugas tulis yang tidak dibatalkan, termasuk pada proyek yang sama, lakukan langkah berikut.
 
-1. Tunggu semua laporan siap. Di **Board**, buka tugas berstatus **Ditinjau** lalu lihat **Tes gabungan** dan daftar salinan.
-2. Jalankan pengujian yang memeriksa hasil seluruh salinan bersama. Bila pengujian gagal, sampaikan kegagalannya kepada Claudia.
-3. Hanya setelah lulus, masukkan nama tes, hasil dan bukti dalam satu baris lalu pilih **Catat tes lulus**. Tombol ini mencatat hasil yang kamu uji sendiri. Claudia kemudian dapat menyelesaikan review.
+1. Tunggu semua laporan siap. Di **Board**, klik banner **Tes gabungan siap dikonfirmasi** di bagian atas atau buka tugas berstatus **Ditinjau** lalu pilih submenu **Tes gabungan** di **Detail tugas**. Daftar salinan menampilkan proyek, nama agen, status dan folder checkout masing-masing; klik baris salinan lain bila ingin memeriksa detail tugas pasangannya.
+2. Jalankan pengujian yang memeriksa hasil seluruh salinan bersama. Bila memakai `ork integration run`, klik **Lihat hasil otomatis** pada bagian **1. Hasil tes otomatis** lalu **Konfirmasi hasil ini** setelah statusnya `PASS`. Bila pengujian gagal, sampaikan kegagalannya kepada Claudia.
+3. Bila menjalankan tes sendiri di luar `ork integration run` dan hasilnya lulus, masukkan nama tes, hasil dan bukti dalam satu baris pada **2. Bukti manual dari tes terpisah**, lalu pilih **Catat tes lulus**. Satu konfirmasi berlaku untuk seluruh salinan dalam permintaan itu. Claudia kemudian dapat menyelesaikan review.
 
 ## Saat perlu bantuan
 

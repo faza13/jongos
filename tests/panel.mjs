@@ -2763,3 +2763,76 @@ test('Switching Board sub-menu cancels pending coordinator and worker refresh co
   click('board-section-agents')
   assert.ok(clicks.has('upgrade-' + id))
 })
+
+test('Board integration banner jumps straight to Tes gabungan with peer checkouts and structured sections', async () => {
+  const longTitle = 'Instruksi panjang '.repeat(20).trim()
+  const paths = Array.from({length:8}, (_, i) => 'src/file' + (i + 1) + '.ts')
+  const group = [
+    {project:'proyek', state:'review', checkout:'/tmp/checkouts/t1'},
+    {project:'proyek', state:'review', checkout:'/tmp/checkouts/t2'},
+  ]
+  const t1 = {
+    id:'t1', request_id:'req-gabungan', project:'proyek', title:longTitle, mode:'write',
+    state:'review', approval:'automatic', paths, checkout:'/tmp/checkouts/t1',
+    display_name:'Gemma Triay', job:'FULLSTACK', integration_group:group,
+    report:{summary:'Ringkas t1', base_sha:'abcdef1234567890', changed_files:['src/file1.ts'],
+      evidence:[{path:'src/file1.ts', line:10, finding:'Sesuai'}],
+      checks:[{name:'unit', result:'PASS'}], gaps:['Cek gabungan']},
+  }
+  const t2 = {
+    id:'t2', request_id:'req-gabungan', project:'proyek', title:'Uji QA', mode:'write',
+    state:'review', approval:'automatic', paths:['tests/qa.mjs'], checkout:'/tmp/checkouts/t2',
+    display_name:'Bea González', job:'QA', integration_group:group,
+  }
+  const {view, render} = await createPanel('Board', {projects:[{alias:'proyek', root:'/repos/proyek'}], tasks:[t1, t2], workers:[], decisions:[]})
+  const cx = {notify() {}}
+  view.checks = {value:() => '', blur() {}, set_value() {}}
+  view.sync = assert.fail
+  const click = id => { assert.ok(clicks.has(id), id); clicks.get(id)(null, cx); render() }
+  render()
+  // Board banner links straight into Detail tugas -> Tes gabungan.
+  assert.ok(clicks.has('board-integration') && texts.includes('Tes gabungan siap dikonfirmasi · 2 salinan'))
+  click('board-integration')
+  assert.equal(view.detail.id, 't1')
+  assert.equal(view.detailSection, 'integration')
+  // Long title is collapsed with toggle; Tes gabungan shows agent names, Tugas ini, and clickable peer.
+  assert.ok(clicks.has('toggle-detail-title') && texts.includes('Lihat instruksi lengkap'))
+  assert.ok(texts.includes('Tes gabungan · req-gabungan') && texts.includes('Tugas ini'))
+  assert.ok(texts.includes('Gemma Triay [FULLSTACK]') && texts.includes('Bea González [QA]'))
+  assert.ok(clicks.has('integration-peer-t2') && !clicks.has('integration-peer-t1'))
+  assert.ok(!clicks.has('preview-diff') && !clicks.has('verify-history'))
+  // Clicking the active submenu returns to Semua, where Tes gabungan appears before report and long paths are collapsed.
+  click('detail-section-integration')
+  assert.equal(view.detailSection, 'all')
+  assert.ok(texts.indexOf('Tes gabungan · req-gabungan') < texts.indexOf('Ringkas t1'))
+  assert.ok(clicks.has('toggle-detail-paths') && texts.includes('+ 3 file lainnya disembunyikan'))
+  click('toggle-detail-paths')
+  assert.ok(texts.includes('Ringkas daftar') && !texts.includes('+ 3 file lainnya disembunyikan'))
+  click('toggle-detail-title')
+  assert.ok(texts.includes('Ringkas instruksi') && texts.includes(longTitle))
+  // Report sections fold cleanly.
+  click('fold-report-evidence')
+  assert.ok(!texts.includes('Sesuai'))
+  // Clicking a sibling checkout opens that sibling task detail cleanly.
+  click('integration-peer-t2')
+  assert.equal(view.detail.id, 't2')
+  assert.equal(view.detailSection, 'all')
+  assert.ok(clicks.has('integration-peer-t1'))
+})
+
+test('Switching Detail tugas sub-menu cancels pending worker refresh confirmations', async () => {
+  const id = oldWorker.session_id
+  const {view, render} = await createPanel('Board', workerBoard)
+  const cx = {notify() {}}
+  view.sync = assert.fail
+  const click = key => { assert.ok(clicks.has(key), key); clicks.get(key)(null, cx); render() }
+  view.select('Board', {id:workerBoard.tasks[0].id})
+  render()
+  click('upgrade-' + id)
+  const stale = clicks.get('upgrade-resume-' + id)
+  click('detail-section-report')
+  assert.ok(!clicks.has('upgrade-resume-' + id))
+  stale(null, cx)
+  click('detail-section-activity')
+  assert.ok(clicks.has('upgrade-' + id))
+})

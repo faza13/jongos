@@ -6,7 +6,7 @@ import { InputState, Input, ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { checking, openOverlay, closeOverlay, shared, setShared, exec, home, layout, props, run, settings, theme, watchFolder, window } from "herdr";
 import { dashboard, filterData, verified, verifiedTarget, workerRefreshKey, ideaProblem, lanes, label, agentName,
   needsReply, qaTarget, syncSummary, referenceLink, phaseLabel } from "./model.js";
-import { row, col, line, mono, monoLine, agentLine, body, card, icon, agentIcon, dot, scroll, click, button, section, empty, folderHint,
+import { row, col, line, mono, monoLine, agentLine, body, card, accentCard, icon, agentIcon, dot, scroll, click, button, section, empty, folderHint,
   status, stamp, reportView, fold, foldHeader, pill, tint, callout, folderName } from "./ui.js";
 
 import { automationFields, handoffView } from "./automation.js";
@@ -382,7 +382,10 @@ export default class OrkCodex extends View {
     if (this.detail?.id !== detail?.id) {
       this.handoff = null;
       this.automation?.next.set_value("");
+      this.detailExpandedTitle = false;
+      this.detailExpandedPaths = false;
     }
+    this.detailSection = detail?.section || "all";
     this.diff = null;
     this.cleanup = null;
     this.flow = null;
@@ -591,9 +594,12 @@ export default class OrkCodex extends View {
     const group = detail ? "detail-agents" : tab === "Monitor" ? "monitor-workers" : "board-agents";
     const valid = () => {
       const section = this.boardSection || "all";
+      const detailSection = this.detailSection || "all";
       const hidden = tab === "Board" && !detail
         ? (section !== "all" && section !== "agents") || (section === "all" && this.folded?.has(group))
-        : this.folded?.has(group);
+        : detail
+          ? (detailSection !== "all" && detailSection !== "activity") || (detailSection === "all" && this.folded?.has(group))
+          : this.folded?.has(group);
       return !hidden && !this.closed && !this.busy && !this.error && this.tab === tab && this.detail === detail &&
         this.data.workers.some(w => workerRefreshKey(this.data, w) === key);
     };
@@ -863,6 +869,29 @@ export default class OrkCodex extends View {
         .child(dot(t.blocked)).child(line(waiting + " keputusan menunggu jawaban", t.foreground).font_medium().flex_1())
         .child(icon("chevron-right", t.muted)));
     }
+    const integrationPending = [];
+    const seenRequests = new Set();
+    for (const task of f.tasks) {
+      if (task.state === "review" && task.integration_group?.length > 1 && task.request_id && !seenRequests.has(task.request_id)) {
+        seenRequests.add(task.request_id);
+        integrationPending.push(task);
+      }
+    }
+    if (integrationPending.length) {
+      const target = integrationPending[0];
+      const heading = integrationPending.length === 1
+        ? "Tes gabungan siap dikonfirmasi · " + target.integration_group.length + " salinan"
+        : integrationPending.length + " permintaan menunggu tes gabungan";
+      board.child(click(row(8).flex_none().rounded(8).px(12).py(8).bg(tint(t.accent, "18"))
+        .border_1().border_color(tint(t.accent, "4d")), t, "board-integration",
+        () => this.select("Board", { id: target.id, section: "integration" }))
+        .role("button").accessibility_label("Buka tes gabungan, " + heading)
+        .child(dot(t.accent))
+        .child(col(1).flex_1()
+          .child(line(heading, t.foreground, 12).font_medium())
+          .child(monoLine(t, target.request_id, t.muted, 10.5).tooltip(target.request_id)))
+        .child(icon("chevron-right", t.muted)));
+    }
     board.child(this.boardNav(t, f.workers.length, tasks.length));
     const pending = this.data.deliveries || [];
     if (pending.length) {
@@ -1008,123 +1037,338 @@ export default class OrkCodex extends View {
     return box;
   }
 
+  setDetailSection(next) {
+    const current = this.detailSection || "all";
+    const target = current === next && next !== "all" ? "all" : next;
+    this.detailSection = target;
+    this.limit = 40;
+    if (target !== "all" && target !== "activity") this.workerUpgrade = null;
+  }
+
+  detailNav(t, sections) {
+    const active = this.detailSection || "all";
+    const dense = this.width < 365;
+    return row(3).flex_none().flex_wrap().role("tab_list").p(3).rounded(8).bg(t.chrome).border_1().border_color(t.border)
+      .children(sections.map(([key, title, count, highlight]) => {
+        const on = active === key;
+        const hint = key === "all" ? "Tampilkan semua bagian detail" : "Fokus pada " + title;
+        const item = row(dense ? 3 : 4).h(26).px(dense ? 6 : 8).rounded(6).justify_center().flex_grow(1)
+          .border_1().border_color(on ? tint(highlight ? t.blocked : t.accent, "55") : "#00000000")
+          .when(on, el => el.bg(highlight ? tint(t.blocked, "1e") : t.selected))
+          .when(highlight && !on, el => el.child(dot(t.blocked)))
+          .child(line(title, on ? (highlight ? t.blocked : t.foreground) : (highlight ? t.foreground : t.muted), 11)
+            .font_medium().when(on, el => el.font_semibold()))
+          .when(count != null, el => el.child(monoLine(t, count, on ? (highlight ? t.blocked : t.accent) : t.muted, 10)
+            .font_semibold().flex_none()));
+        return click(item, t, "detail-section-" + key, () => this.setDetailSection(key))
+          .role("tab").aria_selected(on).tooltip(hint)
+          .accessibility_label(title + (count == null ? "" : ", " + count));
+      }));
+  }
+
+  integrationCard(t, task) {
+    const id = task.id;
+    const run = this.runEvidence?.request_id === task.request_id ? this.runEvidence : null;
+    const raw = this.checks.value();
+    const value = raw.trim();
+    const problem = ideaProblem(value);
+    const revision = this.data.revision;
+    const ready = !this.busy && !this.error;
+    const group = task.integration_group || [];
+    const stripe = run?.state === "PASS" ? t.done : t.blocked;
+
+    return accentCard(t, stripe, box => {
+      box.gap(9);
+      // 1. Header
+      box.child(col(4)
+        .child(row(6)
+          .child(line("Tes gabungan · " + task.request_id, t.foreground, 13).font_semibold().flex_1().tooltip(task.request_id))
+          .child(pill(t, run ? run.state : group.length + " salinan",
+            run ? (run.state === "PASS" ? t.done : t.blocked) : t.blocked,
+            tint(run ? (run.state === "PASS" ? t.done : t.blocked) : t.blocked, "1e"),
+            !!run)))
+        .child(body("Jalankan tes pada seluruh salinan berikut. Catat hasil hanya jika tes lulus.", t.muted).text_size(12)));
+
+      // 2. Structured list of checkouts in the integration group
+      const list = col(0).rounded(7).bg(t.surface).border_1().border_color(t.border).overflow_hidden();
+      for (const [i, r] of group.entries()) {
+        const checkoutName = folderName(r.checkout);
+        const peer = (r.task_id && this.data.byId.get(r.task_id)) ||
+          (checkoutName && this.data.byId.get(checkoutName)) ||
+          this.data.tasks.find(entry => entry.checkout && entry.checkout === r.checkout);
+        const isCurrent = peer?.id === task.id || (!!task.checkout && r.checkout === task.checkout);
+        const peerState = r.state || peer?.state;
+        const entry = col(3).px(9).py(7).when(i > 0, el => el.border_t(1).border_color(t.border))
+          .child(row(5)
+            .child(icon("folder", isCurrent ? t.accent : t.muted, 12))
+            .child(line(r.project, t.foreground, 11.5).font_semibold())
+            .when(!!peer?.agent, el => el.child(agentLine(t, peer.agent).flex_1()))
+            .when(!peer?.agent, el => el.child(div().flex_1()))
+            .when(isCurrent, el => el.child(pill(t, "Tugas ini", t.accent, tint(t.accent, "1c"), false, tint(t.accent, "44"))))
+            .when(!!peerState, el => el.child(status(t, peerState)))
+            .when(!!peer && !isCurrent, el => el.child(icon("chevron-right", t.muted, 11))))
+          .child(row(6)
+            .child(monoLine(t, checkoutName || r.checkout, isCurrent ? t.accent : t.foreground, 11).font_medium().tooltip(r.checkout))
+            .when(!!checkoutName && checkoutName !== r.checkout, el => el.child(monoLine(t, r.checkout, t.muted, 10.5).flex_1().tooltip(r.checkout))));
+        if (peer && !isCurrent) {
+          list.child(click(entry, t, "integration-peer-" + peer.id,
+            () => this.select(this.tab, { id: peer.id }))
+            .role("button").tooltip("Buka detail " + (peer.agent || peer.id) + " · " + r.checkout)
+            .accessibility_label(["Buka tugas", r.project, peer.agent || peer.id, checkoutName].filter(Boolean).join(", ")));
+        } else {
+          list.child(entry);
+        }
+      }
+      box.child(col(4)
+        .child(line("Salinan dalam permintaan ini (" + group.length + ")", t.muted, 11).font_medium())
+        .child(list));
+
+      // 3. Automated integration run path
+      const autoBox = col(6).p(9).rounded(7).bg(t.surface).border_1().border_color(t.border)
+        .child(row(6)
+          .child(line("1. Hasil tes otomatis", t.foreground, 12).font_semibold().flex_1())
+          .child(button(t, "show-runs", "Lihat hasil otomatis", ready && (cx => {
+            this.sync(cx, {args:["integration","status",task.request_id], result:data => {
+              this.runEvidence = data.runs.at(-1);
+              if (!this.runEvidence) this.message = "Belum ada tes otomatis untuk permintaan ini.";
+            }});
+          }))));
+      if (!run) {
+        autoBox.child(body("Jalankan dari terminal kontrol lalu muat hasilnya di sini:", t.muted).text_size(11.5))
+          .child(col(0).px(7).py(5).rounded(6).bg(t.background).border_1().border_color(t.border)
+            .child(monoLine(t, "ork integration run " + task.request_id + " tes.json", t.accent, 11)
+              .tooltip("ork integration run " + task.request_id + " tes.json")));
+      } else {
+        const pass = run.state === "PASS";
+        const fail = run.state === "FAIL" || run.state === "ERROR";
+        const stateColor = pass ? t.done : fail ? t.ansi1 : t.blocked;
+        autoBox.child(row(6)
+          .child(monoLine(t, run.id + " · " + run.state, stateColor, 11.5).font_semibold().flex_1())
+          .child(pill(t, run.state, stateColor, tint(stateColor, "1e"), true)));
+        if (run.tasks?.length) {
+          const taskList = col(0).rounded(6).bg(t.background).border_1().border_color(t.border).overflow_hidden();
+          for (const [i, item] of run.tasks.entries()) {
+            const sha = typeof item.base_sha === "string" ? item.base_sha : "";
+            taskList.child(row(6).px(8).py(5).when(i > 0, el => el.border_t(1).border_color(t.border))
+              .child(monoLine(t, item.task_id, t.foreground, 11).font_medium())
+              .child(monoLine(t, "revisi " + item.revision, t.muted, 10.5))
+              .child(monoLine(t, sha.slice(0, 12), t.muted, 10.5).flex_1().text_right().tooltip(sha)));
+          }
+          autoBox.child(taskList);
+        }
+        for (const check of run.checks || []) {
+          const checkOk = check.state === "PASS";
+          const checkFail = check.state === "FAIL" || check.state === "ERROR";
+          const checkColor = checkOk ? t.done : checkFail ? t.ansi1 : t.blocked;
+          const cmd = Array.isArray(check.argv) ? check.argv.join(" ") : String(check.argv ?? "");
+          autoBox.child(col(4).p(8).rounded(6).bg(t.background).border_1().border_color(t.border)
+            .child(row(6)
+              .child(pill(t, check.project, t.foreground, t.surface, true, t.border))
+              .child(div().flex_1())
+              .child(pill(t, check.state, checkColor, tint(checkColor, "1e"), true)))
+            .child(mono(body(cmd, t.foreground).text_size(11), t))
+            .when(!!check.output, el => el.child(col(0).p(6).rounded(5).bg(t.surface).border_1().border_color(t.border)
+              .child(mono(body(check.output, t.muted).text_size(11).line_height("16px"), t)))));
+        }
+        if (pass) {
+          autoBox.child(button(t, "accept-run", "Konfirmasi hasil ini", ready && (cx => {
+            if (this.detail?.id === id && this.data.revision === revision && this.runEvidence === run)
+              this.sync(cx, {args:["confirm-integration",task.request_id,"--revision",String(revision),"--run-id",run.id]});
+          }), true));
+        }
+      }
+      box.child(autoBox);
+
+      // 4. Manual evidence path
+      box.child(col(6).p(9).rounded(7).bg(t.surface).border_1().border_color(t.border)
+        .child(row(6)
+          .child(line("2. Bukti manual dari tes terpisah", t.foreground, 12).font_semibold().flex_1())
+          .child(monoLine(t, "1 konfirmasi · " + group.length + " salinan", t.muted, 10.5)))
+        .child(body("Jika tes gabungan sudah lulus di luar perintah di atas, catat ringkasan nama tes dan buktinya dalam satu baris.", t.muted).text_size(11.5))
+        .child(row().child(this.input(t, this.checks)))
+        .when(!!problem, el => el.child(callout(t, t.ansi1, "Gunakan satu baris singkat tanpa kredensial.")))
+        .child(row(6)
+          .child(monoLine(t, [...raw].length + "/1000", t.muted, 10.5).flex_1())
+          .child(button(t, "confirm-integration", "Catat tes lulus", value && !problem && ready && (cx => {
+            if (this.detail?.id === id && this.checks.value().trim() === value && this.data.revision === revision) {
+              this.sync(cx, {args:["confirm-integration", "--revision", String(revision), "--", task.request_id, value]});
+            }
+          }), true))));
+    });
+  }
+
   details(t) {
     const { id, terminal } = this.detail;
     const d = this.data, task = d.byId.get(id);
     const workers = d.workers.filter(w => w.task_id === id && (!terminal || w.terminal === terminal));
-    const view = scroll("detail");
-    if (task) {
-      const hasWorkspaceMeta = ["automatic", "manual", "needs_scope"].includes(task.approval) ||
-        !!task.paths?.length || !!task.checkout;
-      view.child(row().flex_none().child(pill(t, task.project, t.foreground, t.surface, true, t.border).tooltip(task.project))
-        .child(div().flex_1()).child(status(t, task.state)))
-        .child(body(task.title, t.foreground).text_size(15).line_height("21px").font_semibold())
-        .when(!!task.agent, el => el.child(agentLine(t, task.agent)))
-        .child(mono(body([task.id, task.phase, stamp(task.updated_at)].filter(Boolean).join("  ·  "), t.muted).text_size(11.5), t))
-        .when(!!task.attempt_id, el => el.child(mono(body("Percobaan · " + task.attempt_id, t.muted).text_size(11.5), t)))
+    const view = scroll("detail").gap(10);
+    if (!task) {
+      view.child(empty(t, "Tugas tidak tersedia", String(id ?? "")));
+      view.child(fold(this, t, "detail-agents", "Agen", workers.length, box => {
+        if (!workers.length) box.child(body([terminal, "Tidak ada agen terhubung."].filter(Boolean).join(" · "), t.muted));
+      }, () => { this.workerUpgrade = null; }));
+      return view;
+    }
+
+    const openDecisions = d.open.filter(q => q.task_id === id);
+    const needsIntegration = task.state === "review" && task.integration_group?.length > 1;
+    const hasWorkspaceMeta = ["automatic", "manual", "needs_scope"].includes(task.approval) ||
+      !!task.paths?.length || !!task.checkout;
+    const hasReview = !!(task.code_review || (task.mode === "write" && ["queued","starting","running","needs_decision"].includes(task.state)));
+    const hasChanges = hasWorkspaceMeta || hasReview || !!task.checkout;
+    const history = d.history.filter(e => e.task_id === id);
+
+    const sections = [["all", "Semua", null, false]];
+    if (needsIntegration) sections.push(["integration", "Tes gabungan", task.integration_group.length, true]);
+    if (hasChanges) sections.push(["changes", "Perubahan", task.paths?.length || null, false]);
+    sections.push(["report", "Laporan", task.report ? (task.report.evidence.length + task.report.checks.length) : null, false]);
+    sections.push(["activity", "Aktivitas", workers.length + history.length || null, false]);
+    const validKeys = new Set(sections.map(([k]) => k));
+    const activeSection = validKeys.has(this.detailSection) ? this.detailSection : "all";
+    const show = key => activeSection === "all" || activeSection === key;
+
+    // Compact Task Header Card
+    const longTitle = task.title.length > 220;
+    const shownTitle = longTitle && !this.detailExpandedTitle
+      ? task.title.slice(0, 210).trim() + "…" : task.title;
+    const modeTag = task.mode ? (task.mode === "write" ? "Tulis" : "Baca") : "";
+    view.child(card(t).gap(6)
+      .child(row(5)
+        .child(pill(t, task.project, t.foreground, t.surface, true, t.border).tooltip(task.project))
+        .when(!!modeTag, el => el.child(pill(t, modeTag, task.mode === "write" ? t.accent : t.muted,
+          task.mode === "write" ? tint(t.accent, "18") : t.surface, false,
+          task.mode === "write" ? tint(t.accent, "40") : t.border)))
+        .child(div().flex_1())
+        .child(status(t, task.state)))
+      .child(body(shownTitle, t.foreground).text_size(14.5).line_height("20px").font_semibold().tooltip(task.title))
+      .when(longTitle, el => el.child(row().child(button(t, "toggle-detail-title",
+        this.detailExpandedTitle ? "Ringkas instruksi" : "Lihat instruksi lengkap",
+        () => { this.detailExpandedTitle = !this.detailExpandedTitle; }).h(24).px(8).text_size(11))))
+      .child(col(3).pt(6).border_t(1).border_color(t.border)
+        .when(!!task.agent, el => el.child(row(5).child(agentIcon(t.accent, 13)).child(agentLine(t, task.agent).flex_1())))
+        .child(mono(body([task.id, phaseLabel(task.phase), stamp(task.updated_at)].filter(Boolean).join("  ·  "), t.muted).text_size(11), t))
+        .when(!!task.attempt_id, el => el.child(mono(body("Percobaan · " + task.attempt_id, t.muted).text_size(11), t)))
         .when(!!task.profile, el => el.child(row().child(pill(t, "Profil · " + task.profile, t.accent, tint(t.accent, "1c"), true))))
-        .when(task.state === "queued" && !d.workers.some(w => w.task_id === id), el => el.child(modelSettings(t, this, task)))
-        .when(!!task.models?.length, el => el.child(modelHistory(t, task)))
-        .when(task.state === "blocked" || !!task.handoff_from, el => el.child(handoffView(t,this,task,
-          d.workers.some(w => w.task_id === id))))
-        .when(!!task.request_id, el => el.child(this.activity(t, task)))
-        .when(hasWorkspaceMeta, el => el.child(card(t).gap(5)
-          .when(task.approval === "automatic", m => m.child(body("Izin tulis otomatis · " + task.paths.length + " file", t.done).font_medium()))
-          .when(task.approval === "manual", m => m.child(body("Izin tulis manual", t.muted).font_medium()))
-          .when(task.approval === "needs_scope", m => m.child(body("Claudia perlu menentukan file untuk tugas ini.", t.blocked)))
-          .when(!!task.paths?.length, m => m.child(mono(body(task.paths.join("\n"), t.foreground).text_size(11.5), t)))
-          .when(!!task.checkout, m => m.child(monoLine(t, "Folder kerja · " + task.checkout.split("/").pop(), t.accent, 11).tooltip(task.checkout)))))
-        .children((this.data.conflicts || []).filter(msg => msg.includes(task.id)).map(msg => body(msg,t.blocked)))
-        .when(showSummary(task), el => el.child(body(task.summary, t.foreground)))
-        .when(task.state === "queued", el => el.child(queueDetails(t, task, d)))
-        .when(task.state === "review" && !!task.dependency_review, el => el.child(card(t)
+        .when(showSummary(task), el => el.child(body(task.summary, t.foreground).text_size(12)))));
+
+    // Submenu navigation bar
+    view.child(this.detailNav(t, sections));
+
+    // Urgent items always visible in "Semua" (and conflicts always visible)
+    for (const msg of (this.data.conflicts || []).filter(m => m.includes(task.id))) {
+      view.child(callout(t, t.blocked, msg));
+    }
+    if (activeSection === "all") {
+      for (const q of openDecisions) view.child(this.decision(t, q));
+      if (task.state === "blocked" || !!task.handoff_from) {
+        view.child(handoffView(t, this, task, d.workers.some(w => w.task_id === id)));
+      }
+    }
+
+    // Priority #1 Action: Tes gabungan (placed right near the top!)
+    if (needsIntegration && show("integration")) {
+      view.child(this.integrationCard(t, task));
+    }
+
+    // Contextual queue / dependency / model cards in "Semua"
+    if (activeSection === "all") {
+      if (task.state === "queued" && !d.workers.some(w => w.task_id === id)) view.child(modelSettings(t, this, task));
+      if (task.models?.length) view.child(modelHistory(t, task));
+      if (task.state === "queued") view.child(queueDetails(t, task, d));
+      if (task.state === "review" && task.dependency_review) {
+        view.child(card(t)
           .child(body("Review dependensi · " + task.dependency_review.report_id, t.foreground).font_semibold())
           .child(body(task.dependency_review.verdict, t.foreground))
-          .child(body("Review akhir masih diperlukan.", t.muted))));
-    } else view.child(empty(t, "Tugas tidak tersedia", String(id ?? "")));
-    view.child(fold(this, t, "detail-agents", "Agen", workers.length, box => {
-      if (!workers.length) box.child(body([terminal || task?.terminal, "Tidak ada agen terhubung."].filter(Boolean).join(" · "), t.muted));
-      for (const w of workers) {
-        const name = agentName(w, task);
-        const proj = this.projectMeta(w.project);
-        const kind = proj ? (proj.kind === "folder" ? "Folder" : "Git") : "";
-        const modeLabel = task?.mode === "write"
-          ? (task.paths?.length ? "Tulis · " + task.paths.length + " file" : "Tulis")
-          : task?.mode === "read" ? "Baca" : "";
-        const checkoutName = task?.checkout ? folderName(task.checkout) : "";
-        const projectBox = col(4).p(8).rounded(7).bg(t.surface).border_1().border_color(t.border)
-          .child(row(6)
-            .child(icon("folder", t.accent, 13))
-            .child(line(w.project, t.foreground, 12).font_semibold().flex_1().tooltip(proj?.root || w.project))
-            .when(!!kind, el => el.child(pill(t, kind, t.muted, t.background, false, t.border)))
-            .when(!!modeLabel, el => el.child(pill(t, modeLabel,
-              task.mode === "write" ? t.accent : t.muted,
-              task.mode === "write" ? tint(t.accent, "18") : t.background, false,
-              task.mode === "write" ? tint(t.accent, "44") : t.border))))
-          .when(!!proj?.root, el => el.child(monoLine(t, proj.root, t.muted, 11).tooltip(proj.root)))
-          .when(!!checkoutName, el => el.child(monoLine(t, "Folder kerja · " + checkoutName, t.accent, 11).tooltip(task.checkout)))
-          .when(!!w.provider, el => el.child(body(launchSummary(w), t.muted).text_size(11.5)));
-        box.child(card(t).gap(7)
-          .child(row(6)
-            .child(agentIcon(verified(w) ? t.accent : t.muted, 14))
-            .child(name && name !== task?.agent ? agentLine(t, name).flex_1()
-              : line(name || "Agen aktif", t.foreground, 12.5).font_semibold().flex_1())
-            .child(status(t, w.status)))
-          .child(projectBox)
-          .child(this.terminal(t, w))
-          .when(w.runtime_current === false || w.refresh_pending || w.awaiting_registration, el => el.child(this.workerUpgradeNotice(t, w))));
+          .child(body("Review akhir masih diperlukan.", t.muted)));
       }
-    }, () => { this.workerUpgrade = null; }));
-    if (!task) return view;
-    for (const q of d.open.filter(q => q.task_id === id)) view.child(this.decision(t, q));
-    if (task.code_review || (task.mode === "write" && ["queued","starting","running","needs_decision"].includes(task.state))) {
-      view.child(reviewView(t,this,task));
     }
-    if (task.checkout) view.child(diffView(t, this, task));
-    view.child(verificationView(t, this, task));
-    view.child(reportView(t, task.report));
-    if (task.state === "review" && task.integration_group?.length > 1) {
-      const run = this.runEvidence?.request_id === task.request_id ? this.runEvidence : null;
-      const value = this.checks.value().trim();
-      const problem = ideaProblem(value);
-      const revision = this.data.revision;
-      view.child(card(t)
-        .child(line("Tes gabungan · " + task.request_id, t.foreground, 13).font_semibold())
-        .child(body("Jalankan tes pada seluruh salinan berikut. Catat hasil hanya jika tes lulus.", t.muted))
-        .children(task.integration_group.map(r => body(r.project + " · " + r.checkout, t.muted)))
-        .child(button(t,"show-runs","Lihat hasil otomatis",!this.busy && !this.error && (cx => {
-          this.sync(cx,{args:["integration","status",task.request_id],result:data => {
-            this.runEvidence = data.runs.at(-1);
-            if (!this.runEvidence) this.message = "Belum ada tes otomatis untuk permintaan ini.";
-          }});
-        })))
-        .when(!!run, el => {
-          el.child(body(run.id + " · " + run.state,run.state === "PASS" ? t.done : t.blocked));
-          for (const item of run.tasks) el.child(body(item.task_id + " · revisi " + item.revision + " · " + item.base_sha,t.muted));
-          for (const check of run.checks) {
-            el.child(body(check.project + " · " + JSON.stringify(check.argv) + " · " + check.state, t.foreground));
-            if (check.output) el.child(body(check.output, t.muted));
-          }
-          if (run.state === "PASS") el.child(button(t,"accept-run","Konfirmasi hasil ini",!this.busy && !this.error && (cx => {
-            if (this.detail?.id === id && this.data.revision === revision && this.runEvidence === run)
-              this.sync(cx,{args:["confirm-integration",task.request_id,"--revision",String(revision),"--run-id",run.id]});
-          })));
-          return el;
-        })
-        .child(body("Bukti manual dari tes terpisah",t.muted))
-        .child(row().child(this.input(t, this.checks)))
-        .when(!!problem, el => el.child(body("Gunakan satu baris singkat tanpa kredensial.", t.ansi1)))
-        .child(button(t, "confirm-integration", "Catat tes lulus", value && !problem && !this.busy && !this.error &&
-          (cx => {
-            if (this.detail?.id === id && this.checks.value().trim() === value && this.data.revision === revision) {
-              this.sync(cx, {args:["confirm-integration", "--revision", String(revision), "--", task.request_id, value]});
-            }
-          }), true)));
+
+    // Changes section: workspace permissions, file list (collapsible when > 5), code review, diff
+    if (show("changes")) {
+      if (hasWorkspaceMeta) {
+        const paths = task.paths || [];
+        const longPaths = paths.length > 5;
+        const shownPaths = longPaths && !this.detailExpandedPaths ? paths.slice(0, 5) : paths;
+        view.child(card(t).gap(6)
+          .when(task.approval === "automatic", m => m.child(row(6)
+            .child(body("Izin tulis otomatis · " + paths.length + " file", t.done).font_medium().flex_1())
+            .when(longPaths, el => el.child(button(t, "toggle-detail-paths",
+              this.detailExpandedPaths ? "Ringkas daftar" : "Lihat semua " + paths.length,
+              () => { this.detailExpandedPaths = !this.detailExpandedPaths; }).h(24).px(8).text_size(11)))))
+          .when(task.approval === "manual", m => m.child(body("Izin tulis manual", t.muted).font_medium()))
+          .when(task.approval === "needs_scope", m => m.child(body("Claudia perlu menentukan file untuk tugas ini.", t.blocked)))
+          .when(!!shownPaths.length, m => m.child(col(0).p(8).rounded(7).bg(t.surface).border_1().border_color(t.border)
+            .child(mono(body(shownPaths.join("\n"), t.foreground).text_size(11.5), t))))
+          .when(longPaths && !this.detailExpandedPaths, m => m.child(monoLine(t, "+ " + (paths.length - 5) + " file lainnya disembunyikan", t.muted, 10.5)))
+          .when(!!task.checkout, m => m.child(monoLine(t, "Folder kerja · " + folderName(task.checkout), t.accent, 11).tooltip(task.checkout))));
+      }
+      if (hasReview) view.child(reviewView(t, this, task));
+      if (task.checkout) view.child(diffView(t, this, task));
     }
-    const history = d.history.filter(e => e.task_id === id);
-    if (history.length) view.child(fold(this, t, "detail-history", "Aktivitas tugas", history.length, box => box
-      .children(history.slice(0, this.limit).map((e, i) => this.event(t, e, i)))
-      .when(history.length > this.limit, el => el.child(this.more(t, history.length, "task")))));
+
+    // Activity & Agents section
+    if (show("activity")) {
+      const renderAgents = box => {
+        if (!workers.length) box.child(body([terminal || task.terminal, "Tidak ada agen terhubung."].filter(Boolean).join(" · "), t.muted));
+        for (const w of workers) {
+          const name = agentName(w, task);
+          const proj = this.projectMeta(w.project);
+          const kind = proj ? (proj.kind === "folder" ? "Folder" : "Git") : "";
+          const modeLabel = task.mode === "write"
+            ? (task.paths?.length ? "Tulis · " + task.paths.length + " file" : "Tulis")
+            : task.mode === "read" ? "Baca" : "";
+          const checkoutName = task.checkout ? folderName(task.checkout) : "";
+          const projectBox = col(4).p(8).rounded(7).bg(t.surface).border_1().border_color(t.border)
+            .child(row(6)
+              .child(icon("folder", t.accent, 13))
+              .child(line(w.project, t.foreground, 12).font_semibold().flex_1().tooltip(proj?.root || w.project))
+              .when(!!kind, el => el.child(pill(t, kind, t.muted, t.background, false, t.border)))
+              .when(!!modeLabel, el => el.child(pill(t, modeLabel,
+                task.mode === "write" ? t.accent : t.muted,
+                task.mode === "write" ? tint(t.accent, "18") : t.background, false,
+                task.mode === "write" ? tint(t.accent, "44") : t.border))))
+            .when(!!proj?.root, el => el.child(monoLine(t, proj.root, t.muted, 11).tooltip(proj.root)))
+            .when(!!checkoutName, el => el.child(monoLine(t, "Folder kerja · " + checkoutName, t.accent, 11).tooltip(task.checkout)))
+            .when(!!w.provider, el => el.child(body(launchSummary(w), t.muted).text_size(11.5)));
+          box.child(card(t).gap(7)
+            .child(row(6)
+              .child(agentIcon(verified(w) ? t.accent : t.muted, 14))
+              .child(name && name !== task.agent ? agentLine(t, name).flex_1()
+                : line(name || "Agen aktif", t.foreground, 12.5).font_semibold().flex_1())
+              .child(status(t, w.status)))
+            .child(projectBox)
+            .child(this.terminal(t, w))
+            .when(w.runtime_current === false || w.refresh_pending || w.awaiting_registration, el => el.child(this.workerUpgradeNotice(t, w))));
+        }
+      };
+      if (activeSection === "activity") {
+        const box = col(8).child(section(t, "Agen", workers.length));
+        renderAgents(box);
+        view.child(box);
+      } else {
+        view.child(fold(this, t, "detail-agents", "Agen", workers.length, renderAgents, () => { this.workerUpgrade = null; }));
+      }
+      if (task.request_id) view.child(this.activity(t, task));
+      if (history.length) {
+        if (activeSection === "activity") {
+          const box = col(6).child(section(t, "Aktivitas tugas", history.length))
+            .children(history.slice(0, this.limit).map((e, i) => this.event(t, e, i)))
+            .when(history.length > this.limit, el => el.child(this.more(t, history.length, "task")));
+          view.child(box);
+        } else {
+          view.child(fold(this, t, "detail-history", "Aktivitas tugas", history.length, box => box
+            .children(history.slice(0, this.limit).map((e, i) => this.event(t, e, i)))
+            .when(history.length > this.limit, el => el.child(this.more(t, history.length, "task")))));
+        }
+      }
+    }
+
+    // Report & Verification section
+    if (show("report")) {
+      view.child(verificationView(t, this, task));
+      view.child(reportView(t, task.report, this));
+    }
+
     return view;
   }
 

@@ -138,28 +138,70 @@ export function stamp(value) {
   return two(d.getDate()) + "/" + two(d.getMonth() + 1) + "/" + String(d.getFullYear()).slice(-2) + "  " + clock;
 }
 
-export function reportView(t, report) {
+export function reportView(t, report, view = null) {
   if (!report) return empty(t, "Laporan belum tersedia", "Bukti dan hasil pemeriksaan akan muncul di sini.");
   const base = typeof report.base_sha === "string" ? report.base_sha : "";
   const folder = base.startsWith("folder:");
   const fingerprint = folder ? base.slice("folder:".length) : base;
-  return col(7)
-    .when(!!report.summary, el => el.child(section(t, "Laporan")).child(body(report.summary, t.foreground)))
-    .when(!!fingerprint, el => el.child(row().child(pill(t, (folder ? "Snapshot · " : "SHA · ") + fingerprint.slice(0, 12), t.accent, tint(t.accent, "1c"), true).tooltip(base))))
-    .when(!!report.changed_files?.length, el => el.child(section(t, "File berubah", report.changed_files.length))
-      .children(report.changed_files.map(path => mono(body(path, t.foreground).text_size(11.5), t))))
-    .child(section(t, "Bukti", report.evidence.length))
-    .children(report.evidence.map(e => card(t)
-      .child(mono(body(String(e.path) + (e.line != null ? ":" + e.line : ""), t.accent).text_size(11.5).font_medium(), t))
-      .child(body(e.finding, t.foreground))))
-    .when(!report.evidence.length, el => el.child(line("Belum ada bukti.", t.muted)))
-    .child(section(t, "Pemeriksaan", report.checks.length))
-    .children(report.checks.map(c => {
-      const color = /^(pass(ed)?|ok|success)$/i.test(c.result) ? t.done : /^(fail(ed)?|error)$/i.test(c.result) ? t.ansi1 : t.muted;
-      return row(8).items_start().child(body(c.name, t.foreground).flex_1()).child(body(c.result, color).flex_1());
-    }))
-    .when(!report.checks.length, el => el.child(line("Belum ada hasil.", t.muted)))
-    .child(section(t, "Belum terverifikasi", report.gaps.length))
-    .children(report.gaps.map(g => body(g, t.foreground).pl(8).border_l(2).border_color(t.blocked)))
-    .when(!report.gaps.length, el => el.child(line("Tidak ada catatan tambahan.", t.muted)));
+  const group = (key, title, count, render) => view
+    ? fold(view, t, key, title, count, render)
+    : (() => {
+        const box = col(6).child(section(t, title, count));
+        render(box);
+        return box;
+      })();
+  const counts = [
+    report.changed_files?.length ? report.changed_files.length + " file" : null,
+    report.evidence.length + " bukti",
+    report.checks.length + " cek",
+    report.gaps.length ? report.gaps.length + " catatan" : null,
+  ].filter(Boolean).join(" · ");
+  const out = col(8);
+  if (report.summary || fingerprint) {
+    out.child(card(t).gap(6)
+      .child(row(6)
+        .child(line("Laporan", t.foreground, 13).font_semibold().flex_1())
+        .when(!!fingerprint, el => el.child(pill(t, (folder ? "Snapshot · " : "SHA · ") + fingerprint.slice(0, 12), t.accent, tint(t.accent, "1c"), true).tooltip(base))))
+      .when(!!report.summary, el => el.child(body(report.summary, t.foreground)))
+      .child(monoLine(t, counts, t.muted, 10.5)));
+  }
+  if (report.changed_files?.length) {
+    out.child(group("report-files", "File berubah", report.changed_files.length, box => {
+      const list = col(3).p(8).rounded(8).bg(t.surface).border_1().border_color(t.border);
+      for (const path of report.changed_files) list.child(mono(body(path, t.foreground).text_size(11.5), t));
+      box.child(list);
+    }));
+  }
+  out.child(group("report-evidence", "Bukti", report.evidence.length, box => {
+    if (!report.evidence.length) { box.child(line("Belum ada bukti.", t.muted)); return; }
+    for (const e of report.evidence) {
+      box.child(card(t).gap(4)
+        .child(mono(body(String(e.path) + (e.line != null ? ":" + e.line : ""), t.accent).text_size(11.5).font_medium(), t))
+        .child(body(e.finding, t.foreground)));
+    }
+  }));
+  out.child(group("report-checks", "Pemeriksaan", report.checks.length, box => {
+    if (!report.checks.length) { box.child(line("Belum ada hasil.", t.muted)); return; }
+    const table = col(0).rounded(8).bg(t.surface).border_1().border_color(t.border).overflow_hidden();
+    for (const [i, c] of report.checks.entries()) {
+      const result = String(c.result ?? "");
+      const ok = /^(pass(ed)?|ok|success)$/i.test(result);
+      const fail = /^(fail(ed)?|error)$/i.test(result);
+      const color = ok ? t.done : fail ? t.ansi1 : t.muted;
+      const short = result.length <= 14;
+      const entry = row(8).items_start().px(9).py(7).when(i > 0, el => el.border_t(1).border_color(t.border))
+        .child(body(c.name, t.foreground).text_size(12).flex_1().min_w(0));
+      if (short) entry.child(pill(t, result, color, ok || fail ? tint(color, "1e") : t.background, false, ok || fail ? tint(color, "44") : t.border));
+      else entry.child(body(result, color).text_size(11.5).flex_1().min_w(0));
+      table.child(entry);
+    }
+    box.child(table);
+  }));
+  out.child(group("report-gaps", "Belum terverifikasi", report.gaps.length, box => {
+    if (!report.gaps.length) { box.child(line("Tidak ada catatan tambahan.", t.muted)); return; }
+    for (const g of report.gaps) {
+      box.child(callout(t, t.blocked, g));
+    }
+  }));
+  return out;
 }
