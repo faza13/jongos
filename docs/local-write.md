@@ -2,6 +2,8 @@
 
 ## Pendaftaran dan penugasan
 
+Di Herdr, pilih [**Ork → Board → Semua proyek → Tambah proyek**](panduan-penggunaan.md#menambahkan-proyek-di-herdr). Pemilihan hanya memeriksa lokasi dan jenis folder. **Simpan proyek** memeriksa ulang lokasi dan jenisnya, lalu mendaftarkan alias tanpa membuat tugas atau menyalin isi folder.
+
 Semua alias menerima tugas analisis dan perubahan. Daftarkan dengan `ork project add ALIAS PATH`, tambahkan `--no-git` untuk folder biasa. Proyek lama langsung tersedia. Flag lama `--mode write` masih diterima untuk kompatibilitas skrip. Flag pendaftaran `--mode read` ditolak agar skrip lama yang mengharapkan pembatasan baca berhenti dengan jelas.
 
 Sebelum membuat tugas tulis, periksa [rencana tes](verifikasi-tugas.md) dengan `ork verify preview ALIAS --job DEV --path FILE`. Persetujuan alat atau aturan tidak memperluas `paths`. Tes otomatis memakai salinan sementara. Hasil dan gambar disimpan di luar proyek. Salinan baca untuk QA terpisah berada di `$ORK_HOME/qa-inputs` dan dipertahankan untuk pencocokan bukti. Gunakan hanya proyek dan perintah tepercaya karena proses berjalan dengan hak akun lokal.

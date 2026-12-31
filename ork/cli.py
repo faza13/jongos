@@ -206,6 +206,8 @@ def handle(s, a):
             return None
         if a.action == "remove":
             return s.remove_project(a.alias)
+        if a.action == "inspect":
+            return s.inspect_project(a.root)
         return s.register(a.alias, a.root, no_git=a.no_git)
     if cmd == "start":
         from .startup import start
@@ -319,6 +321,9 @@ def main():
     add("mcp", "sid")
     projects = add("project").add_subparsers(dest="action", required=True)
     projects.add_parser("list")
+    projects.add_parser("inspect", help="Periksa folder tanpa mendaftarkan proyek").add_argument(
+        "root"
+    )
     for action in ("info", "remove", "base"):
         projects.add_parser(action).add_argument("alias")
     p = projects.add_parser("add")

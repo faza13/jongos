@@ -69,7 +69,7 @@ Nama panggilan terinspirasi [pemain padel putri di daftar FIP](https://www.padel
 
 ## Daftarkan proyek satu kali
 
-Semua proyek lama dan baru mendukung analisis maupun perubahan. Cukup tentukan alias dan folder proyek. Kamu tidak perlu memilih izin baca atau tulis, atau mendaftarkan ulang alias yang sudah ada. Periksa nama dan lokasi di **Herdr → Board → Semua proyek**.
+Semua proyek lama dan baru mendukung analisis maupun perubahan. Cukup tentukan alias dan folder proyek. Kamu tidak perlu memilih izin baca atau tulis, atau mendaftarkan ulang alias yang sudah ada. Di Herdr, buka **Ork → Board → Semua proyek → Tambah proyek**. Klik **Pilih folder**, periksa jenis dan alias, lalu klik **Simpan proyek**. [Lihat contoh pendaftaran dari panel](docs/panduan-penggunaan.md#menambahkan-proyek-di-herdr).
 
 Cek alias yang sudah terdaftar dengan `ork project list`. Untuk proyek Git, setiap alias menunjuk langsung ke folder utama satu repo Git. Bila folder induk memuat beberapa repo, pilih subfolder repo yang aktif. Ork tidak mendaftarkan subfolder secara otomatis.
 
@@ -85,7 +85,7 @@ Untuk menonaktifkan alias, jalankan `ork project remove repository`. Ork menolak
 
 ## Proyek tanpa Git
 
-Gunakan `--no-git` pada direktori proyek yang sudah ada. Misalnya, untuk mendaftarkan folder dokumentasi terpisah dari repo aplikasi, jalankan
+Panel mengenali **Folder biasa** secara otomatis. Di terminal, gunakan `--no-git` pada direktori proyek yang sudah ada. Misalnya, untuk mendaftarkan folder dokumentasi terpisah dari repo aplikasi, jalankan
 
 ```sh
 ork project add panduan ~/dev/repository/docs --no-git

@@ -1,3 +1,6 @@
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +26,59 @@ class Base(unittest.TestCase):
 
 
 class Storage(Base):
+    def test_project_inspect_cli_previews_without_writing(self):
+        def inspect(path):
+            launcher = Path(__file__).resolve().parents[1] / "bin/ork.py"
+            args = [sys.executable, "-I", launcher, "--home", self.home, "project", "inspect"]
+            return json.loads(subprocess.check_output([*args, "--", path]))
+
+        before = self.s.revision()
+        sub = self.api / "src"
+        sub.mkdir()
+        self.assertEqual(inspect(sub), {"parent": str(self.api)})
+        preview = inspect(self.api)
+        self.assertEqual(preview["root"], str(self.api))
+        self.assertEqual(preview["kind"], "git")
+        self.assertTrue(preview["branch"])
+        with self.assertRaisesRegex(ValueError, "subfolder"):
+            self.s.register("sub", sub)
+        plain = self.home.parent / "--Catatan QA"
+        plain.mkdir()
+        self.assertEqual(
+            inspect(plain),
+            {
+                "alias": "Catatan-QA",
+                "root": str(plain),
+                "kind": "folder",
+            },
+        )
+        self.assertEqual(self.s.revision(), before)
+        self.assertEqual(len(self.s.projects()), 2)
+        self.assertFalse((plain / ".git").exists())
+        subprocess.run(["git", "init", "-q", str(plain)], check=True)
+        with self.assertRaisesRegex(ValueError, "repo Git"):
+            self.s.register("catatan", plain, no_git=True)
+
+    def test_project_preview_rejects_unsafe_paths_and_remembers_removed_alias(self):
+        plain = self.home.parent / "catatan"
+        plain.mkdir()
+        link = self.home.parent / "link"
+        link.symlink_to(plain)
+        for path in (link, self.home, self.home.parent, self.api / "states.json"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.s.inspect_project(path)
+        self.s.register("notes", plain, no_git=True)
+        self.s.remove_project("notes")
+        self.assertEqual(self.s.inspect_project(plain)["alias"], "notes")
+        self.assertNotIn("notes", [p["alias"] for p in self.s.projects()])
+        bare = self.home.parent / "bare.git"
+        subprocess.run(["git", "init", "-q", "--bare", bare], check=True)
+        with self.assertRaisesRegex(ValueError, "folder kerja"):
+            self.s.inspect_project(bare)
+        (plain / ".git").write_text("broken")
+        with self.assertRaisesRegex(ValueError, "Git gagal"):
+            self.s.inspect_project(plain)
+
     def test_request_replay(self):
         task = self.task()
         self.assertEqual(self.task(), task)

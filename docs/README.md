@@ -12,6 +12,7 @@ Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koo
 | Mereproduksi bug, menguji regresi atau mengukur latensi API | [Laboratorium lokal](laboratorium.md) |
 | Memeriksa arsitektur, mutu hasil agen, pola berulang dan kapasitas worker | [Mutu dan kapasitas](mutu.md) |
 | Menelusuri fitur yang sudah selesai dan panduan terkait | [Riwayat backlog Ork](backlog.md#empat-fitur-lanjutan-yang-sudah-tersedia) |
+| Mendaftarkan repo Git atau folder biasa dari panel Ork | [Tambah proyek di Herdr](panduan-penggunaan.md#menambahkan-proyek-di-herdr) |
 | Memasang Ork dan mencoba tugas pertama | [Panduan penggunaan dari awal sampai review](panduan-penggunaan.md) |
 | Menemukan pesan, ide, referensi dan tugas di Herdr | [Inbox dan Kanban di bilah atas](panduan-penggunaan.md#inbox-dan-kanban-di-bilah-atas) · [Pemeriksaan tampilan](../design-qa.md) |
 | Memeriksa plugin Codex dan akses aplikasi | [Konfigurasi per sesi](pstack.md#aplikasi-plugin-dan-server-mcp-codex) · [Hasil uji langsung](verification.md#inbox-kanban-dan-alat-codex-di-herdr) |

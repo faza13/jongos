@@ -11,6 +11,7 @@ import { row, col, line, mono, monoLine, agentLine, body, card, accentCard, icon
 
 import { automationFields, handoffView } from "./automation.js";
 import { modelHistory, modelSettings, launchSummary, providerTag } from "./providers.js";
+import { addProjectButton, closeProjectForm, projectFormView } from "./projects.js";
 import { openNotes, notesView } from "./memory.js";
 import { openWorkflow, workflowFields, workflowView } from "./workflow.js";
 import { diffView, reviewView } from "./changes.js";
@@ -177,13 +178,14 @@ export default class OrkCodex extends View {
     this.automation = automationFields(this);
     this.search = InputState.new({ placeholder: this.tab === "Inbox" ? "Cari pesan, agen, atau referensi"
       : this.overlay ? searchHint : "Cari tugas atau agen" });
+    this.projectAlias = InputState.new({ placeholder: "Nama pendek proyek" });
     this.note = InputState.new({ placeholder: "Isi catatan tanpa kredensial" });
     this.idea = InputState.new({ placeholder: "Tulis ide untuk koordinator" });
     this.checks = InputState.new({ placeholder: "Nama tes dan bukti hasil" });
-    for (const field of [this.search, this.idea, this.checks, this.note]) {
+    for (const field of [this.search, this.idea, this.checks, this.note, this.projectAlias]) {
       field.on("change", (_e, cx) => {
         if (field === this.search) this.filterChanged();
-        this.limit = 40;
+        if (field !== this.projectAlias) this.limit = 40;
         cx.notify();
       });
       field.on("focus", (_e, cx) => { this.typing = field; cx.notify(); });
@@ -235,6 +237,7 @@ export default class OrkCodex extends View {
     }
     if (action && (!this.data || this.error)) return;
     this.busy = true;
+    this.savingProject = action?.projectForm;
     this.syncingMine = !!action?.mine;
     if (this.syncingMine) this.message = "";
     cx.notify();
@@ -275,7 +278,7 @@ export default class OrkCodex extends View {
             const ack = await ork(["notifications","ack",target.token]);
             if (!this.closed && !ack.code && JSON.parse(ack.stdout).acknowledged) {
               this.pinnedTask = target.task_id;
-              if (this.modelEditor?.draft || this.flow || this.book || this.choice?.field || this.checks?.value().trim() || this.automation?.next.value().trim()) {
+              if (this.projectForm || this.modelEditor?.draft || this.flow || this.book || this.choice?.field || this.checks?.value().trim() || this.automation?.next.value().trim()) {
                 this.pendingTask = target.task_id;
               } else {
                 this.select("Board", {id:target.task_id});
@@ -311,6 +314,7 @@ export default class OrkCodex extends View {
       } catch {
         this.error = "Ork tidak merespons. Periksa ~/.local/bin/ork lalu segarkan.";
       } finally {
+        this.savingProject = null;
         this.syncingMine = false;
         this.busy = false;
         cx.notify();
@@ -431,6 +435,7 @@ export default class OrkCodex extends View {
     }
     this.timeline = null;
     this.detail = detail;
+    closeProjectForm(this);
     this.picking = false;
     this.limit = 40;
     this.search.blur();
@@ -467,7 +472,7 @@ export default class OrkCodex extends View {
         t, "clear", () => this.search.set_value(""))
         .accessibility_label("Hapus pencarian").tooltip("Hapus pencarian").child(icon("x", t.muted))))
       .child(click(row(6).px(8).h(this.overlay ? 29 : 32).rounded(this.overlay ? 6 : 8)
-        .bg(this.project ? t.selected : t.hover), t, "projects", () => { this.picking = !this.picking; })
+        .bg(this.project ? t.selected : t.hover), t, "projects", () => { this.picking = !this.picking; this.addedProject = ""; })
         .role("button").tooltip(project).accessibility_label("Pilih proyek, " + project)
         .child(line(project, t.foreground, this.overlay ? 11.5 : 12).max_w(110))
         .child(icon("chevron-down", t.muted, this.overlay ? 11 : 12)));
@@ -517,7 +522,7 @@ export default class OrkCodex extends View {
       .when(!!this.detail, el => el.child(row()
         .child(button(t, "back", "‹  " + this.tab, () => this.select(this.tab)))
         .child(line(this.detail.terminal ? "Detail agen" : "Detail tugas", t.muted))))
-      .when(!this.detail && !this.flow && !this.book && !!this.data && this.tab !== "Monitor", el => el.child(this.filters(t)))
+      .when(!this.detail && !this.flow && !this.book && !this.projectForm && !!this.data && this.tab !== "Monitor", el => el.child(this.filters(t)))
       .when(!!this.error && !!this.data, el => el.child(body("Data lama. " + this.error, t.ansi1)))
       .when(!!this.watchError && !this.error, el => el.child(line("Notifikasi terputus. Ork akan mencoba lagi.", t.blocked, 11)))
       .when(!!this.pendingTask, el => el.child(row()
@@ -537,15 +542,36 @@ export default class OrkCodex extends View {
   }
 
   projects(t) {
-    const choose = name => { this.project = name; this.picking = false; this.limit = 40; this.filterChanged(); };
-    return scroll("projects-list").child(section(t, "Pilih proyek", this.data.projects.length + " alias aktif"))
-      .child(button(t, "all-projects", "Semua proyek", () => choose(""), !this.project))
-      .children(this.data.projects.map((p, i) => click(card(t), t, "project-" + i, () => choose(p.alias))
-        .child(row().child(line(p.alias, t.foreground, 13).flex_1().font_semibold().tooltip(p.alias))
+    if (this.projectForm) return projectFormView(this, t, ork);
+    const choose = name => {
+      this.project = name;
+      this.picking = false;
+      this.addedProject = "";
+      this.limit = 40;
+      this.filterChanged();
+    };
+    const projects = this.data.projects;
+    const added = projects.find(p => p.alias === this.addedProject);
+    const list = added ? [added, ...projects.filter(p => p !== added)] : projects;
+    const box = scroll("projects-list").child(section(t, "Pilih proyek", projects.length + " alias aktif"));
+    if (!this.overlay) box.child(addProjectButton(this, t));
+    if (added) box.child(body(added.alias + " berhasil ditambahkan. Filter " + this.tab +
+      " tetap " + (this.project || "Semua proyek") + ".", t.done));
+    return box.child(click(row(8).h(36).flex_none().px(12).rounded(8)
+      .when(!this.project, el => el.bg(t.selected)), t, "all-projects", () => choose(""))
+      .role("button").accessibility_label("Semua proyek")
+      .child(icon("layers", t.muted, 16))
+      .child(line("Semua proyek", t.foreground, 13).flex_1())
+      .when(!this.project, el => el.child(icon("check", t.done))))
+      .children(list.map((p, i) => click(card(t).when(p === added, el => el.bg(tint(t.done, "18"))),
+        t, "project-" + i, () => choose(p.alias))
+        .role("button").accessibility_label(p.alias + ", " + p.root)
+        .child(row().child(icon("folder", t.muted, 16))
+          .child(line(p.alias, t.foreground, 13).flex_1().font_semibold().tooltip(p.alias))
           .child(line(p.kind === "folder" ? "Folder" : "Git", t.muted, 11))
           .when(p.alias === this.project, el => el.child(icon("check", t.done))))
         .child(line(p.root, t.muted, 11)).tooltip(String(p.root))))
-      .child(folderHint(t));
+      .when(!this.overlay, el => el.child(body("Explorer menampilkan proyek yang punya worker. Semua proyek terdaftar bisa dipilih di sini.", t.muted)));
   }
 
   more(t, count, id) {
@@ -760,6 +786,7 @@ export default class OrkCodex extends View {
         .child(body("Jalankan perintah ini di terminal dari folder mana pun.", t.foreground))
         .child(monoLine(t, "ork start", t.accent, 12)))
       .when(!count, el => el
+        .child(addProjectButton(this, t))
         .child(body("Daftarkan tiap proyek sekali saja. Untuk repositori Git, gunakan perintah berikut.", t.foreground))
         .child(monoLine(t, "ork project add alias /path/repo", t.accent, 12))
         .child(folderHint(t))

@@ -6,6 +6,14 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Pendaftaran proyek dari panel Herdr
+
+[Ork → Board → Semua proyek → Tambah proyek](panduan-penggunaan.md#menambahkan-proyek-di-herdr) membuka formulir di panel yang sama. Pengguna dapat memilih folder lokal tanpa menyalin path ke terminal. Saat daftar kosong, bagian Koordinator juga menyediakan tombol tersebut. Daftar menampilkan alias baru di atas tanpa mengubah pilihan proyek, bagian Board atau pencarian. Explorer tetap mengelompokkan proyek berdasarkan worker.
+
+Panel memanggil `ork project inspect PATH` untuk memeriksa jenis dan menyarankan alias. Subfolder Git memerlukan pilihan **Gunakan folder utama**. Pendaftaran memakai `ork project add` dan memeriksa ulang folder saat pengguna menekan **Simpan proyek**. Tidak ada perubahan skema data atau izin agen.
+
+**Pemeriksaan.** Jalankan `python3.12 -B -m unittest tests.test_store tests.test_registry`, `node --test tests/panel.mjs` dan `herdr-app check herdr/mods/ork-codex`. Uji CLI dan Git memakai folder sementara. Simulasi panel mencakup pembatalan, alias tidak valid atau duplikat, pemeriksaan ulang, penyimpanan ganda dan filter. Uji tambahan menjalankan penangan tombol panel dengan pemilih folder simulasi dan CLI asli di basis data sementara. Repo Git dan folder biasa muncul pada pembacaan ulang dashboard. Pengujian ini tidak membuka dialog pemilih folder di sesi Herdr pengguna.
+
 ### Pelaksanaan tes gabungan oleh agen terpisah
 
 Untuk membebaskan Claudia dari pelaksanaan tes rutin, Ork menjadwalkan satu [agen baca INTEGRATION](tes-gabungan.md#agen-pelaksana-tes-gabungan) per putaran katalog, termasuk tes ulang dan pergantian izin. Hanya agen yang ditugaskan dapat memanggil `execute_integration()`. Ork mengikat tugas ke revisi penulis, bukti, induk dan izin katalog, lalu mencatat hasil dari proses tes. Board menampilkan agen yang menunggu atau terhambat. Hasil lulus dengan delegasi diteruskan ke reviewer tanpa pemberitahuan sementara ke Claudia. Claudia memutuskan tindak lanjut masalah dan memeriksa laporan reviewer. Perintah langsung dari terminal kontrol tetap tersedia.

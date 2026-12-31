@@ -8,7 +8,7 @@ Panduan ini memakai satu file contoh. Di akhir latihan, kamu bisa melihat lapora
 |---|---|
 | Terminal biasa di luar tab agen | Menjalankan perintah `ork`, mendaftarkan proyek, memeriksa status dan menutup sesi yang sudah selesai. |
 | Tab **Claudia** di Herdr | Menulis permintaan dalam bahasa sehari-hari, memberi arahan lanjutan dan membaca rangkuman. |
-| **Explorer** di kiri, **Inbox**, **Kanban** dan **Ork** di kanan atas | Berpindah ke terminal agen, menjawab pertanyaan, memeriksa antrean dan membaca hasil. |
+| **Explorer** di kiri, **Inbox**, **Kanban** dan **Ork** di kanan atas | Berpindah ke terminal agen, menjawab pertanyaan, mendaftarkan proyek, memeriksa antrean dan membaca hasil. |
 
 > **Sebelum mulai**, pilih proyek tepercaya. Ork meluncurkan Claudia dan worker baru dengan **Full Access**. Setiap agen bisa mengakses file dan jaringan sesuai hak akun sistem, termasuk pada tugas baca. Jangan masukkan kredensial ke pesan, bukti tes atau laporan.
 
@@ -278,6 +278,18 @@ Perintah ini menutup terminal worker dan membebaskan satu slot. Riwayat tugas da
 | Memeriksa kapasitas | Buka **Monitor → Penggunaan Codex → Token Ork** untuk [durasi, CPU dan RAM](monitor.md). Pilih **Pengaturan tugas → Salinan kerja → Periksa ruang** untuk [memeriksa salinan lama](cleanup.md) sebelum memilih apa yang dihapus. |
 
 ## Menggunakan proyek sendiri
+
+### Menambahkan proyek di Herdr
+
+1. Buka **Ork → Board → Semua proyek → Tambah proyek**. Jika filter sedang aktif, klik nama proyek sebagai pengganti **Semua proyek**. Pemilih yang sama ada di **History**. Saat belum ada proyek, tombol **Tambah proyek** juga tersedia di bagian **Koordinator**.
+2. Klik **Pilih folder** lalu pilih folder lokal tepercaya di komputer yang menjalankan Herdr. Contohnya, pilih `~/dev/aplikasi`. Jika kamu memilih `~/dev/aplikasi/src` di dalam repo, periksa lokasi yang disarankan lalu klik **Gunakan folder utama**. Klik **Ganti folder** untuk memilih lokasi lain.
+3. Periksa lokasi dan jenisnya. **Repo Git** menampilkan nama branch jika tersedia. **Folder biasa** memakai aturan [proyek tanpa Git](local-write.md#pendaftaran-dan-penugasan). Ork tidak membuat repo. Pastikan folder yang dipilih memang boleh diakses Claudia dan worker dengan **Full Access**.
+4. Periksa **Alias proyek**. Ork menyarankan nama folder, misalnya `aplikasi`. Kamu bisa menggantinya dengan nama lain, misalnya `toko-api`. Gunakan 1–80 karakter, awali dengan huruf Latin atau angka, lalu gunakan huruf Latin, angka, titik, garis bawah atau tanda hubung. Jika folder pernah dinonaktifkan, gunakan alias lamanya untuk mengaktifkannya kembali.
+5. Klik **Simpan proyek**. Pesan berhasil muncul dan alias baru tampil di urutan pertama. Jika sebelumnya kamu menyaring `kasir` dan mencari `Gemma`, kedua pilihan itu tetap aktif. Pilih alias baru untuk menyaring Board atau klik kembali nama filter untuk menutup daftar. Proyek muncul di **Explorer** saat ada worker yang terkait.
+
+**Batal** menutup formulir tanpa mendaftarkan proyek. Jika alias sudah dipakai, ganti namanya. Jika folder sudah aktif, gunakan alias yang ditampilkan. Bila hasil simpan belum jelas, [periksa pendaftaran](recovery.md#memeriksa-pendaftaran-proyek) sebelum mengulang.
+
+Untuk memeriksa pilihan dari terminal tanpa mendaftarkannya, jalankan `ork project inspect ~/dev/aplikasi`. Hasil memuat `root`, `kind` (`git` atau `folder`), saran `alias` dan `branch` jika tersedia. Untuk subfolder Git, hasil hanya memuat `parent` yang menunjuk folder utama.
 
 ### Repo Git
 

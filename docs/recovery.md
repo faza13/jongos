@@ -1,5 +1,11 @@
 # Pemulihan sesi dan kendali pengguna
 
+## Memeriksa pendaftaran proyek
+
+Jika hasil **Simpan proyek** belum terkonfirmasi, klik **Segarkan** lalu buka pemilih proyek di **Ork → Board**. Periksa juga `ork project list` dan `ork project info ALIAS` dari terminal kontrol. Jika alias, lokasi dan jenisnya sudah benar, gunakan alias itu. **Explorer** hanya menampilkan proyek yang punya worker. Filter Board tetap pada pilihan sebelumnya setelah pendaftaran.
+
+Jika proyek belum ada, periksa folder dengan `ork project inspect PATH`. Jika hasilnya memuat `parent`, pilih **Gunakan folder utama** di [formulir pendaftaran](panduan-penggunaan.md#menambahkan-proyek-di-herdr). Untuk proyek yang pernah dinonaktifkan, alias, lokasi dan jenis harus sama dengan pendaftaran semula.
+
 ## Memulihkan tes yang terputus
 
 1. Baca `ork verify status TASK` dan cari `run_id` yang masih `RUNNING`. Periksa terminal yang menjalankan tes.

@@ -76,7 +76,7 @@ export const Textarea = {new: element}, TextareaState = {new: ({value=""}) => ({
 })}
 export const div = element, svg = element, h_flex = element, v_flex = element
 export let agents = () => [], focused = () => null
-export let exec
+export let exec, pickFolder = assert.fail
 const hostValues = new Map(), notifications = []
 export const shared = key => hostValues.get(key)
 export const setShared = (key, value) => hostValues.set(key, value)
@@ -117,7 +117,7 @@ async function createPanel(tab, data = {}) {
     hooks.deregister()
   }
   const field = {value: () => '', blur() {}}
-  Object.assign(view, {tab, search:field, idea:field, project:'', inboxSource:'', limit:40, width:402,
+  Object.assign(view, {tab, search:field, idea:field, projectAlias:{...TextareaState.new({}), set_selected_range(){}}, project:'', inboxSource:'', limit:40, width:402,
     data:dashboard(JSON.stringify({...JSON.parse(panel()), ...data}))})
   if (tab === "Inbox" || tab === "Kanban") {
     view.overlay = "dialog"
@@ -388,10 +388,120 @@ test('Project picker shows only project kind and no registration modes', async (
   for (const value of ['Git', 'Folder']) {
     assert.equal(texts.filter(text => text === value).length, 2, value)
   }
-  assert.ok(texts.includes(addFolder))
+  assert.ok(clicks.has("add-project") && !texts.includes(addFolder))
   for (const p of folders) assert.ok(texts.includes(p.alias) && texts.includes(p.root))
   clicks.get('project-3')(null, {notify() {}})
   assert.equal(view.project, 'api-data')
+})
+
+test('Project registration preserves filters and checks the chosen folder again on save', async t => {
+  const old = {exec, pickFolder}
+  t.after(() => {exec = old.exec; pickFolder = old.pickFolder})
+  const {view,render} = await createPanel('Board',{projects})
+  const calls = []
+  const root = '/repos/Catatan QA $(test)'
+  const saved = {alias:'notes',root,kind:'folder'}
+  let pending, path = null, stored = false
+  const cx = {notify(){},spawn(fn){pending=fn(cx)}}
+  view.project = 'api'
+  view.boardSection = 'agents'
+  view.limit = 80
+  view.search = TextareaState.new({value:'Gemma'})
+  pickFolder = async opts => { assert.equal(opts.prompt,'Pilih folder'); return path }
+  exec = async (_, args) => {
+    calls.push(args)
+    if (args[1] === 'inspect') return {code:0,stdout:JSON.stringify({...saved,alias:'Catatan-QA'})}
+    if (args[1] === 'add') {stored=true; return {code:0,stdout:JSON.stringify(saved)}}
+    return {code:0,stdout:JSON.stringify({...JSON.parse(panel(3)),projects:stored?[...projects,saved]:projects})}
+  }
+  async function press(id) {
+    assert.ok(clicks.has(id),id)
+    clicks.get(id)(null,cx)
+    await pending
+    render()
+  }
+  render()
+  await press('projects')
+  await press('add-project')
+  await press('pick-folder')
+  assert.deepEqual(calls,[])
+  assert.ok(!clicks.has('save-project'))
+  path = root
+  await press('pick-folder')
+  assert.equal(view.projectAlias.value(),'Catatan-QA')
+  assert.ok(texts.includes('Folder biasa') && texts.some(x=>x.includes('file tersembunyi')))
+  const stale = clicks.get('save-project')
+  for (const invalid of ['','-alias','tes baru','a'.repeat(81),'api']) {
+    view.projectAlias.set_value(invalid)
+    render()
+    assert.ok(!clicks.has('save-project'),invalid)
+  }
+  view.projectAlias.set_value('notes')
+  stale(null,cx)
+  assert.deepEqual(calls,[['project','inspect','--',root]])
+  render()
+  const save = clicks.get('save-project')
+  save(null,cx)
+  render()
+  assert.ok(texts.includes('Menyimpan…') && !clicks.has('pick-folder') && !clicks.has('cancel-project'))
+  save(null,cx)
+  await pending
+  render()
+  assert.deepEqual(calls.slice(1),[['project','add','--no-git','--','notes',root],['dashboard','--json']])
+  assert.equal(view.project,'api')
+  assert.equal(view.search.value(),'Gemma')
+  assert.equal(view.limit,80)
+  assert.equal(view.boardSection,'agents')
+  assert.ok(texts.includes('notes berhasil ditambahkan. Filter Board tetap api.'))
+  assert.ok(texts.indexOf('notes') < texts.indexOf('ui'))
+  await press('add-project')
+  await press('pick-folder')
+  assert.ok(texts.includes('Folder ini sudah terdaftar sebagai notes.') && !clicks.has('save-project'))
+  await press('cancel-project')
+  assert.equal(view.project,'api')
+  assert.ok(view.picking)
+})
+
+test('Empty Board offers registration, subfolders need explicit root selection and failed saves remain editable', async t => {
+  const old = {exec, pickFolder}
+  t.after(() => {exec = old.exec; pickFolder = old.pickFolder})
+  const {view,render} = await createPanel('Board')
+  const calls = []
+  let pending, reply = {parent:'/repo'}
+  const cx = {notify(){},spawn(fn){pending=fn(cx)}}
+  pickFolder = async () => '/repo/sub'
+  exec = async (_,args) => {
+    calls.push(args)
+    if (args[1]==='inspect') return {code:0,stdout:JSON.stringify(reply)}
+    if (args[1]==='add') return {code:1,stderr:'Alias sudah terdaftar dengan konfigurasi lain'}
+    return {code:0,stdout:panel(3)}
+  }
+  async function press(id) {clicks.get(id)(null,cx); await pending; render()}
+  render()
+  await press('add-project')
+  await press('pick-folder')
+  assert.ok(!clicks.has('save-project') && texts.includes('/repo'))
+  reply={kind:'git',alias:'app',root:'/repo',branch:'main'}
+  await press('use-parent')
+  assert.ok(texts.includes('Repo Git · main'))
+  assert.equal(view.projectAlias.value(),'app')
+  await press('save-project')
+  assert.deepEqual(calls,[['project','inspect','--','/repo/sub'],['project','inspect','--','/repo'],
+    ['project','add','--','app','/repo'],['dashboard','--json']])
+  assert.ok(texts.includes('Alias sudah terdaftar dengan konfigurasi lain'))
+  assert.ok(view.projectForm && !view.addedProject)
+  await press('back-project')
+  assert.ok(!view.projectForm && view.picking)
+  await press('add-project')
+  let resolve
+  pickFolder = () => new Promise(r=>{resolve=r})
+  clicks.get('pick-folder')(null,cx)
+  render()
+  clicks.get('cancel-project')(null,cx)
+  resolve('/late')
+  await pending
+  assert.equal(calls.length,4)
+  assert.equal(view.projectForm,null)
 })
 
 test('Task without a live agent retains name, terminal and full snapshot or Git identifier', async () => {

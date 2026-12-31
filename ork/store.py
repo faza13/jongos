@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -126,40 +127,76 @@ class Store(Database):
                 self.event(None, "project_removed", alias)
             return row
 
-    def register(self, alias, root, *, no_git=False):
-        slug(alias)
+    def _registration_root(self, root, *, expected=None):
+        """Validate a registration or detect its kind for a read-only preview."""
         root = Path(os.path.abspath(Path(root).expanduser()))
         need(root == root.resolve(strict=True), "Symlink tidak valid")
         need(root.is_dir(), f"{root} harus berupa direktori.")
-        kind = "folder" if no_git else "git"
-        if no_git:
-            need(
-                root != Path.home()
-                and not self.home.is_relative_to(root)
-                and not root.is_relative_to(self.home),
-                "Pilih folder proyek khusus di luar direktori data Ork.",
-            )
-            _plain_root(root)
-        else:
+        if expected != "folder":
             try:
                 top = Path(git(root, "rev-parse", "--show-toplevel")).resolve()
             except subprocess.CalledProcessError:
-                if not (root / ".git").exists():
+                if os.path.lexists(root / ".git"):
                     raise ValueError(
-                        f"{root} bukan folder utama repo Git. Pilih folder proyek yang berisi .git atau gunakan --no-git untuk folder biasa."
+                        f"Git gagal memeriksa {root}. Jalankan git rev-parse --show-toplevel "
+                        "di folder tersebut untuk melihat penyebabnya."
                     ) from None
-                raise ValueError(
-                    f"Git gagal memeriksa {root}. Jalankan git rev-parse --show-toplevel "
-                    "di folder tersebut untuk melihat penyebabnya."
-                ) from None
-            need(top == root, f"{root} adalah subfolder. Gunakan folder utama repo Git {top}.")
+                if expected == "git":
+                    raise ValueError(
+                        f"{root} bukan folder utama repo Git. Pilih folder proyek yang berisi "
+                        ".git atau gunakan --no-git untuk folder biasa."
+                    ) from None
+                # A bare repository has a Git directory but no worktree to register.
+                try:
+                    git(root, "rev-parse", "--git-dir")
+                except subprocess.CalledProcessError:
+                    pass
+                else:
+                    raise ValueError("Pilih folder kerja repo Git.") from None
+            else:
+                if top != root:
+                    need(root.is_relative_to(top), "Lokasi folder utama Git tidak sesuai.")
+                    need(
+                        expected is None,
+                        f"{root} adalah subfolder. Gunakan folder utama repo Git {top}.",
+                    )
+                    return {"parent": str(top)}
+                return {"root": str(root), "kind": "git"}
+        need(
+            root != Path.home()
+            and not self.home.is_relative_to(root)
+            and not root.is_relative_to(self.home),
+            "Pilih folder proyek khusus di luar direktori data Ork.",
+        )
+        _plain_root(root)
+        return {"root": str(root), "kind": "folder"}
+
+    def inspect_project(self, path):
+        result = self._registration_root(path)
+        if "parent" in result:
+            return result
+        root = Path(result["root"])
+        previous = self.one("SELECT alias FROM projects WHERE root=?", str(root), optional=True)
+        alias = re.sub(r"[^a-zA-Z0-9_.-]+", "-", root.name).lstrip("._-")[:80]
+        result["alias"] = previous["alias"] if previous else alias or "proyek"
+        if result["kind"] == "git":
+            try:
+                result["branch"] = git(root, "symbolic-ref", "--quiet", "--short", "HEAD")
+            except subprocess.CalledProcessError:
+                pass  # Detached HEAD.
+        return result
+
+    def register(self, alias, root, *, no_git=False):
+        slug(alias)
+        kind = "folder" if no_git else "git"
+        root = self._registration_root(root, expected=kind)["root"]
         with self.tx():
             old = self.one(
                 "SELECT alias,root,kind FROM projects WHERE alias=?", alias, optional=True
             )
             if old:
                 need(
-                    old["root"] == str(root) and old["kind"] == kind,
+                    old["root"] == root and old["kind"] == kind,
                     "Alias sudah terdaftar dengan konfigurasi lain",
                 )
                 restored = self.sql("DELETE FROM metadata WHERE key=?", (_REMOVED_PROJECT + alias,))
@@ -167,12 +204,12 @@ class Store(Database):
                     return old
             else:
                 need(
-                    not self.sql("SELECT 1 FROM projects WHERE root=?", (str(root),)).fetchone(),
+                    not self.sql("SELECT 1 FROM projects WHERE root=?", (root,)).fetchone(),
                     "Folder proyek sudah terikat ke alias lain",
                 )
                 self.sql(
                     "INSERT INTO projects(alias,root,mode,kind) VALUES(?,?,?,?)",
-                    (alias, str(root), "write", kind),
+                    (alias, root, "write", kind),
                 )
             self.event(None, "project", alias)
             return self.project(alias)
