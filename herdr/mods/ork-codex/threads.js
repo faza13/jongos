@@ -2,17 +2,33 @@
 import { div } from "gpui-kit";
 import { Textarea, TextareaState } from "gpui-base";
 import { canAnswer, decisionKey, filterData, label, needsReply, qaTarget, referenceLink, threadProblem } from "./model.js";
-import { row, col, body, line, card, click, button, agentLine, stamp } from "./ui.js";
+import { row, col, body, line, monoLine, card, click, button, agentLine, stamp, pill, tint } from "./ui.js";
 
-function optionDetails(t, box, option) {
-  if (option?.explanation) box.child(body("Penjelasan · " + option.explanation, t.foreground));
-  if (option?.example) box.child(body("Contoh · " + option.example, t.muted));
+function optionDetails(t, box, option, indent = false) {
+  if (option?.explanation) box.child(body("Penjelasan · " + option.explanation, t.foreground).when(indent, el => el.pl(17)));
+  if (option?.example) {
+    const example = col(0).px(8).py(5).rounded(6).bg(t.background).border_1().border_color(t.border)
+      .child(body("Contoh · " + option.example, t.muted).text_size(12));
+    box.child(indent ? div().pl(17).child(example) : example);
+  }
   return box;
 }
 
-function recommendationDetails(t, box, q) {
-  if (q.recommendation_reason) box.child(body("Alasan rekomendasi · " + q.recommendation_reason, t.foreground));
-  if (q.impact) box.child(body("Dampak · " + q.impact, t.foreground));
+function recommendationDetails(t, box, q, wide = false) {
+  const items = [];
+  if (q.recommendation_reason) {
+    items.push(col(3).p(9).rounded(8).bg(t.surface).border_1().border_color(t.border)
+      .child(body("Alasan rekomendasi · " + q.recommendation_reason, t.foreground)));
+  }
+  if (q.impact) {
+    items.push(col(3).p(9).rounded(8).bg(t.surface).border_1().border_color(t.border)
+      .child(body("Dampak · " + q.impact, t.foreground)));
+  }
+  if (wide && items.length === 2) {
+    box.child(row(8).items_stretch().child(items[0].flex_1()).child(items[1].flex_1()));
+  } else {
+    for (const item of items) box.child(item);
+  }
   return box;
 }
 
@@ -125,36 +141,43 @@ export function decisionView(view, t, q, footer = null) {
   const recovery = {held: "Tetap terhambat", queued: "Menunggu konfirmasi worker", acked: "Worker menerima arahan"};
   const phase = recovery[q.recovery_state] ||
     (q.phase === "waiting_user" ? "Menunggu jawabanmu" : label(q.phase || q.status));
-  const box = (view.detail ? card(t) : col().max_w(730)).gap(8)
+  const wide = !view.detail && view.width >= 760;
+  const phaseColor = q.status === "open" ? t.blocked : q.status === "cancelled" ? t.muted : t.done;
+  const header = col(5).pb(8).border_b(1).border_color(t.border)
     .child(row().child(line(title, t.muted, 11).flex_1().tooltip(String(title)))
-      .child(line("r" + q.revision, t.muted, 11)))
-    .when(!!name && (!view.detail || name !== task?.agent), el => el.child(row()
-      .child(agentLine(t, name).flex_1())
-      .when(!!project, r => r.child(line(project, t.muted, 11).tooltip(project)))))
-    .child(line(phase, q.status === "open" ? t.blocked : t.muted, 11).font_medium())
-    .when(!!q.qa_recheck_task_id, el => el.child(body(qaTarget(q), t.accent).font_medium()))
-    .when(!!q.context, el => el.child(body("Konteks · " + q.context, t.foreground)))
-    .child(body(q.question, t.foreground).font_semibold());
+      .child(monoLine(t, "r" + q.revision, t.muted, 11)))
+    .child(row(6).flex_wrap()
+      .when(!!name && (!view.detail || name !== task?.agent), el => el.child(agentLine(t, name)))
+      .when(!!project && (!view.detail || name !== task?.agent), el => el.child(line(project, t.muted, 11).tooltip(project)))
+      .child(pill(t, phase, phaseColor)))
+    .when(!!q.qa_recheck_task_id, el => el.child(row().child(pill(t, qaTarget(q), t.accent, tint(t.accent, "1c"), true))));
+  const box = (view.detail ? card(t) : col().max_w(730)).gap(10)
+    .child(header)
+    .child(body(q.question, t.foreground).text_size(view.detail ? 13.5 : 14.5).line_height("20px").font_semibold())
+    .when(!!q.context, el => el.child(col(3).p(9).rounded(8).bg(t.surface).border_1().border_color(t.border)
+      .child(body("Konteks · " + q.context, t.foreground))));
   if (footer) {
     for (const [i, link] of references(q).entries()) {
-      box.child(row().child(line(link.url, t.accent).flex_1().tooltip(link.url))
+      box.child(row().child(monoLine(t, link.url, t.accent, 11.5).flex_1().tooltip(link.url))
         .child(button(t, "decision-link-" + i, "Buka", cx => view.openReference(cx,link))));
     }
   }
   for (const m of q.messages || []) {
     const mine = m.role === "user";
-    box.child(col(3).p(8).rounded(7).bg(mine ? t.selected : t.surface)
+    box.child(col(3).p(9).rounded(8).bg(mine ? tint(t.accent, "1c") : t.surface).border_1()
+      .border_color(mine ? tint(t.accent, "44") : t.border)
       .child(row().child(line(mine ? "Kamu" : name || "Agen", t.accent, 11).font_medium().flex_1())
-        .child(line(stamp(m.at), t.muted, 10.5)))
+        .child(monoLine(t, stamp(m.at), t.muted, 10.5)))
       .child(body(m.body, t.foreground)));
   }
   if (q.status !== "open") {
     if (q.status === "cancelled") return box;
     const answer = q.options.find(o => o.id === q.answer);
-    const chosen = col(4).child(body("Jawaban · " + (q.custom_answer ?? answer?.label ?? q.answer ?? "Tercatat"), t.done).font_medium());
+    const chosen = col(5).p(9).rounded(8).bg(tint(t.done, "18")).border_1().border_color(tint(t.done, "48"))
+      .child(body("Jawaban · " + (q.custom_answer ?? answer?.label ?? q.answer ?? "Tercatat"), t.done).font_medium());
     box.child(optionDetails(t, chosen, answer));
     if (q.recommendation_reason && recommended) box.child(body("Saran · " + recommended.label, t.accent));
-    return recommendationDetails(t, box, q);
+    return recommendationDetails(t, box, q, wide);
   }
 
   const {tab, detail, mail} = view;
@@ -173,7 +196,7 @@ export function decisionView(view, t, q, footer = null) {
   if (q.recommendation != null && !recommended && q.recommendation !== "") {
     box.child(body("Saran · " + q.recommendation, t.muted));
   }
-  box.child(row().child(line("Pilih jawaban", t.foreground).font_medium().flex_1())
+  box.child(row().child(line("Pilih jawaban", t.foreground).font_semibold().flex_1())
     .when(!!task && !detail, el => el.child(button(t, "related-" + q.id, "Lihat tugas",
       () => view.select(tab, { id: task.id })))));
   for (const [i, option] of q.options.entries()) {
@@ -181,17 +204,17 @@ export function decisionView(view, t, q, footer = null) {
     const heading = row(7)
       .child(div().size(10).rounded(5).flex_none().border_1().border_color(on ? t.accent : t.muted)
         .when(on, e => e.bg(t.accent)))
-      .child(body(option.label, t.foreground).flex_1().min_w(0).font_medium())
-      .when(recommended === option, e => e.child(line("Saran", t.accent, 11).flex_none().font_medium()));
-    const item = col(4).py(7).px(8).rounded(7).bg(on ? t.selected : t.surface).border_1()
+      .child(body(option.label, t.foreground).flex_1().min_w(0).font_semibold())
+      .when(recommended === option, e => e.child(pill(t, "Saran", t.accent)));
+    const item = col(5).py(8).px(9).rounded(8).bg(on ? tint(t.accent, "1e") : t.surface).border_1()
       .border_color(on ? t.accent : t.border).child(heading);
-    box.child(click(optionDetails(t, item, option), t, "option-" + q.id + "-" + i, () => {
+    box.child(click(optionDetails(t, item, option, true), t, "option-" + q.id + "-" + i, () => {
       if (!current()) return;
       if (on) closeComposer(view);
       else choose(view, q, "option", option);
     }));
   }
-  recommendationDetails(t, box, q);
+  recommendationDetails(t, box, q, wide);
   if (!footer) return controls(view, t, box, q, choice, current);
   footer.child(line("Balas ke " + (name || "agen"), t.accent, 11.5).font_semibold());
   controls(view, t, footer, q, choice, current);

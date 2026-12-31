@@ -1,6 +1,6 @@
 import { planView } from "./verification.js";
 import { InputState } from "gpui-base";
-import { row, col, line, body, card, scroll, button, section, status } from "./ui.js";
+import { row, col, line, monoLine, body, card, accentCard, scroll, button, section, status, tint } from "./ui.js";
 
 const labels = {
   test_plan: "Rencana tes", request: "ID permintaan", project: "Alias proyek", job: "Kode worker",
@@ -138,18 +138,22 @@ function levels(t, data) {
     box.child(section(t, title, ids.length > 1 ? ids.length + " cabang paralel" : null));
     for (const id of ids) {
       const stage = rows.get(id);
-      const node = card(t).border_l(3).border_color(stage.blocked_by.length ? t.blocked : t.accent)
-        .child(row().child(line(id + " · " + stage.job + " · " + stage.project, t.foreground).flex_1().font_semibold())
-          .child(status(t,stage.state)))
-        .child(body(stage.brief,t.foreground))
-      .when(!!stage.profile, el => el.child(body("Profil · " + stage.profile, t.accent)))
-        .child(body((stage.paths ? "Tulis " + stage.paths.join(", ") : "Baca") + " · Prioritas " + stage.priority,t.muted));
-      if (stage.depends_on.length) node.child(body("Setelah " + stage.depends_on.join(", "), t.accent));
-      if (stage.qa_for) node.child(body("QA sebelum review · " + stage.qa_for,t.accent));
-      if (stage.verification) node.child(planView(t,stage.verification));
-      if (stage.task_id) node.child(body(stage.task_id, t.muted));
-      for (const reason of stage.blockers) node.child(body(reason, t.blocked));
-      box.child(node);
+      box.child(accentCard(t, stage.blocked_by.length ? t.blocked : t.accent, node => {
+        node.child(row().child(line(id + " · " + stage.job + " · " + stage.project, t.foreground).flex_1().font_semibold())
+          .child(status(t, stage.state)))
+          .child(body(stage.brief, t.foreground))
+          .when(!!stage.profile, el => el.child(body("Profil · " + stage.profile, t.accent)))
+          .child(body((stage.paths ? "Tulis " + stage.paths.join(", ") : "Baca") + " · Prioritas " + stage.priority, t.muted));
+        if (stage.depends_on.length) node.child(body("Setelah " + stage.depends_on.join(", "), t.accent));
+        if (stage.qa_for) node.child(body("QA sebelum review · " + stage.qa_for, t.accent));
+        if (stage.verification) node.child(planView(t, stage.verification));
+        if (stage.task_id) node.child(monoLine(t, stage.task_id, t.muted, 11));
+        if (stage.blockers.length) {
+          const blockers = col(3).p(8).rounded(7).bg(tint(t.blocked, "1a")).border_1().border_color(tint(t.blocked, "44"));
+          for (const reason of stage.blockers) blockers.child(body(reason, t.blocked));
+          node.child(blockers);
+        }
+      }));
     }
   }
   return box;

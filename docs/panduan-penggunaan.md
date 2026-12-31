@@ -187,7 +187,7 @@ Di **Ork → History**, pencarian dan pilihan proyek hanya menyaring **Aktivitas
 
 ### Melipat bagian sidebar
 
-Klik judul bertanda panah untuk melipat isinya. Klik lagi untuk membukanya. Bagian terbuka saat panel pertama dimuat. Pilihan lipatan bertahan saat data disegarkan atau kamu berpindah tab selama panel tetap dimuat.
+Klik judul bertanda panah untuk melipat isinya. Klik lagi untuk membukanya. Sebagian besar bagian terbuka saat panel pertama dimuat, sedangkan **Pengaturan tugas** di **Monitor** dimulai terlipat dengan ringkasan isinya agar pemantauan tetap ringkas. Pilihan lipatan bertahan saat data disegarkan atau kamu berpindah tab selama panel tetap dimuat.
 
 - Di kiri, lipat **Explorer**, **Koordinator**, **Proyek** atau satu proyek. Saat sidebar sangat sempit, arahkan kursor ke ikon agen untuk membaca rinciannya. Klik ikon agen yang sudah terverifikasi untuk membuka terminalnya. Lebarkan sidebar untuk melihat kembali judul dan pilihan lipatan.
 - Di kanan, lipat bagian di **Board**, **History** dan **Monitor**, atau **Agen** dan **Aktivitas tugas** di detail tugas. Di jendela **Kanban**, klik judul kolom untuk melipat isinya.

@@ -6,7 +6,7 @@ Gunakan jadwal berkala untuk pemeriksaan dependensi, audit kode atau laporan rut
 
 ## Membuat jadwal
 
-Daftarkan proyek dan [jalankan Claudia](panduan-penggunaan.md) terlebih dahulu. Buka **Herdr → Ork → Monitor → Jadwal berkala → Tambah jadwal**. Isi nama jadwal, alias proyek, interval dalam menit, waktu mulai opsional dan instruksi untuk worker baca. Pilih **Simpan jadwal** dan periksa waktu pelaksanaan berikutnya.
+Daftarkan proyek dan [jalankan Claudia](panduan-penggunaan.md) terlebih dahulu. Buka **Herdr → Ork → Monitor → Pengaturan tugas → Jadwal berkala → Tambah jadwal**. Isi setiap kolom berlabel (**Nama jadwal**, **Alias proyek**, **Interval (menit)**, **Mulai pertama (opsional)** dan **Instruksi worker baca**). Pilih **Simpan jadwal** dan periksa waktu pelaksanaan berikutnya.
 
 Untuk membuat jadwal dari terminal kontrol terpisah, cek alias dengan `ork project list`. Ganti `api` dengan alias yang kamu pilih. Jalankan hanya contoh yang kamu perlukan.
 

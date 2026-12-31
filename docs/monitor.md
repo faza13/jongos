@@ -8,7 +8,7 @@ Buka **Herdr → Ork → Monitor**. Dari **Board** kamu juga bisa mengeklik **Sl
 
 Gambar simulasi ini menunjukkan Monitor sebelum pilihan **Lepas otomatis** tersedia. Di kiri, satu dari empat slot terpakai. Di kanan, perubahan batas menjadi enam masih berupa draf.
 
-Klik judul **Worker aktif**, **Komputer**, **Pengaturan tugas** atau **Penggunaan Codex** untuk melipat atau membuka bagian itu. Di dalam **Penggunaan Codex**, kamu juga bisa melipat **Token Ork** dan, bila ada, **Anggaran token**. Semua bagian terbuka saat panel pertama dimuat. Pilihan bertahan selama panel aktif, termasuk ketika data diperbarui atau kamu berpindah tab. Pemantauan tetap berjalan saat bagian dilipat.
+Klik judul **Worker aktif**, **Komputer**, **Pengaturan tugas** atau **Penggunaan Codex** untuk melipat atau membuka bagian itu. Di dalam **Penggunaan Codex**, kamu juga bisa melipat **Token Ork** dan, bila ada, **Anggaran token**. Saat panel pertama dimuat, **Worker aktif**, **Komputer** dan **Penggunaan Codex** terbuka, sedangkan **Pengaturan tugas** dimulai terlipat dengan ringkasan `Model · Notifikasi · Jadwal · Salinan` agar pemantauan tetap ringkas. Klik judul **Pengaturan tugas** untuk membuka isinya. Pilihan bertahan selama panel aktif, termasuk ketika data diperbarui atau kamu berpindah tab. Pemantauan tetap berjalan saat bagian dilipat.
 
 Melipat **Worker aktif** membatalkan pilihan **Perbarui worker**, **Lanjutkan QA** atau **Lepas sesi** yang belum dikonfirmasi. Draf batas worker tetap tersedia sampai kamu memilih **Simpan** atau **Batal**. Melipat **Pengaturan tugas** menutup pilihan model dan membatalkan konfirmasi penghapusan salinan yang belum dijalankan.
 

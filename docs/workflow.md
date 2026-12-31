@@ -8,7 +8,7 @@ Gunakan terminal kontrol terpisah. Contoh ini memakai alias `api` dan `ui`. Guna
 
 1. Buka **Board → Alur kerja dan templat**. Isi ID permintaan baru, misalnya `R1`, lalu pilih templat. Periksa proyek awal yang ditampilkan.
 2. Pilih **Edit** pada setiap tahap. Tentukan alias, pekerjaan worker, instruksi, dependensi, file dan prioritas. Pisahkan ID tahap atau jalur file dengan koma. Jika nama file mengandung koma, pakai larik JSON di kolom file, misalnya `["a,b.txt"]`. Kosongkan file untuk tugas baca. Klik **Simpan tahap**. Gunakan **Tambah tahap** jika perlu. Lepas dependensi dari tahap lain sebelum memilih **Hapus**.
-3. Klik **Pratinjau** dan periksa urutan, cabang paralel serta cakupan tulis. Pilih **Edit draf** untuk memperbaiki atau **Buat tugas** untuk menyimpan alur dan menyiapkan salinan. Worker masih menunggu.
+3. Klik **Pratinjau** dan periksa urutan, cabang paralel serta cakupan tulis. Garis aksen di sisi kiri kartu tahap menandai status aktif atau penghambat, dengan daftar penghambat dikelompokkan terpisah di bawah rincian tahap. Pilih **Edit draf** untuk memperbaiki atau **Buat tugas** untuk menyimpan alur dan menyiapkan salinan. Worker masih menunggu.
 4. Jika perlu, [aktifkan review kode](review.md) pada tugas tulis. Buka lagi alur dari **Alur tersimpan**. Klik **Jadwalkan tahap baru** untuk menjalankan tahap yang siap. Pilih **Segarkan alur** bila status atau revisi berubah. Gunakan perintah `revise` di bagian 4 untuk mengembalikan tahap.
 
 ![Pratinjau cabang BE dan FE di kiri dan contoh diff di kanan](workflow.png)

@@ -70,9 +70,9 @@ export function notesView(t,view) {
       .child(button(t,"cancel-deletion","Batal",() => {book.confirm = null;}))
       .child(button(t,"delete-note","Ya, hapus",ready && (cx => {
         if (book.confirm === note) save(view,cx,book,"delete",note);
-      })));
+      }),"danger-solid"));
     else if (!editing) actions
-      .child(button(t,"remove-note-" + note.id,"Hapus",ready && (() => {book.confirm = note;})))
+      .child(button(t,"remove-note-" + note.id,"Hapus",ready && (() => {book.confirm = note;}),"danger"))
       .child(button(t,"edit-note-" + note.id,"Edit",ready && (() => {
         book.confirm = null;
         book.editing = note;

@@ -1,37 +1,71 @@
-import { card, col, row, line, body, button, section, click, icon } from "./ui.js";
+import { card, col, row, line, mono, monoLine, body, button, section, click, icon, pill, callout, tint } from "./ui.js";
 
 const size = bytes => Number.isFinite(bytes)
   ? bytes < 1024 ? bytes + " B" : Math.ceil(bytes / 1024) + " KiB" : "Belum terukur";
 const changeType = {added: "Ditambah", modified: "Diubah", deleted: "Dihapus", blocked: "Dilindungi"};
 
+function annotateDiff(lines) {
+  let oldNo = null, newNo = null;
+  return lines.map(text => {
+    const hunk = text.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+    if (hunk) {
+      oldNo = Number(hunk[1]);
+      newNo = Number(hunk[2]);
+      return { text, oldNo: "", newNo: "", kind: "hunk" };
+    }
+    if (text.startsWith("---") || text.startsWith("+++") || text.startsWith("\\")) return { text, oldNo: "", newNo: "", kind: "meta" };
+    if (text.startsWith("+")) return { text, oldNo: "", newNo: newNo != null ? String(newNo++) : "", kind: "add" };
+    if (text.startsWith("-")) return { text, oldNo: oldNo != null ? String(oldNo++) : "", newNo: "", kind: "del" };
+    const o = oldNo != null ? String(oldNo++) : "";
+    const n = newNo != null ? String(newNo++) : "";
+    return { text, oldNo: o, newNo: n, kind: "ctx" };
+  });
+}
+
 function fileView(t, file, i, preview) {
   const selected = i === preview.index;
+  const statusColor = file.violations?.length || file.status === "deleted" || file.status === "blocked" ? t.ansi1
+    : file.status === "added" ? t.done : t.accent;
   const box = col(5).pt(6).border_t(1).border_color(t.border);
   box.child(click(row(), t, "file-" + i, () => {
     preview.index = selected ? null : i;
     preview.page = 0;
   }).child(icon(selected ? "chevron-down" : "chevron-right", t.muted))
-    .child(body(file.task_id ? file.task_id + " · " + file.path : file.path, t.foreground).flex_1())
-    .child(line(changeType[file.status] || file.status, file.violations?.length ? t.ansi1 : t.accent, 11)));
+    .child(mono(body(file.task_id ? file.task_id + " · " + file.path : file.path, t.foreground).text_size(12).font_medium(), t).flex_1())
+    .child(pill(t, changeType[file.status] || file.status, statusColor)));
   if (!selected) return box;
-  for (const issue of file.violations || []) box.child(body(issue, t.ansi1));
+  for (const issue of file.violations || []) box.child(callout(t, t.ansi1, issue));
   if (file.before || file.after) {
     const info = entry => entry ? entry.mode + " · " + size(entry.size) : "—";
-    box.child(body(info(file.before) + " → " + info(file.after), t.muted));
+    box.child(mono(body(info(file.before) + " → " + info(file.after), t.muted).text_size(11), t));
   }
   if (file.truncated) return box.child(body("Diff terlalu besar. Periksa salinan kerja.", t.blocked));
   if (file.binary) return box.child(body("File biner. Periksa salinan kerja.", t.blocked));
   if (!file.diff) return box.child(body("Tidak ada selisih teks yang bisa ditampilkan.", t.muted));
-  const lines = file.diff.split("\n"), pos = preview.page * 60;
-  for (const text of lines.slice(pos, pos + 60)) {
-    const color = text.startsWith("+") ? t.done : text.startsWith("-") ? t.ansi1 :
-      text.startsWith("@@") ? t.accent : t.muted;
-    box.child(body(text || " ", color));
+  const annotated = annotateDiff(file.diff.split("\n"));
+  const pos = preview.page * 60;
+  const slice = annotated.slice(pos, pos + 60);
+  const numbered = slice.some(entry => entry.oldNo || entry.newNo);
+  const code = col(0).rounded(7).bg(t.background).border_1().border_color(t.border).py(4).overflow_hidden();
+  for (const entry of slice) {
+    const color = entry.kind === "add" ? t.done : entry.kind === "del" ? t.ansi1
+      : entry.kind === "hunk" ? t.accent : t.muted;
+    const bg = entry.kind === "add" ? tint(t.done, "1c") : entry.kind === "del" ? tint(t.ansi1, "1e")
+      : entry.kind === "hunk" ? tint(t.accent, "18") : null;
+    const lineRow = row(6).items_start().px(6).py(1).when(!!bg, el => el.bg(bg));
+    if (numbered) {
+      lineRow
+        .child(monoLine(t, entry.oldNo, t.muted, 10.5).w(24).flex_none().text_right().opacity(0.65))
+        .child(monoLine(t, entry.newNo, t.muted, 10.5).w(24).flex_none().text_right().opacity(0.65));
+    }
+    lineRow.child(mono(body(entry.text || " ", color).text_size(11.5).line_height("17px"), t).flex_1().min_w(0));
+    code.child(lineRow);
   }
-  if (lines.length > 60) box.child(row()
+  box.child(code);
+  if (annotated.length > 60) box.child(row()
     .child(button(t, "prev-diff", "Sebelumnya", pos > 0 && (() => preview.page--)))
-    .child(line((preview.page + 1) + " / " + Math.ceil(lines.length / 60), t.muted))
-    .child(button(t, "next-diff", "Berikutnya", pos + 60 < lines.length && (() => preview.page++))));
+    .child(monoLine(t, (preview.page + 1) + " / " + Math.ceil(annotated.length / 60), t.muted, 11))
+    .child(button(t, "next-diff", "Berikutnya", pos + 60 < annotated.length && (() => preview.page++))));
   return box;
 }
 
@@ -95,11 +129,12 @@ export function diffView(t, view, task) {
   if (!data.can_apply && !data.can_reject)
     return box.child(body("Periksa cakupan, sumber dan review akhir sebelum mengambil keputusan.", t.muted));
   if (!confirm) return box.child(row().justify_end()
-    .child(button(t, "reject-diff", "Tolak", ready && data.can_reject && (() => {preview.confirm = "reject";})))
+    .child(button(t, "reject-diff", "Tolak", ready && data.can_reject && (() => {preview.confirm = "reject";}), "danger"))
     .child(button(t, "apply-diff", "Terima", ready && data.can_apply && (() => {preview.confirm = "apply";}), true)));
   const apply = confirm === "apply";
-  return box.child(body(apply ? "Terapkan seluruh perubahan ke sumber proyek " + task.project + "?" :
-    "Tolak seluruh perubahan? Salinan kerja tetap disimpan.", t.blocked))
+  return box.child(callout(t, apply ? t.blocked : t.ansi1, apply
+    ? "Terapkan seluruh perubahan ke sumber proyek " + task.project + "?"
+    : "Tolak seluruh perubahan? Salinan kerja tetap disimpan."))
     .child(row().justify_end()
       .child(button(t, "cancel-diff", "Batal", () => {preview.confirm = null;}))
       .child(button(t, "confirm-diff", apply ? "Terapkan ke sumber" : "Konfirmasi tolak", ready && (cx => {
@@ -109,7 +144,7 @@ export function diffView(t, view, task) {
           if (reply.decision !== (apply ? "applied" : "rejected")) throw new Error("decision");
           view.message = apply ? "Perubahan diterapkan ke sumber." : "Perubahan ditolak.";
         }});
-      }), true)));
+      }), apply ? true : "danger-solid")));
 }
 
 export function cleanupView(t, view) {
@@ -144,9 +179,9 @@ export function cleanupView(t, view) {
     if (!item.removable) box.child(body(item.reason || "Dilindungi", t.blocked));
   }
   if (!candidates.length) return box;
-  if (!plan.confirm) return box.child(button(t,"delete-selection","Hapus pilihan",ready && (() => {plan.confirm = true;})));
+  if (!plan.confirm) return box.child(button(t,"delete-selection","Hapus pilihan",ready && (() => {plan.confirm = true;}),"danger"));
   const ids = candidates.map(item => item.id);
-  return box.child(body("Hapus permanen salinan " + ids.join(", ") + "?", t.ansi1))
+  return box.child(callout(t, t.ansi1, "Hapus permanen salinan " + ids.join(", ") + "?"))
     .child(row().justify_end()
       .child(button(t,"cancel-cleanup","Batal",() => {plan.confirm = false;}))
       .child(button(t,"confirm-cleanup","Ya, hapus",ready && (cx => {
@@ -154,7 +189,7 @@ export function cleanupView(t, view) {
         view.cleanup = null;
         view.sync(cx,{args:["cleanup","--apply","--confirm",plan.digest,...ids.flatMap(id => ["--id",id])],
           result:reply => {view.message = reply.removed.length + " salinan dihapus · " + size(reply.removed_bytes);}});
-      }),true)));
+      }),"danger-solid")));
 }
 
 export function reviewView(t, view, task) {

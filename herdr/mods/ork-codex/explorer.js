@@ -4,7 +4,7 @@ import { svg } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { agents, focused, settings } from "herdr";
 import { agentName, label, time, verified } from "./model.js";
-import { row, col, line, body, icon, dot, click, fold, foldHeader } from "./ui.js";
+import { row, col, line, monoLine, body, icon, dot, click, fold, foldHeader, tint } from "./ui.js";
 
 const record = v => v && typeof v === "object" && !Array.isArray(v);
 const entries = list => Array.isArray(list) && list.every(record);
@@ -94,14 +94,14 @@ export function roster(data, live, focus) {
 }
 
 function ink(t) {
-  const hex = t.chrome || "#151619";
-  const light = [1, 3, 5].reduce((v,i) => v + parseInt(hex.slice(i, i+2),16), 0) > 405;
-  return light ? {
-    selected:"#e8f2cc", active:"#3f5e14", muted:"#566149",
-    busy:"#424ca7", complete:"#147345", attention:"#924613",
-  } : {
-    selected:"#303923", active:"#d8fa83", muted:"#c4ceb1",
-    busy:"#b4bafa", complete:"#6ddda7", attention:"#ffb477",
+  return {
+    selected: tint(t.accent, "22") || t.selected,
+    selectedBorder: tint(t.accent, "50") || t.border,
+    active: t.accent || t.foreground,
+    muted: t.muted,
+    busy: t.working || t.accent,
+    complete: t.done,
+    attention: t.blocked,
   };
 }
 
@@ -110,10 +110,10 @@ const bot = color => svg("mods/ork-codex/agent.svg").size(16).flex_none().text_c
 function agentRow(view, t, p, a, rail) {
   const { name, title, phase, progress, linked, isOpen, badge:state, tone, age, target } = a;
   const fg = isOpen ? p.active : t.foreground;
-  const secondary = isOpen ? p.muted : t.muted;
+  const secondary = t.muted;
   const color = tone === "muted" ? secondary : p[tone];
   const hint = [name, title, target.project, state, phase, progress, target.terminal, age].filter(Boolean).join("\n");
-  const box = row(8).flex_none().rounded(8).p(8);
+  const box = row(8).flex_none().rounded(8).p(8).border_1().border_color(isOpen ? p.selectedBorder : "#00000000");
   if (isOpen) box.bg(p.selected);
   const mark = bot(isOpen ? fg : t.muted);
   if (rail) {
@@ -124,7 +124,7 @@ function agentRow(view, t, p, a, rail) {
     const status = !linked && view.width < 230 ? "Periksa" : state;
     const tags = row(4).flex_none().child(dot(color)).child(line(status, color, 11).font_medium().flex_none());
     if (phase && view.width >= 216) tags.child(line(phase, secondary, 11).pl(4).tooltip(phase));
-    if (age && view.width >= 206) tags.child(line(age, secondary, 11).flex_1().min_w(28).text_right());
+    if (age && view.width >= 206) tags.child(monoLine(t, age, secondary, 11).flex_1().min_w(28).text_right());
     const firstSentence = title.match(/^.*?[.!?](?=\s)/)?.[0] || title;
     const description = target.coordinator || view.width < 216
       ? line(title, secondary, 12)

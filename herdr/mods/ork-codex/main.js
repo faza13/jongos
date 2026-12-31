@@ -6,8 +6,8 @@ import { InputState, Input, ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { checking, openOverlay, closeOverlay, shared, setShared, exec, home, layout, props, run, settings, theme, watchFolder, window } from "herdr";
 import { dashboard, filterData, verified, verifiedTarget, workerRefreshKey, ideaProblem, lanes, label, agentName,
   needsReply, qaTarget, syncSummary, referenceLink } from "./model.js";
-import { row, col, line, agentLine, body, card, icon, dot, scroll, click, button, section, empty, folderHint,
-  status, stamp, reportView, fold, foldHeader } from "./ui.js";
+import { row, col, line, mono, monoLine, agentLine, body, card, icon, dot, scroll, click, button, section, empty, folderHint,
+  status, stamp, reportView, fold, foldHeader, pill, tint } from "./ui.js";
 
 import { automationFields, handoffView } from "./automation.js";
 import { modelHistory, modelSettings, launchSummary } from "./providers.js";
@@ -123,6 +123,7 @@ export default class OrkCodex extends View {
     }
     const part = props()?.part;
     this.overlay = props()?.overlay;
+    if (!this.overlay) this.folded.add("monitor-settings");
     this.tab = this.overlay && ["Kanban", "Inbox"].includes(part) ? part : "Board";
     if (this.tab === "Inbox" && props().question != null)
       this.mail = { folder:"open", id:props().question };
@@ -514,20 +515,20 @@ export default class OrkCodex extends View {
     const titleLimit = compact ? 170 : 94;
     const title = task.title.length > titleLimit ? task.title.slice(0, titleLimit - 3).trim() + "…" : task.title;
     const heading = [state, phase].filter(Boolean).join(" · ");
-    const box = compact ? card(t).gap(5) : col(4).p(12).rounded(12).bg(t.raised);
+    const box = compact ? card(t).gap(5) : card(t).p(11).gap(5);
     return click(box, t, "task-" + task.id, () => this.select(this.tab, { id: task.id }))
       .role("button").accessibility_label([task.project, task.title, task.agent, heading].filter(Boolean).join(", "))
       .child(row().when(compact, el => el.child(dot(tone)))
         .child(line(task.project, t.muted, 11).flex_1().font_medium().tooltip(task.project))
-        .child(line(task.request_id || task.id, t.muted, 10.5).max_w(compact ? 102 : 115).tooltip(String(task.request_id || task.id))))
+        .child(monoLine(t, task.request_id || task.id, t.muted, 10.5).max_w(compact ? 102 : 115).tooltip(String(task.request_id || task.id))))
       .child(body(title, t.foreground).font_semibold().tooltip(task.title))
-      .when(!!task.agent, el => el.child(compact ? agentLine(t, task.agent) : line(task.agent, t.foreground).tooltip(task.agent)))
+      .when(!!task.agent, el => el.child(agentLine(t, task.agent)))
       .when(task.state === "queued" && task.auto_dispatch, el => el.child(line(queueLabel(task), t.accent, 11)))
       .when(task.state === "queued" && !!task.queue_error, el => el.child(line("Kendala antrean", t.blocked, 11)))
       .when(!compact && showSummary(task), el => el.child(line(task.summary, t.muted).tooltip(task.summary)))
-      .child(row().when(!compact, el => el.pt(4).child(dot(tone)))
+      .child(row().when(!compact, el => el.pt(6).border_t(1).border_color(t.border).child(dot(tone)))
         .child(line(heading, tone, 11).flex_1().tooltip(heading))
-        .child(line(stamp(task.updated_at), t.muted, compact ? 10.5 : 11).flex_none()));
+        .child(monoLine(t, stamp(task.updated_at), t.muted, compact ? 10.5 : 11).flex_none()));
   }
 
   upgradeNotice(t, coord) {
@@ -625,7 +626,8 @@ export default class OrkCodex extends View {
     const board = scroll("board").gap(12);
     const waiting = f.open.filter(needsReply).length;
     if (waiting) {
-      board.child(click(row(8).flex_none().rounded(8).px(12).h(36).bg(t.selected), t, "review", () => showPanel("Inbox", {
+      board.child(click(row(8).flex_none().rounded(8).px(12).h(36).bg(tint(t.blocked, "1c"))
+        .border_1().border_color(tint(t.blocked, "4d")), t, "review", () => showPanel("Inbox", {
         project:this.project, question:f.open.find(needsReply)?.id
       }))
         .role("button").accessibility_label("Buka Inbox, " + waiting + " keputusan menunggu jawaban")
@@ -755,10 +757,10 @@ export default class OrkCodex extends View {
     const m = this.data.metrics;
     const seconds = v => v == null ? "—" : String(v).replace(".", ",") + " dtk";
     const metric = (title, value) => row(8).child(line(title, t.muted).flex_1())
-      .child(line(value, t.foreground).font_medium().flex_none());
+      .child(monoLine(t, value, t.foreground, 12).font_medium().flex_none());
     return scroll("history").gap(12)
       .when(!!m, el => el.child(fold(this, t, "history-summary", "Ringkasan lokal", "Semua proyek", box => box
-        .child(col(4).p(12).rounded(12).bg(t.raised)
+        .child(card(t).p(12).gap(5)
           .child(metric("Tugas selesai", m.tasks.done ?? 0))
           .child(metric("Gagal", m.tasks.failed ?? 0))
           .child(metric("Terhambat", m.tasks.blocked ?? 0))
@@ -812,23 +814,27 @@ export default class OrkCodex extends View {
     const workers = d.workers.filter(w => w.task_id === id && (!terminal || w.terminal === terminal));
     const view = scroll("detail");
     if (task) {
-      view.child(row().flex_none().child(line(task.project, t.muted, 11).flex_1().tooltip(task.project)).child(status(t, task.state)))
-        .child(body(task.title, t.foreground).text_size(15).font_semibold())
+      const hasWorkspaceMeta = ["automatic", "manual", "needs_scope"].includes(task.approval) ||
+        !!task.paths?.length || !!task.checkout;
+      view.child(row().flex_none().child(pill(t, task.project, t.foreground, t.surface, true, t.border).tooltip(task.project))
+        .child(div().flex_1()).child(status(t, task.state)))
+        .child(body(task.title, t.foreground).text_size(15).line_height("21px").font_semibold())
         .when(!!task.agent, el => el.child(agentLine(t, task.agent)))
-        .child(body([task.id, task.phase, stamp(task.updated_at)].filter(Boolean).join("  ·  "), t.muted))
-        .when(!!task.attempt_id, el => el.child(body("Percobaan · " + task.attempt_id, t.muted)))
-        .when(!!task.profile, el => el.child(body("Profil · " + task.profile, t.accent)))
+        .child(mono(body([task.id, task.phase, stamp(task.updated_at)].filter(Boolean).join("  ·  "), t.muted).text_size(11.5), t))
+        .when(!!task.attempt_id, el => el.child(mono(body("Percobaan · " + task.attempt_id, t.muted).text_size(11.5), t)))
+        .when(!!task.profile, el => el.child(row().child(pill(t, "Profil · " + task.profile, t.accent, tint(t.accent, "1c"), true))))
         .when(task.state === "queued" && !d.workers.some(w => w.task_id === id), el => el.child(modelSettings(t, this, task)))
         .when(!!task.models?.length, el => el.child(modelHistory(t, task)))
         .when(task.state === "blocked" || !!task.handoff_from, el => el.child(handoffView(t,this,task,
           d.workers.some(w => w.task_id === id))))
         .when(!!task.request_id, el => el.child(this.activity(t, task)))
-        .when(task.approval === "automatic", el => el.child(body("Izin tulis otomatis · " + task.paths.length + " file", t.done)))
-        .when(task.approval === "manual", el => el.child(body("Izin tulis manual", t.muted)))
-        .when(task.approval === "needs_scope", el => el.child(body("Claudia perlu menentukan file untuk tugas ini.", t.blocked)))
+        .when(hasWorkspaceMeta, el => el.child(card(t).gap(5)
+          .when(task.approval === "automatic", m => m.child(body("Izin tulis otomatis · " + task.paths.length + " file", t.done).font_medium()))
+          .when(task.approval === "manual", m => m.child(body("Izin tulis manual", t.muted).font_medium()))
+          .when(task.approval === "needs_scope", m => m.child(body("Claudia perlu menentukan file untuk tugas ini.", t.blocked)))
+          .when(!!task.paths?.length, m => m.child(mono(body(task.paths.join("\n"), t.foreground).text_size(11.5), t)))
+          .when(!!task.checkout, m => m.child(monoLine(t, "Folder kerja · " + task.checkout.split("/").pop(), t.accent, 11).tooltip(task.checkout)))))
         .children((this.data.conflicts || []).filter(msg => msg.includes(task.id)).map(msg => body(msg,t.blocked)))
-        .when(!!task.paths?.length, el => el.child(body(task.paths.join("\n"), t.foreground)))
-        .when(!!task.checkout, el => el.child(line("Folder kerja · " + task.checkout.split("/").pop(), t.accent, 11).tooltip(task.checkout)))
         .when(showSummary(task), el => el.child(body(task.summary, t.foreground)))
         .when(task.state === "queued", el => el.child(queueDetails(t, task, d)))
         .when(task.state === "review" && !!task.dependency_review, el => el.child(card(t)
@@ -915,8 +921,8 @@ export default class OrkCodex extends View {
     return this.board(t, f);
   }
 
-  render() {
-    const t = theme();
+  render(cx) {
+    const t = { ...theme(), mono: cx?.theme?.()?.typography?.mono || settings().terminal_font || "Menlo" };
     if (this.toggleOnly) return sidebarButton(t);
     if (this.explorer) return explorerView(this,t);
     return v_flex().id("ork-root").size_full().min_h(0).min_w(0).overflow_hidden()

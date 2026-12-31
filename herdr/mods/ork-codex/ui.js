@@ -4,7 +4,9 @@ import { time, label, lane } from "./model.js";
 
 export const row = (gap = 6) => h_flex().items_center().min_w(0).gap(gap);
 export const col = (gap = 6) => v_flex().min_w(0).gap(gap).flex_none();
+export const mono = (el, t) => t?.mono ? el.font_family(t.mono) : el;
 export const line = (text, color, size = 12) => div().min_w(0).truncate().text_color(color).text_size(size).child(String(text ?? ""));
+export const monoLine = (t, text, color, size = 11) => mono(line(text, color, size), t);
 export const agentLine = (t, name) => line(name, t.accent, 12).font_medium().tooltip(name);
 export const body = (text, color) => div().whitespace_normal().text_color(color).text_size(12.5).line_height("18px").child(String(text ?? ""));
 export const icon = (name, color, size = 14) => svg("mods/workspace-chrome/" + name + ".svg").size(size).flex_none().text_color(color);
@@ -12,14 +14,55 @@ export const dot = color => div().size(6).rounded(3).flex_none().bg(color);
 export const card = t => col(6).p(10).rounded(9).bg(t.raised).border_1().border_color(t.border);
 export const scroll = id => v_flex().id(id).size_full().min_h(0).gap(7).p(12).overflow_y_scrollbar();
 
+export function tint(color, alpha = "22") {
+  if (typeof color !== "string") return color;
+  const hex = color.startsWith("#") ? color.slice(1) : "";
+  if (hex.length === 6) return "#" + hex + alpha;
+  if (hex.length === 8) return "#" + hex.slice(0, 6) + alpha;
+  if (hex.length === 3) return "#" + hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2] + alpha;
+  return color;
+}
+
+function inkOn(hex, fallback) {
+  if (typeof hex !== "string" || !/^#[0-9a-f]{6}/i.test(hex)) return fallback;
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b > 165 ? "#14161a" : "#ffffff";
+}
+
+export function pill(t, text, color, bg = tint(color, "20"), code = false, borderColor = tint(color, "44")) {
+  const labelEl = code ? monoLine(t, text, color, 11) : line(text, color, 11);
+  return row(0).flex_none().px(6).py(2).rounded(6).bg(bg)
+    .border_1().border_color(borderColor)
+    .child(labelEl.font_medium());
+}
+
+export function callout(t, color, text) {
+  return col(3).p(8).rounded(8).bg(tint(color, "1c")).border_1().border_color(tint(color, "48"))
+    .child(body(text, color));
+}
+
+export function accentCard(t, stripeColor, build) {
+  const inner = col(6).flex_1().min_w(0).p(10);
+  build(inner);
+  return h_flex().min_w(0).items_stretch().rounded(9).bg(t.raised)
+    .border_1().border_color(t.border).overflow_hidden()
+    .child(div().w(3).flex_none().self_stretch().bg(stripeColor))
+    .child(inner);
+}
+
 export function click(el, t, id, action) {
   return el.id(id).cursor_pointer().hover(s => s.bg(t.hover))
     .on_click((_event, cx) => { action(cx); cx.notify(); });
 }
 
-export function button(t, id, text, action, primary = false) {
+export function button(t, id, text, action, variant = false) {
+  const primary = variant === true || variant === "primary";
+  const danger = variant === "danger";
+  const dangerSolid = variant === "danger-solid";
   const b = row().h(26).flex_none().px(9).rounded(6).justify_center()
-    .bg(primary ? t.solid : t.hover).text_color(primary ? t.solid_foreground : t.foreground)
+    .bg(dangerSolid ? t.ansi1 : danger ? tint(t.ansi1, "1f") : primary ? t.solid : t.hover)
+    .text_color(dangerSolid ? inkOn(t.ansi1, t.solid_foreground) : danger ? t.ansi1 : primary ? t.solid_foreground : t.foreground)
+    .when(danger, el => el.border_1().border_color(tint(t.ansi1, "4d")))
     .font_medium().text_size(11.5).child(text).id(id).accessibility_label(text);
   if (!action) return b.opacity(0.45);
   return b.cursor_pointer().hover(s => s.opacity(0.78)).on_click((_e, cx) => { action(cx); cx.notify(); });
@@ -96,12 +139,12 @@ export function reportView(t, report) {
   const fingerprint = folder ? base.slice("folder:".length) : base;
   return col(7)
     .when(!!report.summary, el => el.child(section(t, "Laporan")).child(body(report.summary, t.foreground)))
-    .when(!!fingerprint, el => el.child(line((folder ? "Snapshot · " : "SHA · ") + fingerprint.slice(0, 12), t.accent, 11).tooltip(base)))
+    .when(!!fingerprint, el => el.child(row().child(pill(t, (folder ? "Snapshot · " : "SHA · ") + fingerprint.slice(0, 12), t.accent, tint(t.accent, "1c"), true).tooltip(base))))
     .when(!!report.changed_files?.length, el => el.child(section(t, "File berubah", report.changed_files.length))
-      .children(report.changed_files.map(path => body(path, t.foreground))))
+      .children(report.changed_files.map(path => mono(body(path, t.foreground).text_size(11.5), t))))
     .child(section(t, "Bukti", report.evidence.length))
     .children(report.evidence.map(e => card(t)
-      .child(body(String(e.path) + (e.line != null ? ":" + e.line : ""), t.accent).font_medium())
+      .child(mono(body(String(e.path) + (e.line != null ? ":" + e.line : ""), t.accent).text_size(11.5).font_medium(), t))
       .child(body(e.finding, t.foreground))))
     .when(!report.evidence.length, el => el.child(line("Belum ada bukti.", t.muted)))
     .child(section(t, "Pemeriksaan", report.checks.length))

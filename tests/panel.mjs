@@ -2619,3 +2619,67 @@ test('Blocked recovery shows the actual worker receipt and rejects stale choices
     assert.ok(texts.includes(expected),expected)
   }
 })
+
+test('Monitor init folds task settings with a summary and schedule form keeps permanent field labels', async t => {
+  const previous = {props, exec, InputState:InputState.new, ScrollHandle:ScrollHandle.new}
+  t.after(() => {
+    props = previous.props
+    exec = previous.exec
+    InputState.new = previous.InputState
+    ScrollHandle.new = previous.ScrollHandle
+  })
+  const makeField = () => {
+    let val = ''
+    return {value:() => val, set_value:v => {val = v}, on() {}, blur() {}}
+  }
+  InputState.new = makeField
+  ScrollHandle.new = () => ({scroll_to_item() {}})
+  props = () => ({})
+  exec = async () => ({code:1, stdout:''})
+  const {view, render} = await createPanel('Monitor', {limits, notifications:{enabled:false}, recurring:[]})
+  let pending
+  const cx = {notify() {}, spawn(fn) { pending = fn(cx) }, timer:{every() {}}}
+  exec = async (_, args) => args[0] === 'dashboard'
+    ? {code:0, stdout:JSON.stringify({...JSON.parse(panel()), limits, notifications:{enabled:false}, recurring:[]})}
+    : {code:1, stdout:''}
+  view.init({}, cx)
+  await pending
+  view.tab = 'Monitor'
+  render()
+  assert.ok(view.folded.has('monitor-settings'))
+  assert.ok(texts.includes('Model · Notifikasi · Jadwal · Salinan'))
+  assert.ok(!clicks.has('new-schedule'))
+  clicks.get('fold-monitor-settings')(null, cx)
+  render()
+  assert.ok(!texts.includes('Model · Notifikasi · Jadwal · Salinan'))
+  assert.ok(clicks.has('new-schedule'))
+  clicks.get('new-schedule')(null, cx)
+  render()
+  for (const heading of ['Nama jadwal', 'Alias proyek', 'Interval (menit)', 'Mulai pertama (opsional)', 'Instruksi worker baca']) {
+    assert.ok(texts.includes(heading), heading)
+  }
+})
+
+test('Diff viewer annotates hunk line numbers without counting no-newline markers', async () => {
+  const task = {id:'t1', checkout:'/tmp/edit', project:'ui', state:'done', title:'Ubah'}
+  const {view, render} = await createPanel('Board', {tasks:[task], workers:[], decisions:[]})
+  view.detail = {id:'t1'}
+  const diff = [
+    '--- a/states.json',
+    '+++ b/states.json',
+    '@@ -1,3 +1,4 @@',
+    ' [',
+    '-  "done"',
+    '\\ No newline at end of file',
+    '+  "done",',
+    '+  "cancelled"',
+    ' ]',
+  ].join('\n')
+  view.diff = {id:'t1', index:0, page:0, data:{task_id:'t1', fingerprint:'fp', can_apply:true, can_reject:true,
+    files:[{path:'states.json', status:'modified', diff}]}}
+  render()
+  for (const token of ['@@ -1,3 +1,4 @@', '-  "done"', '+  "cancelled"', '1', '2', '3', '4']) {
+    assert.ok(texts.includes(token), token)
+  }
+  assert.ok(clicks.has('reject-diff') && clicks.has('apply-diff'))
+})

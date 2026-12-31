@@ -86,10 +86,19 @@ export function handoffView(t, view, task, active) {
 
 function createSchedule(t, view) {
   const box = card(t);
-  const keys = ["name","project","minutes","start","brief"];
+  const fields = [
+    ["name", "Nama jadwal"],
+    ["project", "Alias proyek"],
+    ["minutes", "Interval (menit)"],
+    ["start", "Mulai pertama (opsional)"],
+    ["brief", "Instruksi worker baca"],
+  ];
+  const keys = fields.map(([k]) => k);
   const values = () => keys.map(k => view.automation[k].value().trim());
   const [name, project, minutes, start, brief] = values();
-  for (const k of keys) box.child(row().child(view.input(t,view.automation[k])));
+  for (const [k, heading] of fields) {
+    box.child(col(3).child(line(heading, t.muted, 11).font_medium()).child(row().child(view.input(t, view.automation[k]))));
+  }
   const valid = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/.test(name) &&
     view.data.projects.some(p => p.alias === project) && /^\d+$/.test(minutes) &&
     +minutes > 0 && +minutes <= 525600 && brief && !ideaProblem(brief);

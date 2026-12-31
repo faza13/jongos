@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { agentName, filterData, ideaProblem, inboxSources, needsReply, qaTarget, referenceLabel, referenceLink } from "./model.js";
 import { closeComposer, decisionView } from "./threads.js";
-import { body, button, click, col, empty, icon, line, row, scroll, stamp, status } from "./ui.js";
+import { body, button, click, col, empty, icon, line, monoLine, row, scroll, stamp, status } from "./ui.js";
 
 const folders = [
   ["open", "Perlu dijawab", "square-pen"],
@@ -131,9 +131,9 @@ function listView(view, t, folder, items, selected) {
       t, "mail-row-" + i, () => pick(view, folder, id, view.inboxSource))
       .accessibility_label([sender, subject, qaTarget(item)].filter(Boolean).join(", ")).tooltip(subject)
       .child(row().child(line(sender, on ? t.accent : t.foreground, 12).font_semibold().flex_1())
-        .child(line(stamp(when), t.muted, 10.5)))
+        .child(monoLine(t, stamp(when), t.muted, 10.5)))
       .child(line(subject, t.foreground, 12.5).font_medium())
-      .when(!!item.qa_recheck_task_id, el => el.child(line(qaTarget(item), t.accent, 11.5).tooltip(qaTarget(item))))
+      .when(!!item.qa_recheck_task_id, el => el.child(monoLine(t, qaTarget(item), t.accent, 11).tooltip(qaTarget(item))))
       .when(!!snippet, el => el.child(line(snippet, t.muted, 11.5))));
   }
   if (items.length > view.limit) list.child(view.more(t, items.length, "inbox"));

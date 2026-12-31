@@ -106,7 +106,7 @@ Gunakan folder proyek khusus. Pemeriksaan membaca isi file, dan mode tulis memer
 Buka **Herdr → sidebar kiri → Explorer**, tepat di bawah **Spaces**. Claudia tampil paling atas. Setiap worker yang dipanggil lewat Ork muncul di bawah alias proyeknya. Bila nama folder berbeda, Explorer juga menampilkannya, misalnya **proyek · academic**.
 
 - [Klik judul bertanda panah](docs/panduan-penggunaan.md#melipat-bagian-sidebar) untuk melipat atau membuka **Explorer**, **Koordinator**, **Proyek** dan setiap alias. Bagian di panel Ork kanan juga bisa dilipat. Pilihanmu bertahan selama panel dimuat, termasuk saat berpindah tab dan menyegarkan data.
-- Klik nama agen untuk berpindah ke terminalnya. Sorotan hijau menandai terminal yang sedang kamu lihat. Jika ruang cukup, label **Dibuka** muncul di samping nama. Ork memeriksa ulang identitas sesi sebelum berpindah. Klik tidak mengirim perintah atau pesan.
+- Klik nama agen untuk berpindah ke terminalnya. Sorotan aksen tema menandai terminal yang sedang kamu lihat. Jika ruang cukup, label **Dibuka** muncul di samping nama. Ork memeriksa ulang identitas sesi sebelum berpindah. Klik tidak mengirim perintah atau pesan.
 - Baca judul tugas, tahap dan progres terakhir di bawah nama worker. Arahkan kursor ke baris untuk melihat keterangan lengkap. Jika ruang cukup, durasi muncul di ujung kanan baris status dengan `m` untuk menit, `j` untuk jam dan `h` untuk hari.
 - **Kerja** dan **Siaga** menunjukkan aktivitas agen. **Tinjau** dan **Selesai** mengikuti status tugas Ork. Di bagian atas Explorer, **Input** menghitung terminal yang menunggu masukan dan **Putusan** menghitung pertanyaan Claudia dan worker yang menunggu jawabanmu di Inbox.
 

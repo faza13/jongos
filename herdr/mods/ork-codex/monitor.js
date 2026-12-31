@@ -3,7 +3,7 @@ import { automationSettings } from "./automation.js";
 import { cleanupView } from "./changes.js";
 import { div } from "gpui-kit";
 import { notify, shared, setShared } from "herdr";
-import { row, col, card, fold, line, body, dot, button, stamp, scroll } from "./ui.js";
+import { row, col, card, fold, line, body, dot, button, callout, stamp, scroll } from "./ui.js";
 
 const HOST = "ork-codex.system";
 const percent = n => Number.isFinite(n) && n >= 0 && n <= 100;
@@ -163,13 +163,13 @@ function limitControls(t, view, limits) {
         box.child(body(title + " · Terhambat", t.blocked));
         if (worker.job === "QA") actions.child(button(t,"resume-" + id,"Lanjutkan QA",offer(true)));
       } else actions.child(body(title,t.foreground).flex_1());
-      box.child(actions.child(button(t,"offer-" + id,"Lepas sesi",offer(false))));
+      box.child(actions.child(button(t,"offer-" + id,"Lepas sesi",offer(false),"danger")));
     } else {
       const resume = view.releaseChoice.resume;
       const question = resume ? "Ulangi QA pada sesi " + title + " dengan cakupan semula?"
         : report ? "Tutup sesi " + title + "? Laporan tetap tersimpan. Untuk melanjutkan tugas terhambat, gunakan Serah terima."
         : "Tutup sesi siaga " + title + "? Tugas terjadwal bisa langsung berjalan.";
-      box.child(body(question,t.blocked))
+      box.child(callout(t, resume ? t.blocked : t.ansi1, question))
         .child(row().justify_end()
           .child(button(t,"cancel-release","Batal",() => {view.releaseChoice = null;}))
           .child(button(t,"confirm-release",resume ? "Ya, lanjutkan" : "Ya, lepas",ready && (cx => {
@@ -185,7 +185,7 @@ function limitControls(t, view, limits) {
               if (data.closed === id) view.message = "Sesi dilepas. Salinan kerja tetap tersedia.";
               if (resume && data.attempt_id === id) view.message = "Arahan QA tercatat. Periksa penerimaan di Linimasa.";
             }});
-          }),true)));
+          }), resume ? true : "danger-solid")));
     }
     if (!selected() && worker.runtime_current === false) box.child(view.workerUpgradeNotice(t, worker));
   }
@@ -302,7 +302,8 @@ export function monitorView(t, view) {
           "Batas " + limits.disk_percent + "%", system?.alerts.includes("disk")))
         .child(meter(t, "CPU keseluruhan", system?.cpu_percent,
           "Batas " + limits.cpu_percent + "% selama sekitar 20 detik", system?.alerts.includes("cpu"))))))
-    .child(fold(view, t, "monitor-settings", "Pengaturan tugas", null,
+    .child(fold(view, t, "monitor-settings", "Pengaturan tugas",
+      view.folded?.has("monitor-settings") ? "Model · Notifikasi · Jadwal · Salinan" : null,
       el => el.child(modelSettings(t, view))
         .children(automationSettings(t, view))
         .child(cleanupView(t, view)), () => {
