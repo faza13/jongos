@@ -2683,3 +2683,83 @@ test('Diff viewer annotates hunk line numbers without counting no-newline marker
   }
   assert.ok(clicks.has('reject-diff') && clicks.has('apply-diff'))
 })
+
+test('Board sub-menu switches between Semua, Koordinator, Agen and Tugas with project details', async () => {
+  const richProjects = [
+    {alias:'ui', root:'/repos/antarmuka', kind:'git'},
+    {alias:'docs', root:'/repos/panduan-app', kind:'folder'},
+  ]
+  const richWorkers = [
+    {...worker, display_name:martina, provider:'codex', requested:'gpt-5.5', status:'working'},
+    {...worker, task_id:'doc1', project:'docs', terminal:'t6', display_name:'Delfi Brea [DOCS]', provider:'claude', requested:'sonnet', status:'idle'},
+  ]
+  const richTasks = [
+    {id:'job', title:'Ubah menu', project:'ui', state:'running', phase:'implementation', mode:'write',
+      paths:['a.js','b.js'], checkout:'/tmp/checkouts/job-wt', summary:'Memeriksa menu', terminal:'t4', attempt_id:'owner', display_name:martina, job:'FE'},
+    {id:'doc1', title:'Perbarui panduan', project:'docs', state:'review', phase:'report', mode:'read',
+      summary:'Laporan siap', terminal:'t6', attempt_id:'owner', display_name:'Delfi Brea', job:'DOCS'},
+  ]
+  const {view, render} = await createPanel('Board', {
+    projects:richProjects, coordinator:named.coordinator, workers:richWorkers, tasks:richTasks, decisions:[], limits,
+  })
+  const calls = [], cx = {notify(){}}
+  view.sync = (_, action) => calls.push(action.args)
+  const click = id => { assert.ok(clicks.has(id), id); clicks.get(id)(null, cx); render() }
+  render()
+  for (const id of ['board-section-all', 'board-section-lead', 'board-section-agents', 'board-section-tasks']) {
+    assert.ok(clicks.has(id), id)
+  }
+  // Default "all" shows project-grouped agents with basename (not full root) and work tags.
+  for (const token of ['Git', 'Folder', 'antarmuka', 'panduan-app', 'Implementasi', 'Tulis · 2 file', 'Codex · gpt-5.5', 'Salinan · job-wt', 'Baca', 'Claude Code · sonnet']) {
+    assert.ok(texts.includes(token), token)
+  }
+  assert.ok(!texts.includes('/repos/antarmuka') && tooltips.includes('/repos/antarmuka'))
+  assert.ok(tooltips.includes('/tmp/checkouts/job-wt'))
+  // Focus on Agen: shows full project paths, progress summary, and project memory shortcut.
+  click('board-section-agents')
+  assert.ok(!clicks.has('open-flow') && !clicks.has('task-job'))
+  assert.ok(texts.includes('/repos/antarmuka') && texts.includes('/repos/panduan-app'))
+  assert.ok(texts.includes('Memeriksa menu') && clicks.has('agent-notes-ui'))
+  // Opening an agent shows Detail agen and full project root inside detail-agents.
+  click('worker-0')
+  assert.ok(texts.includes('Detail agen') && texts.includes('/repos/antarmuka') && texts.includes('Folder kerja · job-wt'))
+  click('back')
+  // Focus on Koordinator: shows registered projects list and click-to-filter.
+  click('board-section-lead')
+  assert.ok(texts.includes('Proyek terdaftar') && texts.includes('/repos/antarmuka') && !clicks.has('worker-0'))
+  click('board-project-0')
+  assert.equal(view.project, 'ui')
+  click('board-project-0')
+  assert.equal(view.project, '')
+  // Focus on Tugas: hides coordinator and agents, keeps stage filters and task cards.
+  click('board-section-tasks')
+  assert.ok(!clicks.has('open-flow') && !clicks.has('worker-0') && clicks.has('task-job'))
+  // Clicking the active sub-menu again toggles back to Semua.
+  click('board-section-tasks')
+  assert.equal(view.boardSection, 'all')
+  assert.ok(clicks.has('open-flow') && clicks.has('worker-0') && clicks.has('task-job'))
+  assert.deepEqual(calls, [])
+})
+
+test('Switching Board sub-menu cancels pending coordinator and worker refresh confirmations', async () => {
+  const id = oldWorker.session_id
+  const coordinator = {...named.coordinator, runtime_current:false, refresh_target:'c0123456789abcdef/3'}
+  const {view, render} = await createPanel('Board', {...workerBoard, coordinator})
+  const cx = {notify(){}}
+  view.sync = assert.fail
+  const click = key => { assert.ok(clicks.has(key), key); clicks.get(key)(null, cx); render() }
+  render()
+  click('upgrade')
+  const staleLead = clicks.get('upgrade-resume')
+  click('board-section-tasks')
+  assert.ok(!clicks.has('upgrade-resume'))
+  staleLead(null, cx)
+  click('board-section-all')
+  click('upgrade-' + id)
+  const staleWorker = clicks.get('upgrade-resume-' + id)
+  click('board-section-lead')
+  assert.ok(!clicks.has('upgrade-resume-' + id))
+  staleWorker(null, cx)
+  click('board-section-agents')
+  assert.ok(clicks.has('upgrade-' + id))
+})

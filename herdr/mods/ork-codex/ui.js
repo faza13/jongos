@@ -10,7 +10,9 @@ export const monoLine = (t, text, color, size = 11) => mono(line(text, color, si
 export const agentLine = (t, name) => line(name, t.accent, 12).font_medium().tooltip(name);
 export const body = (text, color) => div().whitespace_normal().text_color(color).text_size(12.5).line_height("18px").child(String(text ?? ""));
 export const icon = (name, color, size = 14) => svg("mods/workspace-chrome/" + name + ".svg").size(size).flex_none().text_color(color);
+export const agentIcon = (color, size = 14) => svg("mods/ork-codex/agent.svg").size(size).flex_none().text_color(color);
 export const dot = color => div().size(6).rounded(3).flex_none().bg(color);
+export const folderName = path => typeof path === "string" ? path.replace(/\/+$/, "").split("/").pop() || path : "";
 export const card = t => col(6).p(10).rounded(9).bg(t.raised).border_1().border_color(t.border);
 export const scroll = id => v_flex().id(id).size_full().min_h(0).gap(7).p(12).overflow_y_scrollbar();
 
@@ -80,10 +82,14 @@ export function foldHeader(view, t, key, title, count, onClose) {
   const folded = view.folded ??= new Set();
   const closed = folded.has(key);
   const hint = (closed ? "Buka " : "Lipat ") + title;
+  const countText = count == null ? "" : String(count);
+  const compactCount = count != null && countText.length <= 7 && !countText.includes("·");
   const heading = row(6).h(28).flex_none().px(4).rounded(6).role("button")
     .child(icon(closed ? "chevron-right" : "chevron-down", t.muted, 12))
     .child(line(title, t.foreground, view.overlay ? 12 : 13).font_semibold().flex_1())
-    .when(count != null, el => el.child(line(count, t.muted, 11).flex_none()))
+    .when(count != null && compactCount, el => el.child(row(0).flex_none().px(6).py(1).rounded(5)
+      .bg(t.surface).border_1().border_color(t.border).child(monoLine(t, countText, t.muted, 10.5).font_medium())))
+    .when(count != null && !compactCount, el => el.child(line(countText, t.muted, 11).flex_none()))
     .tooltip(hint).accessibility_label(hint + (count == null ? "" : ", " + count));
   return click(heading, t, "fold-" + key, () => {
     if (view.closed || folded.has(key) !== closed) return;

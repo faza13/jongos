@@ -181,7 +181,11 @@ Pertanyaan lama tetap bisa dijawab dengan informasi yang tersedia saat dibuat. [
 
 Gambar simulasi ini menyandingkan **Explorer** di kiri dengan tiga tampilan panel kanan. Di Herdr, klik **Ork**, lalu pilih satu tab yang ingin kamu lihat.
 
-Di **Ork → Board**, cari judul tugas, nama agen, peran atau ID. Untuk melihat tugas proyek contoh, klik **Semua proyek → latihan**. Di bagian **Tugas**, pilih **Selesai** jika tersedia. Daftar kini hanya memuat tugas yang sudah berakhir di proyek itu, termasuk yang gagal atau dibatalkan. Klik **Selesai** lagi untuk menghapus filter status tanpa mengubah pilihan proyek. Saat panel sempit, keempat filter status tersusun dua per baris.
+Di **Ork → Board**, gunakan bilah pemilih di bagian atas untuk menampilkan **Semua** bagian sekaligus atau memfokuskan tampilan pada **Koordinator**, **Agen** atau **Tugas** (klik ulang bagian yang aktif untuk kembali ke **Semua**). Kamu tetap bisa mencari judul tugas, nama agen, peran atau ID, serta menyaring proyek lewat **Semua proyek → latihan**.
+
+- Di bagian **Koordinator**, sesi Claudia, informasi peluncuran, kapasitas **Slot worker · semua proyek** serta pintasan **Alur kerja dan templat** dan **Memori proyek** disusun dalam satu area. Saat memfokuskan **Koordinator**, daftar **Proyek terdaftar** menampilkan jenis (`Git` atau `Folder`), direktori penuh serta jumlah agen dan tugas aktif; klik satu proyek untuk menyaring **Board**.
+- Di bagian **Agen**, worker dikelompokkan per proyek dengan alias, jenis proyek (`Git` atau `Folder`), nama folder (arahkan kursor untuk direktori penuh), tahap, mode (`Baca` atau `Tulis`), model dan nama salinan kerja. Saat memfokuskan **Agen**, direktori lengkap proyek, progres terbaru dan tombol cepat **Memori** tampil langsung. Klik baris agen untuk membuka **Detail agen** dengan rincian proyek lengkap dan tombol **Intip** / **Fokus**.
+- Di bagian **Tugas**, pilih **Selesai** jika tersedia untuk menyaring status. Daftar kini hanya memuat tugas yang sudah berakhir di proyek itu, termasuk yang gagal atau dibatalkan. Klik **Selesai** lagi untuk menghapus filter status tanpa mengubah pilihan proyek. Saat panel sempit, keempat filter status tersusun dua per baris.
 
 Di **Ork → History**, pencarian dan pilihan proyek hanya menyaring **Aktivitas terbaru**. **Ringkasan lokal** tetap menampilkan jumlah tugas selesai, gagal dan terhambat, durasi rata-rata, waktu tunggu keputusan serta token Ork yang tercatat untuk semua proyek.
 

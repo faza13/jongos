@@ -6,6 +6,19 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Penataan ulang submenu Board dan detail proyek agen
+
+Pada tab **Board**, tiga bagian utama (**Koordinator global**, **Agen** dan **Tugas**) sebelumnya selalu bertumpuk tanpa pemilih cepat sehingga koordinator dan daftar agen memenuhi tinggi sidebar dan mendorong daftar tugas ke bawah. Daftar agen juga hanya menampilkan teks `alias · terminal` tanpa informasi jenis proyek, folder kerja, mode tugas, tahap atau model agen.
+
+Perubahan pada [panel utama](../herdr/mods/ork-codex/main.js), [model data](../herdr/mods/ork-codex/model.js), [label provider](../herdr/mods/ork-codex/providers.js) dan [komponen antarmuka](../herdr/mods/ork-codex/ui.js):
+
+- **Submenu cepat Board.** Bagian atas **Board** kini menyediakan bilah pemilih **Semua**, **Koordinator**, **Agen** dan **Tugas** beserta jumlah aktifnya. Mode bawaan tetap **Semua** dengan bagian yang bisa dilipat seperti semula. Memilih **Koordinator**, **Agen** atau **Tugas** memfokuskan seluruh tinggi panel ke bagian tersebut; klik ulang pilihan yang aktif mengembalikan tampilan ke **Semua**. Berpindah bagian otomatis membatalkan konfirmasi pembaruan Claudia atau worker yang masih terbuka.
+- **Kartu Koordinator global & proyek terdaftar.** Sesi **Claudia**, ringkasan peluncuran, direktori root dan indikator kapasitas **Slot worker · semua proyek** (dengan bilah rasio pemakaian) kini menyatu di satu kartu yang terstruktur. Pada tampilan fokus **Koordinator**, daftar **Proyek terdaftar** muncul lengkap dengan jenis (`Git` atau `Folder`), direktori penuh, jumlah agen dan tugas aktif, serta klik untuk menyaring proyek.
+- **Pengelompokan dan detail proyek agen.** Daftar **Agen** di **Board** kini mengelompokkan worker aktif per proyek dengan header proyek yang menampilkan alias, jenis (`Git` atau `Folder`), nama folder (dengan direktori lengkap pada tooltip) serta jumlah agen. Setiap baris agen menampilkan status, judul tugas, tahap, mode (`Baca` atau `Tulis` beserta jumlah file), ringkasan provider/model, terminal dan nama salinan kerja bila ada. Pada tampilan fokus **Agen**, jalur direktori penuh, progres tugas terbaru dan tombol cepat **Memori** ikut ditampilkan. Saat membuka satu agen, judul navigasi menampilkan **Detail agen** dan kartu **Agen** menyajikan blok detail proyek lengkap beserta jalur root, folder kerja, model peluncuran dan tombol **Intip** / **Fokus**.
+- **Kartu tugas & filter status.** Kartu tugas di **Board** kini menampilkan penanda proyek berikon folder, mode `Baca`/`Tulis` dan ikon agen. Filter status (**Antrean**, **Perlu dijawab**, **Dikerjakan**, **Selesai**) serta lencana angka pada judul lipatan diberi batas tepi dan kontras aktif yang lebih tegas.
+
+**Simulasi lokal.** Jalankan `node --test tests/panel.mjs`, `herdr-app check herdr/mods/ork-codex` dan `python3 -B -m unittest tests.test_structure tests.test_installer`. [Tes panel](../tests/panel.mjs) kini mencakup 102 pengujian termasuk perpindahan submenu **Board**, pembatalan konfirmasi pembaruan saat berpindah submenu, pengelompokan proyek agen dan tampilan **Detail agen**. Pemeriksaan mod GPUI dan uji struktur lulus tanpa galat. Tangkapan layar native baru pada Herdr App berjalan tidak diambil pada perubahan ini sehingga gambar panduan sebelumnya dipertahankan sebagai catatan historis.
+
 ### Perapihan antarmuka panel Herdr
 
 Tampilan mod `ork-codex` di Herdr sebelumnya masih padat teks pada pembaca **Inbox** dan **Detail tugas**, merender baris diff dengan font proporsional tanpa nomor baris, memakai warna sorotan Explorer terpisah dari tema kanan, menumpuk seluruh **Pengaturan tugas** secara terbuka di **Monitor**, mewarnai keempat sisi border kartu tahap di **Alur kerja**, serta menyamakan tombol konfirmasi destruktif dengan tombol aksi primer.

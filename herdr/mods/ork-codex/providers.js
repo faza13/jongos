@@ -7,6 +7,8 @@ const providers = {codex:"Codex", claude:"Claude Code", agy:"AGY"};
 const profile = ({provider, model, effort}) =>
   [providers[provider] || "Codex", model || "Model bawaan", effort || "Reasoning bawaan"].join(" · ");
 export const launchSummary = session => "Saat diluncurkan · " + profile({...session, model:session.requested});
+export const providerTag = session =>
+  [providers[session?.provider] || "Codex", session?.requested].filter(Boolean).join(" · ");
 
 export function modelHistory(t, task) {
   const box = col(5).child(section(t, "Model per peran"));

@@ -39,6 +39,8 @@ const tags = {
   done: "Selesai", completed: "Selesai", closed: "Ditutup", answered: "Dijawab", open: "Terbuka",
   cancelled: "Dibatalkan", canceled: "Dibatalkan", accepted: "Diterima", rejected: "Ditolak",
 };
+export const phaseLabels = {verification:"Verifikasi", report:"Laporan", testing:"Pengujian", implementation:"Implementasi"};
+export const phaseLabel = value => Object.hasOwn(phaseLabels, value) ? phaseLabels[value] : value || "";
 const key = value => String(value ?? "").toLowerCase().replace(/[- ]/g, "_");
 export const label = value => Object.hasOwn(tags, key(value)) ? tags[key(value)] : String(value || "Belum diketahui");
 
@@ -107,6 +109,7 @@ export function dashboard(json, minimumRevision = 0) {
     throw new Error("Invalid dashboard");
   }
   d.byId = new Map(d.tasks.map(t => [t.id, t]));
+  d.projectByAlias = new Map(d.projects.map(p => [p.alias, p]));
   d.open = d.decisions.filter(q => q.status === "open");
   const pending = new Set(), waiting = new Set();
   for (const q of d.open) {
