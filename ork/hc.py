@@ -1032,6 +1032,16 @@ def deliver(s, sid):
             "hubungkan request_decision dengan blocked_report_id dan resume_options. "
             "Jangan mengulang instruksi lama atau meminta klik Monitor."
         )
+    if not a["task_id"] and pending["kind"] == "integration_follow_up":
+        text = (
+            f"ORK event {pending['event_id']} (integration_follow_up). Baca next_events, "
+            "status, report dan integration_status. Jangan berhenti di rekomendasi. "
+            "Jika bukti kurang gunakan investigate_report. Putuskan sendiri diagnostik "
+            "dan perbaikan tes usang yang terbukti sesuai batas tugas. Untuk keputusan "
+            "pengguna panggil request_decision sekarang. Cek tindakan yang sudah ada. "
+            "Panggil ack_event dengan follow_up_id tugas atau keputusan, atau stop_reason "
+            "bila tidak ada langkah aman dan tidak ada keputusan pengguna."
+        )
     if discussion:
         text = (
             f"ORK event {pending['event_id']} (message). Baca ork.messages "

@@ -1,4 +1,38 @@
-# Verifikasi Ork di Herdr · 29–30 Desember 2026
+# Verifikasi Ork di Herdr · 29–31 Desember 2026
+
+## Keputusan teknis Claudia dan bantuan investigasi
+
+**Pembaruan pada 31 Desember 2026.** Setelah Claudia selesai dan kolom
+masukan kosong, `ork start --refresh --refresh-target` melanjutkan percakapan
+Codex yang sama. Sesudah pembaruan, `ork status` menunjukkan `registered`,
+`verified` dan `runtime_current` bernilai `true` untuk Claudia. Perbandingan
+sebelum dan sesudah menunjukkan 28 tugas, 44 laporan, 12 izin dan 18 keputusan
+tetap utuh. Sesi worker yang sudah ada dibiarkan berjalan.
+
+**Uji langsung dengan data simulasi.** Dua sesi Claudia berjalan
+dalam ruang kerja terpisah di Herdr Core 0.1.23 khusus pengujian. Proyek,
+perubahan awal dan laporan QA pertama disiapkan untuk memicu tindak lanjut
+tes gabungan. Claudia dan worker memakai sesi Codex dan alat Ork sungguhan.
+Hasil berikut tidak membuktikan penyebab kegagalan I14 Pegawai di Academic.
+
+| Skenario | Tindakan dan hasil |
+|---|---|
+| Pencarian kelas | Claudia meminta REVIEW dan BE memeriksa bukti secara baca saja. QA memperbarui `tests/test_search.py` agar memeriksa keadaan sebelum dan sesudah klik Cari. Tes gabungan berubah dari `FAIL` menjadi `PASS`. Saat tombol dinonaktifkan atau filter dijalankan terlalu dini, tes kembali gagal. |
+| Keputusan bisnis | Pertanyaan tentang akses riwayat kelas setelah siswa mengundurkan diri masuk ke Inbox uji dengan status `waiting_user`. Claudia melanjutkan pengujian pencarian selama pertanyaan itu belum dijawab. |
+| Portal | Claudia meminta bantuan REVIEW dan BE, melanjutkan worker yang terhambat pada sesi yang sama dan menugaskan QA menambahkan diagnostik di `tests/test_portal.py`. Putaran tambahan tetap `FAIL` sesuai rancangan dengan keluaran `tahap=sesi jenis=ConnectionError`. Tidak ada pertanyaan di Inbox. |
+
+Pada kontrol terpisah, gangguan sesi dan menu masing-masing menghasilkan
+`tahap=sesi` dan `tahap=menu` dengan kode keluar 1 tanpa data privat contoh.
+Tanpa gangguan, kode keluar 0. Kedua skenario hanya mendapat izin tulis
+tambahan untuk satu skrip tes. Perintah dan batas waktu tes tetap sama,
+sumber awal tetap utuh dan konfirmasi akhir tetap menunggu pengguna.
+
+**Koreksi dan uji ulang worker.** Dua worker mencoba mengirim pesan tanpa
+pesan awal dari Claudia. Setelah [petunjuk pelaporan](kolaborasi.md#menanyakan-kontrak-api)
+diperbaiki, satu worker BE baru menerima contoh log yang belum cukup untuk
+membedakan sesi dari menu. Worker mencatat progres dan mengembalikan
+laporan `BLOCKED` dengan bukti yang masih diperlukan di `gaps` tanpa
+kesalahan `reply_to`. Uji ulang ini khusus jalur pelaporan worker.
 
 ## Pelepasan worker macet dan pembaruan percakapan
 

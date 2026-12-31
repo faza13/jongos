@@ -99,6 +99,16 @@ Jika ada pertanyaan, perhatikan tempat menjawabnya.
 - **Keputusan pekerjaan** dari Claudia dan worker masuk otomatis ke **Inbox → Perlu dijawab**. Jika [semua hasil pengujian dan QA sudah sesuai](#menentukan-dan-mengulang-tes), agen langsung melanjutkan tanpa menanyakan cek ulang. **Sinkronkan** hanya mengambil data dari GitHub, GitLab dan ClickUp.
 - **Dialog kepercayaan folder atau izin alat** muncul di tab agen terkait. Periksa lokasi dan permintaannya sebelum menyetujui. Gunakan pilihan untuk sesi ini saja bila sesuai.
 
+### Keputusan teknis Claudia
+
+Claudia memilih cara pemeriksaan dan membagi pekerjaan dalam permintaan aktif. Jika bukti satu worker belum cukup, Claudia meminta [pendapat kedua](smart-queue.md#bantuan-investigasi) tanpa menunggu jawabanmu. Misalnya, kamu bisa meminta hal berikut.
+
+> Claudia, perbaiki formulir pegawai di proyek latihan dan uji simpan serta muat ulang. Kerjakan lokal saja.
+
+Jika tes gagal saat membuka formulir, QA bisa mereproduksi kegagalan dan BE memeriksa respons sesi. Dalam permintaan perubahan ini, Claudia boleh menugaskan pencatatan galat pada skrip tes terkait dan memperbaiki tes yang terbukti usang. Batas waktu, ketentuan lulus dan hak akses tetap sama. Permintaan yang hanya meminta analisis tetap hanya-baca. [Lihat batas perubahan tes](local-write.md#perubahan-skrip-tes-oleh-claudia).
+
+Ikuti tugas lewat **Ork → Board → Detail tugas → Linimasa** atau `ork timeline R1` dengan ID permintaan yang sesuai. Jika ada pilihan bisnis, misalnya apakah pengguna tanpa sesi harus diarahkan ke halaman masuk atau melihat pesan galat, Claudia langsung menyimpan pertanyaan di **Herdr → Inbox → Perlu dijawab**. Jalankan `ork inbox` untuk memeriksa pertanyaan berstatus `open`. Pekerjaan independen tetap berjalan. Konfirmasi akhir tes gabungan tetap di Board.
+
 ### Inbox dan Kanban di bilah atas
 
 ![Inbox, Kanban dan Ork di kanan atas Herdr](navigation.png)
@@ -260,7 +270,7 @@ Perintah ini menutup terminal worker dan membebaskan satu slot. Riwayat tugas da
 | Bertukar informasi | Minta FE menanyakan kontrak API kepada BE dalam permintaan yang sama. Claudia dapat membaca dan membalas [pesan teknis](kolaborasi.md). |
 | Mengingat keputusan | Buka **Board → Memori proyek**, pilih alias dan jenis catatan. Klik **Simpan draf** lalu **Setujui** setelah isi benar. [Aturan persetujuan](kolaborasi.md#menyimpan-keputusan-proyek). |
 | Merencanakan BE dan FE | Minta Claudia menyusun draf. Buka **Board → Alur kerja dan templat → Draf Claudia**. Edit tahap dan rencana tes, lalu periksa konflik dan kebutuhan slot di **Pratinjau**. [Contoh permintaan](workflow.md#merencanakan-pekerjaan-dengan-claudia). |
-| Menguji beberapa hasil tulis | Setelah semua laporan siap, jalankan `ork integration run R1 tes.json --max-repairs 2` untuk workflow R1. Periksa **Tes gabungan → Lihat hasil otomatis**. Pilih **Konfirmasi hasil ini** hanya setelah memeriksa hasil lulus. [Contoh tes.json dan riwayat kegagalan](tes-gabungan.md). |
+| Menguji beberapa hasil tulis | Setelah [izin katalog](katalog-proyek.md#izin-tes-gabungan) tersedia, Claudia menjalankan [tes gabungan](tes-gabungan.md) dan dapat [menambah satu putaran](tes-gabungan.md#jika-jatah-otomatis-habis) setelah dua perbaikan awal. Periksa **Board → Tes gabungan siap dikonfirmasi** lalu pilih **Konfirmasi hasil ini** bila bukti sesuai. |
 | Mengembalikan hasil yang sudah diterapkan | Buka **Lihat diff → Tinjau pemulihan**. Periksa perubahan balik lalu pilih **Pulihkan ke sumber**. Jika isi terbaru berubah, Ork menghentikan [pemulihan](diff.md#restaurasi-setelah-penerapan). |
 | Mengatur slot | Periksa kapasitas reviewer di **Monitor**. Pilih **Lepas sesi → Ya, lepas** hanya untuk sesi siaga yang sudah tidak diperlukan. [Dampak pada antrean](smart-queue.md#kapasitas-reviewer). |
 | Memeriksa implementasi | Sebelum laporan pertama, pilih **Board → Detail tugas → Aktifkan review kode**. Siapkan slot untuk reviewer. [Cara menangani temuan](review.md). |
@@ -338,9 +348,16 @@ Lihat **Ork → Board → Detail tugas**. Untuk tugas FE, **Smart Queue · Prior
 
 Untuk satu tugas tulis, Claudia bisa meninjau hasil setelah pemeriksaan lulus. Jika satu permintaan memuat lebih dari satu tugas tulis yang tidak dibatalkan, termasuk pada proyek yang sama, lakukan langkah berikut.
 
-1. Tunggu semua laporan siap. Di **Board**, klik banner **Tes gabungan siap dikonfirmasi** di bagian atas atau buka tugas berstatus **Ditinjau** lalu pilih submenu **Tes gabungan** di **Detail tugas**. Daftar salinan menampilkan proyek, nama agen, status dan folder checkout masing-masing; klik baris salinan lain bila ingin memeriksa detail tugas pasangannya.
-2. Jalankan pengujian yang memeriksa hasil seluruh salinan bersama. Bila memakai `ork integration run`, klik **Lihat hasil otomatis** pada bagian **1. Hasil tes otomatis** lalu **Konfirmasi hasil ini** setelah statusnya `PASS`. Bila pengujian gagal, sampaikan kegagalannya kepada Claudia.
-3. Bila menjalankan tes sendiri di luar `ork integration run` dan hasilnya lulus, masukkan nama tes, hasil dan bukti dalam satu baris pada **2. Bukti manual dari tes terpisah**, lalu pilih **Catat tes lulus**. Satu konfirmasi berlaku untuk seluruh salinan dalam permintaan itu. Claudia kemudian dapat menyelesaikan review.
+1. Pastikan setiap proyek memiliki [perintah tes gabungan yang disetujui](katalog-proyek.md#izin-tes-gabungan). Biarkan Claudia aktif. Setelah semua laporan dan pemeriksaan siap, Claudia menjalankan tes serta menangani dua putaran perbaikan awal sesuai [batas perubahan tes](local-write.md#perubahan-skrip-tes-oleh-claudia).
+2. Ikuti status di **Board → Detail tugas → Tes gabungan**. Klik nama salinan lain untuk meninjau tugas pasangannya. Jika tes gagal, periksa keluaran dan diagnosis Claudia. Jika perlu, klik **Lihat hasil otomatis** untuk menyegarkan hasil.
+3. Saat **Tes gabungan siap dikonfirmasi** muncul di atas **Board**, klik banner tersebut. Periksa hasil `PASS` di **1. Hasil tes otomatis**, lalu pilih **Konfirmasi hasil ini**. Satu konfirmasi berlaku untuk seluruh salinan dalam permintaan itu. Claudia kemudian dapat menyelesaikan review.
+
+Jika dua perbaikan awal sudah terpakai dan hasil otomatis terakhir masih `FAIL`, Claudia memeriksa penyebabnya. Bila ada perbaikan yang jelas atau kebutuhan diagnostik yang spesifik dalam kewenangannya, ia mencatat diagnosis dan menambah satu putaran lewat `allow_integration_repair`. Periksa **Diagnosis Claudia** di hasil tes terkait. Saat laporan baru siap, Claudia menguji ulang dengan perintah yang sama.
+
+Untuk memberi satu jatah sendiri saat masih nol, pilih **Board → Detail tugas → Tes gabungan → Izinkan satu perbaikan lagi**. Dari terminal kontrol, jalankan `ork integration status R1` lalu `ork integration allow R1 ID_TES` dengan ID hasil terbaru. Sisa perbaikan menjadi 1. Claudia menunggu perbaikan yang siap sebelum menguji ulang. Claudia meminta keputusan lewat Inbox bila usulan melampaui kewenangannya.
+
+Jika proyek belum memakai alur otomatis, lihat [rencana dan bukti manual](tes-gabungan.md#menjalankan-tes-dengan-rencana-manual).
+
 
 ## Saat perlu bantuan
 
@@ -393,6 +410,6 @@ ork verify status TASK
 
 Saat mengulang skenario ini, gunakan lagi `--server SERVER.json`. Periksa `criteria[].retry` di `ork verify status TASK`. Jika ada `--refine-from LAMA.json`, sertakan berkas rencana awal. Hasil satu tugas yang pernah menggantikan pengujian pada salinan gabungan akan ditandai `STALE`. Jika isi tugas berubah selama pemeriksaan `HEAD`, tunggu hingga build sesuai sebelum mencoba lagi.
 
-Periksa `server.dependencies`, kecocokan `server.build_hash` dan `build_id`, bukti langkah serta gambar pada hasil tes. Jika server belum siap, hentikan dulu pemeriksaan dan baca [persyaratan server](qa-browser.md#memeriksa-kesiapan-server). Untuk tugas yang sudah terhambat, lihat [cara melanjutkan sesi QA yang sama](recovery.md#melanjutkan-laporan-blocked-pada-sesi-qa-yang-sama). Setelah semua worker melapor lulus, jalankan [tes gabungan](tes-gabungan.md) sebelum review akhir.
+Periksa `server.dependencies`, kecocokan `server.build_hash` dan `build_id`, bukti langkah serta gambar pada hasil tes. Jika server belum siap, hentikan dulu pemeriksaan dan baca [persyaratan server](qa-browser.md#memeriksa-kesiapan-server). Untuk tugas yang sudah terhambat, lihat [cara melanjutkan sesi QA yang sama](recovery.md#melanjutkan-laporan-blocked-pada-sesi-qa-yang-sama). Setelah semua worker melapor lulus, periksa [tes gabungan](tes-gabungan.md) sebelum review akhir.
 
 Untuk mengulang laporan dengan data fiktif atau mengukur latensi API, gunakan [laboratorium lokal](laboratorium.md). Untuk memeriksa penyebab waktu tunggu, versi alat, tugas yang dibuka kembali dan token terukur, jalankan `ork quality report`. Lihat [cara membaca laporan mutu](mutu.md).

@@ -16,6 +16,17 @@ Pengulangan dengan request, proyek, bagian, pekerjaan dan cakupan yang sama mema
 
 Ork [memeriksa konflik file](workflow.md#memeriksa-konflik-file) sebelum peluncuran. Setelah penerapan, gunakan [pratinjau pemulihan](diff.md#restaurasi-setelah-penerapan) bila ingin mengembalikan file.
 
+## Perubahan skrip tes oleh Claudia
+
+Dalam permintaan perubahan yang aktif, Claudia boleh memutuskan sendiri dua tindakan pada skrip tes yang langsung terkait di proyek yang sama.
+
+- **Diagnostik.** Jika bukti kurang, Claudia meminta pemeriksaan independen. Bila log belum bisa membedakan dua kegagalan, ia boleh menugaskan pencatatan tahap dan jenis galat meski penyebab utamanya belum terbukti. Hindari isi respons, token dan data pribadi. Uji bahwa galat tetap menggagalkan tes.
+- **Tes usang.** Cocokkan kontrak dan reproduksi terpisah. Misalnya, jika filter memang baru berlaku setelah klik **Cari**, uji pilihan sementara dan hasil sesudah klik. Buktikan juga bahwa hasil yang keliru tetap ditolak.
+
+Claudia tetap mematuhi batas eksplisit pengguna. Dua tindakan itu tidak mencakup perubahan perilaku produk, data acuan, snapshot, hak akses, perintah, timeout, retry atau pelemahan asersi. Keputusan untuk mengubah kriteria atau menambah cakupan lain masuk ke [Inbox](kolaborasi.md#keputusan-pengguna-di-inbox). Tugas baca tetap hanya-baca.
+
+Jika skrip sudah dimiliki tahap yang gagal diuji, Claudia menggunakan [jalur revisi tahap](tes-gabungan.md#mengizinkan-perbaikan-terbatas) dan mempertahankan pekerjaan sebelumnya. Untuk skrip tambahan, Claudia menugaskan worker tulis baru dengan daftar file persis setelah memeriksa konflik. Ork tetap memeriksa cakupan file setiap tugas. Claudia menilai hubungan skrip dengan tujuan dan bukti teknis saat memeriksa laporan dan diff.
+
 ## Melanjutkan salinan lama
 
 Jika worker masih aktif, [perbarui sesinya saat siaga](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) untuk memuat alat baru. Untuk revisi laporan yang masih ditinjau, minta Claudia [mengirim arahan dengan ID laporan aktif](recovery.md#meminta-revisi-saat-tugas-ditinjau). Folder kerja, SHA atau sidik jari basis, izin dan ID percobaan tetap sama. Worker mengulang pemeriksaan pada revisi baru dan melaporkan seluruh perubahan sejak basis awal.
@@ -46,7 +57,7 @@ Ork memeriksa status antrean, revisi, dependensi, kapasitas dan ketiadaan percob
 
 Untuk menjalankan proses yang sama dari CLI, gunakan `ork queue R1 ALIAS docs 'Perbaiki panduan' --path README.md`. Ulangi `--path` untuk setiap file. Untuk tugas tulis lama yang belum memiliki izin, perintah setara dengan pemulihan oleh Claudia adalah `ork dispatch ID_TUGAS REVISI --path README.md`. Perintah lama `ork approve-write` tetap tersedia untuk skrip yang sengaja menggunakan persetujuan manual.
 
-Untuk beberapa tugas tulis, [jalankan tes otomatis](tes-gabungan.md) lewat `ork integration run R1 tes.json`. Setelah memeriksa hasil lulus, gunakan `ork confirm-integration R1 --run-id ID_TES`. Untuk bukti manual, catat tes gabungan di **Board → Detail tugas → Tes gabungan**. Operator juga bisa memakai `ork confirm-integration ID_PERMINTAAN 'Nama tes, hasil dan bukti'`. Ork mengikat hasil pada isi salinan, laporan dan basis, kemudian memeriksa ulang saat review.
+Untuk beberapa tugas tulis, Claudia menjalankan [tes gabungan](tes-gabungan.md) dari katalog yang telah disetujui. Setelah memeriksa hasil lulus, pilih **Board → Tes gabungan siap dikonfirmasi → Konfirmasi hasil ini**. Dari terminal kontrol, gunakan `ork confirm-integration R1 --run-id ID_TES`. Untuk tes terpisah pada alur manual, tersedia **Catat tes lulus** atau `ork confirm-integration ID_PERMINTAAN 'Nama tes, hasil dan bukti'`. Ork mengikat hasil pada isi salinan, laporan dan basis, kemudian memeriksa ulang saat review.
 
 ## Folder biasa
 

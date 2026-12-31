@@ -95,7 +95,7 @@ ork workflow status R1
 2. Pastikan `dependency_reviewed=true`. Hasil tetap berstatus `review`. QA bisa mulai saat kedua hasil siap dan tersedia slot. Sesi siaga tetap memakai slot sampai dilepas. Ikuti [cara melepas sesi](smart-queue.md).
 3. Setelah memeriksa laporan QA yang lulus, jalankan `ork review ID_QA LAPORAN_QA 'Bukti QA sesuai'`. Worker `REVIEW` mulai saat ada slot. Ia menjalankan tugas baca biasa. Jika perlu perbaikan, kembalikan tahap terkait sebelum menyelesaikan review.
 4. Setelah laporan reviewer lulus dan kamu memeriksanya, jalankan `ork review ID_REVIEW LAPORAN_REVIEW 'Hasil diperiksa'`. Tahap dokumentasi kini bisa mulai.
-5. Setelah semua laporan tulis siap, uji hasil bersama. Jika lulus, [catat bukti tes gabungan](local-write.md#terminal-kontrol-opsional). Lakukan `ork review` untuk setiap tugas tulis yang sudah diperiksa. Pastikan semua tahap aktif dalam workflow mencapai `done`. Perubahan tetap di salinan kerja. Tinjau dan [terapkan bersama](diff.md) hasil BE dan dokumentasi pada alias `api`. Tinjau hasil FE pada alias `ui` secara terpisah.
+5. Setelah semua laporan tulis siap, tunggu [tes gabungan oleh Claudia](tes-gabungan.md). Jika hasilnya lulus dan bukti sesuai, pilih **Board → Tes gabungan siap dikonfirmasi → Konfirmasi hasil ini**. Claudia dapat menyelesaikan review. Pastikan semua tahap aktif mencapai `done`. Perubahan tetap di salinan kerja. Tinjau dan [terapkan bersama](diff.md) hasil BE dan dokumentasi pada alias `api`. Tinjau hasil FE pada alias `ui` secara terpisah.
 
 ## 4. Kembalikan tahap untuk revisi
 
@@ -117,6 +117,8 @@ Target harus berstatus `review` atau `blocked`. Tunggu laporan tahap turunan yan
 - Ulangi `revise` dengan argumen identik jika respons hilang. Ork mengembalikan status terkini. Untuk revisi berikutnya, gunakan ID dan revisi tugas terbaru.
 
 Setelah revisi, periksa hasil BE baru sebelum QA dan reviewer menguji ulang. Gunakan ID terbaru untuk semua pemeriksaan dan tes gabungan.
+
+Jika Claudia menambahkan skrip tes sesudah workflow dibuat, [perbaikan otomatis berikutnya](tes-gabungan.md#mengizinkan-perbaikan-terbatas) menyertakan tugas tambahan dalam pemetaan tahap. Ork memakai ID tugas tambahan sebagai ID tahap, memetakan dependensi ke nama tahap yang sudah ada dan mempertahankan riwayat revisi. Periksa `tasks[].stage` lewat `ork integration status R1`.
 
 ## Jika antrean terputus
 

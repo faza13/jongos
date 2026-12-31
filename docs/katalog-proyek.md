@@ -55,6 +55,29 @@ Gunakan maksimal 64 alat dengan ID unik, `expected`, boolean `required` dan lari
 
 Pilih perintah dan proyek tepercaya. Kode pada salinan uji dapat mengakses akun dan jaringan lokal. Periksa skrip dan data fiktif sebelum menyetujui. Teks tiket, draf dan peta tidak menjadi perintah tepercaya.
 
+## Izin tes gabungan
+
+Setujui satu perintah khusus per alias dengan `"integration": true` dan `"required": true`. Alat ini hanya berjalan pada salinan gabungan. Jangan gunakan `jobs`, `paths`, `case` atau `simulation: true`. Tes biasa tetap berlaku per tugas. Pastikan perintah menyediakan dependensi yang diperlukan dan mengembalikan kode keluar bukan nol jika gagal.
+
+Contoh untuk alias `aplikasi` yang memiliki tes Node.js di `tests/integration.mjs` dan katalog kosong. Simpan sebagai `alat.json` di luar proyek.
+
+```json
+{
+  "project": "aplikasi",
+  "revision": 0,
+  "tools": [{
+    "id": "gabungan",
+    "integration": true,
+    "required": true,
+    "expected": "Semua tes integrasi aplikasi lulus.",
+    "timeout": 300,
+    "argv": ["node", "--test", "tests/integration.mjs"]
+  }]
+}
+```
+
+Periksa `ork catalog list aplikasi`. Jika sudah ada alat, pertahankan entri yang diperlukan dari berkas persetujuan dan gunakan revisi saat ini. Jalankan `ork catalog approve aplikasi alat.json --preview`, periksa seluruh daftar, lalu `ork catalog approve aplikasi alat.json`. Persetujuan mengganti daftar dan dapat langsung memulai [tes gabungan](tes-gabungan.md) untuk permintaan yang siap. Untuk mencabut izin, setujui daftar baru tanpa entri gabungan. Mengganti katalog membatalkan penggunaan hasil otomatis dari revisi lama untuk konfirmasi dan tes ulang.
+
 ## Mengulang tes
 
 Setelah penulis membaca `assignment` dan melakukan `ack`, ia memanggil MCP `run_scenario` dengan `scenario_id` dari rencana. Dari terminal kontrol, reviewer dapat menjalankan ulang tes pada tugas yang sama.

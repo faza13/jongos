@@ -17,6 +17,32 @@ import { diffView, reviewView } from "./changes.js";
 import { explorerSnapshot, explorerView } from "./explorer.js";
 import { hostState, monitorView, pollHost, pollUsage, tokens, warnings } from "./monitor.js";
 
+const integrationLabels = {
+  WAITING: "Menunggu Claudia memulai tes", RUNNING: "Tes gabungan sedang berjalan",
+  REPAIRING: "Perbaikan tes gabungan", PASS: "Tes gabungan siap dikonfirmasi",
+  FAIL: "Tes gabungan gagal", ERROR: "Tes gabungan terhenti", STALE: "Hasil tes sudah usang",
+  UNCONFIGURED: "Tes gabungan belum diatur", CONFIRMED: "Tes gabungan sudah dikonfirmasi",
+};
+
+function integrationHint(info) {
+  if (!info) return "Periksa hasil tes untuk seluruh salinan.";
+  const left = info.run?.repairs_left || 0;
+  switch (info.state) {
+    case "WAITING": return "Claudia akan menjalankan tes dari katalog setelah laporan dan review wajib lulus.";
+    case "RUNNING": return "Tunggu hasil tes. Board akan memuat hasil terbaru.";
+    case "REPAIRING": return "Claudia menunggu laporan perbaikan untuk menguji ulang. " +
+      (info.run.repair?.diagnosis || "Tes ulang akan mencakup tugas tulis tambahan.");
+    case "PASS": return "Periksa hasil di bawah. Satu konfirmasi berlaku untuk seluruh salinan.";
+    case "FAIL": return left ? "Jika perbaikan perlu izin tambahan, periksa Inbox. Sisa perbaikan · " + left
+      : info.run?.automatic ? "Jatah habis. Claudia bisa menambah satu perbaikan setelah memeriksa penyebabnya."
+      : "Batas perbaikan tercapai. Periksa keluaran bersama Claudia.";
+    case "ERROR": return info.run.error || "Periksa lingkungan dan batas waktu tes bersama Claudia.";
+    case "STALE": return "Periksa perubahan pada salinan, laporan atau izin tes bersama Claudia.";
+    case "CONFIRMED": return "Hasil sudah diteruskan ke Claudia untuk review akhir.";
+    default: return info.message || "Periksa pengaturan tes gabungan.";
+  }
+}
+
 const tabs = ["Board", "History", "Monitor"];
 const boardSections = [
   ["all", "Semua"],
@@ -872,16 +898,18 @@ export default class OrkCodex extends View {
     const integrationPending = [];
     const seenRequests = new Set();
     for (const task of f.tasks) {
-      if (task.state === "review" && task.integration_group?.length > 1 && task.request_id && !seenRequests.has(task.request_id)) {
+      if (task.integration_group?.length > 1 && task.request_id && !seenRequests.has(task.request_id)) {
         seenRequests.add(task.request_id);
-        integrationPending.push(task);
+        if (this.data.integrations?.[task.request_id]?.state !== "CONFIRMED") integrationPending.push(task);
       }
     }
     if (integrationPending.length) {
-      const target = integrationPending[0];
-      const heading = integrationPending.length === 1
-        ? "Tes gabungan siap dikonfirmasi · " + target.integration_group.length + " salinan"
-        : integrationPending.length + " permintaan menunggu tes gabungan";
+      const target = integrationPending.find(t => this.data.integrations?.[t.request_id]?.state === "PASS")
+        || integrationPending[0];
+      const info = this.data.integrations?.[target.request_id];
+      const moreRequests = integrationPending.length - 1;
+      const heading = (integrationLabels[info?.state] || "Tes gabungan") + " · " +
+        target.integration_group.length + " salinan";
       board.child(click(row(8).flex_none().rounded(8).px(12).py(8).bg(tint(t.accent, "18"))
         .border_1().border_color(tint(t.accent, "4d")), t, "board-integration",
         () => this.select("Board", { id: target.id, section: "integration" }))
@@ -889,7 +917,8 @@ export default class OrkCodex extends View {
         .child(dot(t.accent))
         .child(col(1).flex_1()
           .child(line(heading, t.foreground, 12).font_medium())
-          .child(monoLine(t, target.request_id, t.muted, 10.5).tooltip(target.request_id)))
+          .child(monoLine(t, target.request_id, t.muted, 10.5).tooltip(target.request_id))
+          .when(moreRequests > 0, el => el.child(line(moreRequests + " permintaan lain", t.muted, 11))))
         .child(icon("chevron-right", t.muted)));
     }
     board.child(this.boardNav(t, f.workers.length, tasks.length));
@@ -1068,14 +1097,15 @@ export default class OrkCodex extends View {
 
   integrationCard(t, task) {
     const id = task.id;
-    const run = this.runEvidence?.request_id === task.request_id ? this.runEvidence : null;
+    const info = this.data.integrations?.[task.request_id];
+    const run = info ? info.run : this.runEvidence?.request_id === task.request_id ? this.runEvidence : null;
     const raw = this.checks.value();
     const value = raw.trim();
     const problem = ideaProblem(value);
     const revision = this.data.revision;
     const ready = !this.busy && !this.error;
     const group = task.integration_group || [];
-    const stripe = run?.state === "PASS" ? t.done : t.blocked;
+    const stripe = run?.state === "PASS" || info?.state === "CONFIRMED" ? t.done : t.blocked;
 
     return accentCard(t, stripe, box => {
       box.gap(9);
@@ -1087,7 +1117,8 @@ export default class OrkCodex extends View {
             run ? (run.state === "PASS" ? t.done : t.blocked) : t.blocked,
             tint(run ? (run.state === "PASS" ? t.done : t.blocked) : t.blocked, "1e"),
             !!run)))
-        .child(body("Jalankan tes pada seluruh salinan berikut. Catat hasil hanya jika tes lulus.", t.muted).text_size(12)));
+        .child(body(integrationHint(info), t.muted).text_size(12)));
+      if (info?.state === "CONFIRMED") return;
 
       // 2. Structured list of checkouts in the integration group
       const list = col(0).rounded(7).bg(t.surface).border_1().border_color(t.border).overflow_hidden();
@@ -1128,17 +1159,18 @@ export default class OrkCodex extends View {
         .child(row(6)
           .child(line("1. Hasil tes otomatis", t.foreground, 12).font_semibold().flex_1())
           .child(button(t, "show-runs", "Lihat hasil otomatis", ready && (cx => {
+            if (info) return this.sync(cx);
             this.sync(cx, {args:["integration","status",task.request_id], result:data => {
               this.runEvidence = data.runs.at(-1);
               if (!this.runEvidence) this.message = "Belum ada tes otomatis untuk permintaan ini.";
             }});
           }))));
-      if (!run) {
-        autoBox.child(body("Jalankan dari terminal kontrol lalu muat hasilnya di sini:", t.muted).text_size(11.5))
+      if (!run && (!info || info.state === "UNCONFIGURED")) {
+        autoBox.child(body("Alternatif dari terminal kontrol", t.muted).text_size(11.5))
           .child(col(0).px(7).py(5).rounded(6).bg(t.background).border_1().border_color(t.border)
             .child(monoLine(t, "ork integration run " + task.request_id + " tes.json", t.accent, 11)
               .tooltip("ork integration run " + task.request_id + " tes.json")));
-      } else {
+      } else if (run) {
         const pass = run.state === "PASS";
         const fail = run.state === "FAIL" || run.state === "ERROR";
         const stateColor = pass ? t.done : fail ? t.ansi1 : t.blocked;
@@ -1170,15 +1202,28 @@ export default class OrkCodex extends View {
             .when(!!check.output, el => el.child(col(0).p(6).rounded(5).bg(t.surface).border_1().border_color(t.border)
               .child(mono(body(check.output, t.muted).text_size(11).line_height("16px"), t)))));
         }
+        if (run.repair_diagnosis)
+          autoBox.child(body("Diagnosis Claudia · " + run.repair_diagnosis, t.foreground).text_size(11.5));
+        if (info?.state === "FAIL" && run.automatic && run.repairs_left === 0 && !run.repair) {
+          autoBox.child(body("Jatah tambahan berlaku untuk satu perbaikan dan tes ulang. Izin file tetap sama.", t.muted).text_size(11.5))
+            .child(button(t, "allow-repair", "Izinkan satu perbaikan lagi", ready && (cx => {
+              if (this.detail?.id === id && this.data.revision === revision &&
+                  this.data.integrations?.[task.request_id]?.run === run)
+                this.sync(cx, {args:["integration","allow",task.request_id,run.id],
+                  result:() => { this.message = "Satu perbaikan tambahan diizinkan. Claudia akan memeriksa hasilnya."; }});
+            })));
+        }
         if (pass) {
           autoBox.child(button(t, "accept-run", "Konfirmasi hasil ini", ready && (cx => {
-            if (this.detail?.id === id && this.data.revision === revision && this.runEvidence === run)
+            if (this.detail?.id === id && this.data.revision === revision &&
+                (info ? this.data.integrations?.[task.request_id]?.run : this.runEvidence) === run)
               this.sync(cx, {args:["confirm-integration",task.request_id,"--revision",String(revision),"--run-id",run.id]});
           }), true));
         }
       }
       box.child(autoBox);
 
+      if (info && (run?.automatic || ["REPAIRING", "RUNNING", "WAITING"].includes(info.state))) return;
       // 4. Manual evidence path
       box.child(col(6).p(9).rounded(7).bg(t.surface).border_1().border_color(t.border)
         .child(row(6)
@@ -1211,7 +1256,7 @@ export default class OrkCodex extends View {
     }
 
     const openDecisions = d.open.filter(q => q.task_id === id);
-    const needsIntegration = task.state === "review" && task.integration_group?.length > 1;
+    const needsIntegration = task.integration_group?.length > 1;
     const hasWorkspaceMeta = ["automatic", "manual", "needs_scope"].includes(task.approval) ||
       !!task.paths?.length || !!task.checkout;
     const hasReview = !!(task.code_review || (task.mode === "write" && ["queued","starting","running","needs_decision"].includes(task.state)));

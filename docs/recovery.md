@@ -87,6 +87,18 @@ Lihat **Board → Detail tugas** dan `ork status`. Jika ada `attempt_id`, cocokk
 
 Untuk tugas terjadwal tanpa percobaan, pastikan dependensi siap dan ada slot. `ork run-queue` memeriksa ulang tugas terjadwal. Jika ada `queue_error`, baca **History → Kendala antrean**, periksa sumber dan salinan tanpa menimpa perubahan. Setelah masalah teratasi, pakai `ork schedule ID_TUGAS REVISI --priority 80` dengan revisi terkini dan prioritas yang diinginkan. Tugas yang dibatalkan, dijeda atau dikembalikan lewat `retry-read` tidak otomatis dijalankan lagi.
 
+## Jika tes gabungan berhenti
+
+Periksa **Board → Detail tugas → Tes gabungan** dan `ork integration status R1`. Ganti `R1` dengan ID permintaan. Jika belum ada hasil, periksa [izin tiap proyek](katalog-proyek.md#izin-tes-gabungan), laporan dan reviewer. Setelah Claudia diperbarui, antrean melanjutkan tes otomatis yang siap. Untuk memicu pemeriksaan yang sama dari terminal kontrol, gunakan `ork integration auto R1`.
+
+Jika laporan baca selesai dengan `ISSUES` atau `gaps` dan tes otomatis proyek itu masih `FAIL`, Ork mengirim `integration_follow_up` ke Claudia saat kelompok hasil masih cocok, belum ada revisi tahap dan belum ada konfirmasi. Periksa `ork timeline R1`. Claudia memeriksa bukti dan tindakan yang sudah berjalan. Untuk menutup pengingat melalui `ack_event`, Claudia mengisi `follow_up_id` dengan ID tugas lanjutan yang sudah dijadwalkan atau keputusan Inbox. Linimasa mencatat `investigation_continued` atau `investigation_decision`. Jika putaran sudah berganti atau dikonfirmasi, pengingat lama dapat ditutup langsung.
+
+Jika tidak ada langkah aman atau pilihan yang bisa diputuskan pengguna, Claudia mencatat hambatan teknis melalui `stop_reason` dan linimasa menampilkan `investigation_stopped`. Untuk bukti yang masih kurang, Claudia [meminta bantuan](smart-queue.md#bantuan-investigasi) sebelum menyimpulkan ada hambatan.
+
+Jika `run_integration` mengembalikan ID tes lama dengan `FAIL` dan `repairs_left=0`, periksa diagnosis dan keputusan Inbox. Pada tes otomatis, Claudia dapat memanggil `allow_integration_repair` setelah memeriksa penyebab atau kebutuhan diagnostik spesifik dan izin file. Jika alat belum muncul, [perbarui Claudia](#memperbarui-claudia-tanpa-kehilangan-percakapan) lalu minta ia melanjutkan permintaan yang sama. Jika ingin memberi jatah sendiri, pilih **Board → Detail tugas → Tes gabungan → Izinkan satu perbaikan lagi** atau jalankan `ork integration allow R1 ID_TES` dari terminal kontrol. Periksa [syarat dan hasil izin tambahan](tes-gabungan.md#jika-jatah-otomatis-habis). Jika izin file sudah diberikan, Claudia bisa melanjutkan tugas sesuai keputusan itu. Hasil tetap `FAIL` sampai tes ulang berjalan. Tidak perlu menghapus laporan atau memulai permintaan baru.
+
+Jika `FAIL` sudah memiliki `repair`, periksa tugas pengganti di `ork workflow status R1` dan slot di **Monitor**. Bila temuan melampaui [kewenangan teknis Claudia](local-write.md#perubahan-skrip-tes-oleh-claudia), periksa pertanyaan di **Inbox**. Jangan mencatat hasil lulus untuk mengatasi antrean. Jika proses berhenti saat `RUNNING`, pastikan proses tes sudah berakhir dan periksa salinan sementara sebelum memulai [rangkaian manual](tes-gabungan.md#menjalankan-tes-dengan-rencana-manual).
+
 ## Memperbarui Claudia tanpa kehilangan percakapan
 
 Sesudah [memasang ulang panel](../README.md#instalasi-ulang-dan-data), jalankan `ork doctor` dan `ork status` dari terminal kontrol. Panel yang baru tidak mengganti proses MCP yang sudah berjalan. Periksa `coordinator.runtime_current` dan `workers[].runtime_current` satu per satu.

@@ -505,8 +505,73 @@ def idea(s, text):
     return {"id": ident}
 
 
-def ack_event(s, sid, event_id):
+def _resolve_investigation(s, sid, event, follow_up_id, stop_reason):
+    request = event["request_id"]
+    latest = s.one(
+        "SELECT id,body FROM integration_runs WHERE request_id=? ORDER BY rowid DESC LIMIT 1",
+        request,
+        optional=True,
+    )
+    if (
+        not latest
+        or latest["id"] != event["run_id"]
+        or s.sql("SELECT 1 FROM integrations WHERE request_id=?", (request,)).fetchone()
+    ):
+        return  # A newer run or confirmation already superseded the reminder.
+    need(
+        (follow_up_id is None) != (stop_reason is None),
+        "Isi follow_up_id dengan ID tugas lanjutan atau keputusan Inbox. "
+        "Gunakan stop_reason hanya untuk hambatan teknis tanpa langkah aman.",
+    )
+    if stop_reason is not None:
+        reason = clean(stop_reason, 500)
+        need(len(reason.split()) >= 3, "Jelaskan penghambat teknis berdasarkan bukti.")
+        s.event(event["task_id"], "investigation_stopped", reason)
+        return
+    follow_up_id = slug(follow_up_id)
+    decision = s.one(
+        """SELECT 1 FROM decisions d LEFT JOIN tasks t ON d.task_id=t.id
+           WHERE d.id=? AND d.status IN ('open','answered')
+           AND (d.attempt_id=? OR t.request_id=?)""",
+        follow_up_id,
+        sid,
+        request,
+        optional=True,
+    )
+    if decision:
+        s.event(event["task_id"], "investigation_decision", follow_up_id)
+        return
+    task = s.one(
+        """SELECT t.id FROM tasks t LEFT JOIN schedules q
+           ON q.task_id=t.id AND q.revision=t.revision
+           WHERE t.id=? AND t.request_id=? AND t.id!=?
+           AND (t.state IN ('starting','running','needs_decision','review')
+                OR (t.state='queued' AND q.priority IS NOT NULL AND q.error IS NULL))""",
+        follow_up_id,
+        request,
+        event["task_id"],
+        optional=True,
+    )
+    need(
+        task and task["id"] not in {t["task_id"] for t in json.loads(latest["body"])["tasks"]},
+        "Pilih tugas lanjutan yang sudah dijadwalkan dalam permintaan ini atau keputusan Inbox.",
+    )
+    s.event(event["task_id"], "investigation_continued", follow_up_id)
+
+
+def ack_event(s, sid, event_id, follow_up_id=None, stop_reason=None):
     with s.tx():
+        event = s.one(
+            """SELECT e.task_id,c.request_id,json_extract(c.detail,'$.run_id') run_id,d.state
+               FROM deliveries d JOIN events e ON e.id=d.event_id
+               JOIN event_context c ON c.event_id=e.id
+               WHERE d.target=? AND d.event_id=? AND e.kind='integration_follow_up'""",
+            sid,
+            event_id,
+            optional=True,
+        )
+        if event and event["state"] != "acked":
+            _resolve_investigation(s, sid, event, follow_up_id, stop_reason)
         need(
             s.sql(
                 """UPDATE deliveries SET state='acked' WHERE target=? AND event_id=?

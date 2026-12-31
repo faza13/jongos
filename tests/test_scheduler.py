@@ -32,6 +32,47 @@ class SmartQueue(Base):
         with patch("ork.hc.active", return_value=idle), patch("ork.hc.call", return_value=None):
             hc.release(self.s, a["id"])
 
+    def test_second_opinion_is_scoped_scheduled_once_and_never_writes(self):
+        source = self.hold()
+        worker = jobs.Agent(self.s, source["id"])
+        worker.ack(1)
+        worker.submit_report(
+            "diagnosis",
+            "ISSUES",
+            "Sesi gagal",
+            source["base_sha"],
+            [],
+            [{"name": "normal", "result": "PASS"}],
+            ["Belum tahu penyebab"],
+            [],
+        )
+        name = "investigate_report"
+        self.assertNotIn(name, mcp.tools(self.s, source["id"]))
+        investigate = self.tools[name][1]
+        args = (source["task_id"], "diagnosis", "BE", "Bandingkan respons sesi dan menu")
+        with self.assertRaises(ValueError):
+            investigate(source["task_id"], "stale", "BE", args[-1])
+        task = investigate(*args)
+        self.assertEqual((task["request_id"], task["project"], task["mode"]), ("R1", "api", "read"))
+        self.assertTrue(task["auto_dispatch"])
+        self.assertEqual(task["state"], "queued")
+        self.assertFalse(self.s.rows("SELECT * FROM grants"))
+        self.assertFalse(self.s.rows("SELECT * FROM decisions"))
+        self.assertEqual(investigate(*args), task)
+        with self.assertRaises(ValueError):
+            investigate(*args[:3], "Hipotesis lain")
+        other = investigate(*args[:2], "FE", "Periksa tampilan saat sesi gagal")
+        self.assertNotEqual(task["id"], other["id"])
+        self.tools["schedule"][1](task_id=other["id"], revision=other["revision"], pause=True)
+        self.assertFalse(
+            investigate(*args[:2], "FE", "Periksa tampilan saat sesi gagal")["auto_dispatch"]
+        )
+        limits.configure(self.s, {"max_workers": 2})
+        self.assertEqual(self.launch.call_count, 1)
+        self.assertEqual(self.launch.call_args.args[1]["task_id"], task["id"])
+        self.assertEqual(investigate(*args)["state"], "starting")
+        self.assertEqual(self.launch.call_count, 1)
+
     def test_priority_then_fifo_skip_blocked_and_unapproved(self):
         hold = self.hold()
         manual = self.task("manual")
@@ -296,3 +337,24 @@ class SmartQueue(Base):
         self.assertEqual(board["state"], "starting")
         self.assertIsNone(board["priority"])
         self.assertFalse(board["auto_dispatch"])
+
+    def test_blocked_writer_keeps_its_assignment_when_claudia_asks_for_help(self):
+        writer = self.task("writer", mode="write", paths=["states.json"])
+        original = self.s.reserve(writer["id"], 1)
+        agent = jobs.Agent(self.s, original["id"])
+        agent.ack(1)
+        agent.submit_report(
+            "blocked-log", "BLOCKED", "Respons hilang", original["base_sha"], [], [], [], []
+        )
+        before = self.s.task(writer["id"])
+        helper = self.tools["investigate_report"][1](
+            writer["id"], "blocked-log", "QA", "Bandingkan jalur sesi dan menu"
+        )
+        assignment = jobs.Agent(self.s, helper["attempt_id"]).assignment()
+        self.assertEqual(assignment["mode"], "read")
+        self.assertEqual(assignment["paths"], [])
+        self.assertEqual(assignment["dependency_results"], [])
+        self.assertEqual(Path(self.s.binding(helper["attempt_id"])["root"]), self.api)
+        self.assertEqual(self.s.task(writer["id"]), before)
+        self.assertEqual(before["state"], "blocked")
+        self.assertEqual(self.s.rows("SELECT task_id FROM grants"), [{"task_id": writer["id"]}])

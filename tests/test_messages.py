@@ -136,3 +136,20 @@ class Messages(Base):
             self.s.rows("SELECT target FROM deliveries WHERE event_id=?", event["event_id"]),
             [{"target": self.lead}],
         )
+
+    def test_investigation_gap_reaches_claudia_without_prior_message(self):
+        worker = jobs.Agent(self.s, self.fe["id"])
+        gap = "Belum ada bukti tahap mana yang gagal"
+        with self.assertRaisesRegex(ValueError, "reply_to"):
+            self.call(self.fe, "send_message", task_id="Claudia", message_id="gap", message=gap)
+        worker.progress("investigasi", gap)
+        worker.submit_report("gap", "BLOCKED", gap, self.fe["base_sha"], [], [], [gap], [])
+        report = self.call(self.lead, "report", task_id=self.fe["task_id"])
+        self.assertEqual(report["gaps"], [gap])
+        events = self.call(self.lead, "next_events", timeout_s=0)
+        self.assertIn("blocked", [e["kind"] for e in events])
+        self.assertFalse(self.s.rows("SELECT * FROM messages"))
+        self.assertFalse(self.s.rows("SELECT * FROM decisions"))
+        prompt = hc.role_prompt("worker")
+        self.assertIn("Tanpa pesan awal dari Claudia", prompt)
+        self.assertIn("reply_to=event_id", prompt)

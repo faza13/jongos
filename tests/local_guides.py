@@ -48,7 +48,9 @@ def exercise(folder):
         return path
 
     cli("project", "add", "ork-app", project, "--no-git")
-    rules, workflow = examples("verifikasi-tugas")
+    samples = examples("verifikasi-tugas")
+    (rules,) = (v for v in samples if isinstance(v, list) and v and "kind" in v[0])
+    (workflow,) = (v for v in samples if isinstance(v, dict) and "stages" in v)
     for alias, config in (("ui", rules), ("api", examples("mutu")[0])):
         app = folder / alias
         (app / "src").mkdir(parents=True)

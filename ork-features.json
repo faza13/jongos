@@ -13,7 +13,7 @@
       "scenarios": ["inbox.manual-sync"],
       "sources": [
         {"path": "herdr/mods/ork-codex/main.js", "line": 297},
-        {"path": "docs/panduan-penggunaan.md", "line": 338},
+        {"path": "docs/panduan-penggunaan.md", "line": 372},
         {"path": "tests/panel.mjs", "line": 448, "test": "Inbox sync requires a click, runs once while busy and always reloads locally"}
       ]
     },
@@ -39,18 +39,29 @@
     {
       "id": "integration",
       "goal": "Menguji perbaikan lintas tugas sebelum konfirmasi.",
-      "entries": ["Board → Detail tugas → Tes gabungan → Lihat hasil otomatis", "ork integration retest"],
+      "entries": ["Board → Tes gabungan siap dikonfirmasi → Konfirmasi hasil ini", "Board → Detail tugas → Tes gabungan → Izinkan satu perbaikan lagi", "ork integration auto", "investigate_report", "allow_integration_repair", "ork integration allow", "ork integration retest"],
       "role": "Pengguna dan Claudia",
-      "prerequisites": ["Python 3.12", "Workflow dengan satu putaran perbaikan"],
+      "prerequisites": ["Python 3.12", "Perintah tes gabungan disetujui per proyek atau workflow dengan izin perbaikan"],
       "data": ["Layanan API dan UI sementara"],
-      "steps": ["Jalankan tes dengan UI gagal.", "Kembalikan satu diagnosis ke worker.", "Perbaiki lalu uji ulang."],
+      "steps": ["Jalankan tes dengan UI gagal.", "Periksa tindak lanjut laporan baca yang belum menjelaskan kegagalan.", "Jadwalkan bantuan atau buka keputusan di Inbox.", "Perbaiki lalu uji ulang."],
       "expected": "Tes ulang lulus dan tetap menunggu konfirmasi pengguna.",
       "limits": ["Perintah lokal langsung dengan worker simulasi"],
       "scenarios": ["integration.repair"],
       "sources": [
-        {"path": "ork/integration.py", "line": 284},
-        {"path": "docs/tes-gabungan.md", "line": 20},
-        {"path": "tests/test_runs.py", "line": 161, "test": "test_one_repair_then_pass_still_needs_confirmation"}
+        {"path": "ork/integration.py", "line": 98},
+        {"path": "ork/integration.py", "line": 404},
+        {"path": "ork/integration.py", "line": 455},
+        {"path": "ork/scheduler.py", "line": 64},
+        {"path": "ork/jobs.py", "line": 320},
+        {"path": "tests/test_scheduler.py", "line": 35, "test": "test_second_opinion_is_scoped_scheduled_once_and_never_writes"},
+        {"path": "tests/test_runs.py", "line": 511, "test": "test_read_issues_after_fail_need_scheduled_action_or_inbox"},
+        {"path": "tests/test_runs.py", "line": 529, "test": "test_follow_up_user_choice_requires_real_inbox_thread"},
+        {"path": "tests/test_runs.py", "line": 286, "test": "test_additional_test_can_be_revised_after_workflow_exists"},
+        {"path": "tests/test_runs.py", "line": 672, "test": "test_claudia_extends_only_latest_failure_once_with_diagnosis"},
+        {"path": "tests/test_runs.py", "line": 578, "test": "test_operator_allows_one_extra_round_without_rerunning_old_results"},
+        {"path": "docs/tes-gabungan.md", "line": 16},
+        {"path": "tests/test_runs.py", "line": 265, "test": "test_automatic_repair_without_prior_workflow"},
+        {"path": "tests/test_runs.py", "line": 164, "test": "test_one_repair_then_pass_still_needs_confirmation"}
       ]
     },
     {

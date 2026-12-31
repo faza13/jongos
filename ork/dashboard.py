@@ -4,7 +4,7 @@ import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import conflicts, hc, limits, models, runtime, scheduler, worker_refresh
+from . import conflicts, hc, integration, limits, models, runtime, scheduler, worker_refresh
 from .inbox import decisions, idea
 
 __all__ = ["explorer", "idea", "lead_view", "panel", "status"]
@@ -199,7 +199,8 @@ def _integration_groups_by_request(s, request_ids):
     if not request_ids:
         return {}
     rows = s.rows(
-        """SELECT t.request_id,t.project,t.state,g.checkout FROM tasks t
+        """SELECT t.request_id,t.project,t.state,g.checkout,t.id task_id,r.id report_id FROM tasks t
+           LEFT JOIN reports r ON r.attempt_id=t.attempt_id
            LEFT JOIN grants g ON g.task_id=t.id
            WHERE t.request_id IN (SELECT value FROM json_each(?))
            AND t.mode='write' AND t.state!='cancelled' ORDER BY t.project,t.id""",
@@ -208,11 +209,42 @@ def _integration_groups_by_request(s, request_ids):
     groups = {}
     for row in rows:
         groups.setdefault(row.pop("request_id"), []).append(row)
-    return {
-        request: group
-        for request, group in groups.items()
-        if len(group) > 1 and all(r["state"] in ("review", "done") and r["checkout"] for r in group)
-    }
+    return {request: group for request, group in groups.items() if len(group) > 1}
+
+
+def _integrations(s, tasks):
+    states = {}
+    for task in tasks:
+        group = task.get("integration_group")
+        request = task["request_id"]
+        if not group or request in states:
+            continue
+        if integration.confirmed(s, request):
+            states[request] = {"state": "CONFIRMED"}
+            continue
+        run = integration.latest(s, request)
+        if run:
+            state = run["state"]
+            if run.get("repair") or integration.extended(s, run):
+                state = "REPAIRING"
+            elif (
+                {t["task_id"]: t["report_id"] for t in run["tasks"]}
+                != {t["task_id"]: t["report_id"] for t in group}
+                and not integration.matches_tasks(s, run, require_addition=True)
+            ):
+                state = "STALE"
+            try:
+                integration.check_approval(s, run)
+            except (ValueError, OSError):
+                state = "STALE"
+            states[request] = {"state": state, "run": dict(run, state=state)}
+            continue
+        try:
+            integration.approved(s, group)
+            states[request] = {"state": "WAITING"}
+        except (ValueError, OSError) as exc:
+            states[request] = {"state": "UNCONFIGURED", "message": str(exc)}
+    return states
 
 
 def _tasks(s, include_reports, detail=None):
@@ -242,7 +274,30 @@ def _tasks(s, include_reports, detail=None):
     review_requests = {
         t["request_id"] for t in tasks if t["mode"] == "write" and t["state"] == "review"
     }
-    groups = _integration_groups_by_request(s, review_requests)
+    active_writes = {
+        t["request_id"]
+        for t in tasks
+        if t["mode"] == "write" and t["state"] not in ("done", "cancelled")
+    }
+    failures = s.rows(
+        """SELECT body FROM integration_runs i
+           WHERE request_id IN (SELECT value FROM json_each(?))
+           AND rowid=(SELECT max(rowid) FROM integration_runs WHERE request_id=i.request_id)
+           AND json_extract(body,'$.state')='FAIL'""",
+        json.dumps(sorted(active_writes)),
+    )
+    repairing = set()
+    for row in failures:
+        run = json.loads(row["body"])
+        if run.get("repair") or integration.extended(s, run):
+            repairing.add(run["request_id"])
+    groups = _integration_groups_by_request(s, review_requests | repairing)
+    groups = {
+        request: group
+        for request, group in groups.items()
+        if request in repairing
+        or all(t["state"] in ("review", "done") and t["checkout"] for t in group)
+    }
     for task in tasks:
         review = {
             "round": task.pop("review_round"),
@@ -266,7 +321,9 @@ def _tasks(s, include_reports, detail=None):
         task["paths"] = json.loads(task["paths"]) if task["paths"] else []
         if task["approval"] is None and task["state"] == "queued":
             task["approval"] = "needs_scope"
-        if task["state"] == "review":
+        if task["state"] == "review" or (
+            task["request_id"] in repairing and task["state"] not in ("done", "cancelled")
+        ):
             task["integration_group"] = groups.get(task["request_id"], [])
     models.enrich(s, tasks)
     return tasks
@@ -311,6 +368,7 @@ def panel(s, *, detail=None, request=None, latest=40):
     with _read(s) as probes:
         target = notifications.target(s)
         data = _status(s, probes, target["task_id"] if target else detail)
+        data["integrations"] = _integrations(s, data["tasks"])
         data["notification_target"] = target
         data["notifications"] = notifications.status(s)
         data["recurring"] = recurring.schedules(s)

@@ -57,7 +57,7 @@ def _validate(tool):
         isinstance(tool, dict)
         and mandatory
         <= tool.keys()
-        <= mandatory | {"feature", "paths", "jobs", "timeout", "simulation", "case"},
+        <= mandatory | {"feature", "paths", "jobs", "timeout", "simulation", "case", "integration"},
         "Periksa kolom alat pada ork catalog draft.",
     )
     slug(tool["id"])
@@ -85,6 +85,14 @@ def _validate(tool):
         type(tool["required"]) is bool and type(tool.get("simulation", False)) is bool,
         "required dan simulation harus boolean.",
     )
+    need(type(tool.get("integration", False)) is bool, "integration harus boolean.")
+    if tool.get("integration"):
+        need(
+            tool["required"]
+            and not tool.get("simulation")
+            and not any(k in tool for k in ("jobs", "paths", "case")),
+            "Tes gabungan harus wajib, langsung dan berlaku untuk seluruh proyek.",
+        )
     for job in _strings(tool.get("jobs", [])):
         slug(job)
     for path in _strings(tool.get("paths", [])):
@@ -105,6 +113,10 @@ def approve(s, alias, document, *, preview=False):
     need(isinstance(tools, list) and len(tools) <= 64, "Gunakan maksimal 64 alat.")
     for tool in tools:
         _validate(tool)
+    need(
+        sum(t.get("integration", False) for t in tools) <= 1,
+        "Pilih satu perintah tes gabungan per proyek.",
+    )
     ids = {t["id"] for t in tools}
     need(len(ids) == len(tools), "ID alat ganda.")
     with s.tx():

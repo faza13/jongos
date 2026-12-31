@@ -126,13 +126,13 @@ class Runs(unittest.TestCase):
             self.report(self.s.task(stage["task_id"]))
         return integration.run(self.s, "R", self.plan(check), max_repairs=1)
 
-    def repair(self, failed, background=False):
+    def repair(self, failed, background=False, stage="api", automatic=False, name="states"):
         from unittest.mock import patch
 
         with patch(
             "ork.scheduler.hc.launch_worker", side_effect=lambda s, attempt: attempt
         ) as launch:
-            args = ("R", failed["id"], "api", "Nilai harus tetap konsisten")
+            args = ("R", failed["id"], stage, "Nilai harus tetap konsisten")
             repair = integration.heal(self.s, *args)
             self.assertEqual(integration.heal(self.s, *args), repair)
             launch.assert_called_once()
@@ -143,9 +143,9 @@ class Runs(unittest.TestCase):
         agent = jobs.Agent(self.s, task["attempt_id"])
         agent.ack(1)
         assignment = agent.assignment()
-        self.assertEqual(assignment["paths"], ["states"])
+        self.assertEqual(assignment["paths"], [name])
         session = self.s.binding(task["attempt_id"])
-        (Path(session["root"]) / "states").write_text("fixed")
+        (Path(session["root"]) / name).write_text("fixed")
         agent.submit_report(
             task["id"],
             "PASS",
@@ -154,8 +154,11 @@ class Runs(unittest.TestCase):
             [],
             [{"name": "unit", "result": "PASS"}],
             [],
-            ["states"],
+            [name],
         )
+        if automatic:
+            self.assertEqual(list(integration.pending(self.s)), ["R"])
+            return integration.advance(self.s, "R", background=background)
         return integration.retest(self.s, "R", failed["id"], background=background)
 
     def test_one_repair_then_pass_still_needs_confirmation(self):
@@ -221,3 +224,502 @@ class Runs(unittest.TestCase):
         self.assertEqual(latest["id"], started["id"])
         self.assertEqual(latest["state"], "PASS")
         self.assertFalse(list(self.s.home.glob("integration-*")))
+
+    def approve_combined(self, alias, check, revision=0):
+        from ork import catalog
+
+        tool = {
+            "id": "combined",
+            "required": True,
+            "integration": True,
+            "expected": "Combined checks pass",
+            "argv": [sys.executable, "-c", "from pathlib import Path;" + check],
+            "timeout": 15,
+        }
+        catalog.approve(self.s, alias, {"project": alias, "revision": revision, "tools": [tool]})
+
+    def test_automatic_integration_needs_approved_commands_for_every_project(self):
+        from ork import catalog, dashboard
+
+        self.approve_combined("api", "assert Path('states').read_text()=='baru'")
+        self.assertEqual(catalog.scenarios(self.s, "api", "DEV", ["states"]), [])
+        self.pair()
+        with self.assertRaisesRegex(ValueError, "untuk ui"):
+            integration.advance(self.s, "R")
+        self.assertFalse(list(integration.pending(self.s)))
+        self.assertIsNone(integration.latest(self.s, "R"))
+        self.assertEqual(dashboard.panel(self.s)["integrations"]["R"]["state"], "UNCONFIGURED")
+        self.approve_combined("ui", "assert Path('../api/states').read_text()=='baru'")
+        self.assertEqual(list(integration.pending(self.s)), ["R"])
+        run = integration.advance(self.s, "R", background=False)
+        self.assertEqual([c["project"] for c in run["checks"]], ["api", "ui"])
+        self.assertEqual(run["state"], "PASS")
+        self.assertEqual(dashboard.panel(self.s)["integrations"]["R"]["run"], run)
+        self.assertFalse(integration.confirmed(self.s, "R"))
+        self.assertEqual(integration.advance(self.s, "R"), run)
+        jobs.confirm_integration(self.s, "R", None, run_id=run["id"])
+        self.assertEqual(dashboard.panel(self.s)["integrations"]["R"]["state"], "CONFIRMED")
+        self.assertEqual(integration.advance(self.s, "R"), run)
+        self.assertTrue(integration.confirmed(self.s, "R"))
+
+    def test_automatic_repair_without_prior_workflow(self):
+        from ork import dashboard, workflow
+
+        self.pair()
+        self.approve_combined("api", "assert Path('states').read_text()=='fixed'")
+        self.approve_combined("ui", "assert Path('states').read_text()=='baru'")
+        failed = integration.advance(self.s, "R", background=False)
+        self.assertEqual(failed["state"], "FAIL")
+        self.assertEqual(failed["repairs_left"], 2)
+        self.assertFalse(list(integration.pending(self.s)))
+        self.assertEqual(integration.advance(self.s, "R"), failed)
+        tid = next(t["task_id"] for t in failed["tasks"] if t["project"] == "api")
+        result = self.repair(failed, stage=tid, automatic=True)
+        self.assertEqual(result["state"], "PASS")
+        self.assertEqual(result["parent"], failed["id"])
+        self.assertEqual(result["automatic"], failed["automatic"])
+        self.assertEqual(result["repairs_left"], 1)
+        self.assertNotEqual(workflow._load(self.s, "R")["tasks"][tid], tid)
+        self.assertEqual(dashboard.panel(self.s)["integrations"]["R"]["state"], "PASS")
+        self.assertFalse(integration.confirmed(self.s, "R"))
+
+    def test_additional_test_can_be_revised_after_workflow_exists(self):
+        from ork import limits, workflow
+
+        limits.configure(self.s, {"max_workers": 6})
+        self.pair(same=True)
+        self.approve_combined("api", "assert Path('test_menu.py').read_text()=='fixed'")
+        first = integration.advance(self.s, "R", background=False)
+        original = workflow.from_tasks(self.s, "R")
+        extra = self.s.create("R", "api", "diag", "Trace", "write", paths=["test_menu.py"])
+        self.report(extra, name="test_menu.py")
+        failed = integration.advance(self.s, "R", background=False)
+        self.assertEqual(failed["parent"], first["id"])
+        result = self.repair(failed, stage=extra["id"], automatic=True, name="test_menu.py")
+        self.assertEqual(result["state"], "PASS")
+        self.assertEqual(result["repairs_left"], 0)
+        current = workflow._load(self.s, "R")
+        self.assertTrue(original["tasks"].items() <= current["tasks"].items())
+        self.assertNotEqual(current["tasks"][extra["id"]], extra["id"])
+        self.assertFalse(integration.confirmed(self.s, "R"))
+        self.assertFalse(self.s.rows("SELECT * FROM decisions"))
+
+    def test_automatic_failure_budget_cannot_be_reset(self):
+        self.pair()
+        self.approve_combined("api", "raise AssertionError('failed')")
+        self.approve_combined("ui", "pass")
+        failed = integration.advance(self.s, "R", background=False)
+        tid = next(t["task_id"] for t in failed["tasks"] if t["project"] == "api")
+        for remaining in [1, 0]:
+            failed = self.repair(failed, stage=tid, automatic=True)
+            self.assertEqual(failed["state"], "FAIL")
+            self.assertEqual(failed["repairs_left"], remaining)
+        with self.assertRaisesRegex(ValueError, "Batas perbaikan"):
+            integration.heal(self.s, "R", failed["id"], tid, "Ulang")
+        self.assertEqual(integration.advance(self.s, "R"), failed)
+        self.assertEqual(len(integration.status(self.s, "R")["runs"]), 3)
+
+    def test_automatic_approval_change_invalidates_pass(self):
+        from ork import dashboard
+
+        self.pair(same=True)
+        self.approve_combined("api", "assert Path('states').read_text()==Path('other').read_text()")
+        run = integration.advance(self.s, "R", background=False)
+        self.assertEqual(run["state"], "PASS")
+        self.assertEqual(len(run["checks"]), 1)
+        self.approve_combined("api", "pass", revision=1)
+        with self.assertRaisesRegex(ValueError, "Izin tes gabungan berubah"):
+            jobs.confirm_integration(self.s, "R", None, run_id=run["id"])
+        self.assertEqual(dashboard.panel(self.s)["integrations"]["R"]["state"], "STALE")
+        self.assertFalse(integration.confirmed(self.s, "R"))
+
+    def test_automatic_run_from_verified_coordinator_only(self):
+        import time
+        from unittest.mock import patch
+
+        from ork import hc, mcp
+
+        self.approve_combined("api", "import time;time.sleep(.25)")
+        self.pair(same=True)
+        with patch("ork.hc.launch", side_effect=lambda s, a: a):
+            sid = hc.start(self.s, self.s.home, "test")["id"]
+        actions = mcp.tools(self.s, sid)
+        self.assertEqual(
+            set(actions["run_integration"][0]["inputSchema"]["properties"]), {"request_id"}
+        )
+        self.assertNotIn("confirm_integration", actions)
+        self.assertNotIn("allow_integration", actions)
+        self.s.sql("UPDATE sessions SET registered=1,terminal='t1' WHERE id=?", (sid,))
+        with (
+            patch("ork.mcp.authorize", side_effect=ValueError("wrong")),
+            self.assertRaises(ValueError),
+        ):
+            mcp.resume_queue(self.s, sid)
+        self.assertIsNone(integration.latest(self.s, "R"))
+        with patch("ork.mcp.authorize"):
+            mcp.resume_queue(self.s, sid)
+            mcp.resume_queue(self.s, sid)
+        first = integration.latest(self.s, "R")
+        self.assertEqual(actions["run_integration"][1]("R")["id"], first["id"])
+        end = time.monotonic() + 10
+        while integration.latest(self.s, "R")["state"] == "RUNNING" and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertEqual(integration.latest(self.s, "R")["state"], "PASS")
+        self.assertEqual(len(integration.status(self.s, "R")["runs"]), 1)
+
+    def test_repair_preserves_dependencies_and_waits_for_new_reports(self):
+        from unittest.mock import patch
+
+        from ork import dashboard, workflow
+
+        parent = self.s.create("R", "api", "one", "update api", "write", paths=["states"])
+        child = self.s.create(
+            "R", "ui", "two", "update ui", "write", paths=["states"], depends_on=[parent["id"]]
+        )
+        self.approve_combined("api", "raise AssertionError()")
+        self.approve_combined("ui", "pass")
+        self.report(parent)
+        self.assertFalse(list(integration.pending(self.s)))
+        with self.assertRaises(ValueError):
+            integration.advance(self.s, "R")
+        jobs.review_dependency(self.s, parent["id"], parent["id"], "ok")
+        self.report(child)
+        failed = integration.advance(self.s, "R", background=False)
+        with patch("ork.scheduler.hc.launch_worker", side_effect=lambda s, attempt: attempt):
+            repair = integration.heal(self.s, "R", failed["id"], parent["id"], "Fix api")
+        flow = workflow._load(self.s, "R")
+        self.assertEqual(flow["tasks"][parent["id"]], repair["task_id"])
+        replacement = self.s.task(flow["tasks"][child["id"]])
+        self.assertEqual(replacement["state"], "queued")
+        self.assertIn(repair["task_id"], replacement["depends"])
+        self.assertFalse(list(integration.pending(self.s)))
+        self.assertEqual(dashboard.panel(self.s)["integrations"]["R"]["state"], "REPAIRING")
+
+    def test_manual_confirmation_and_manual_run_are_never_replaced(self):
+        self.pair()
+        self.approve_combined("api", "raise AssertionError()")
+        self.approve_combined("ui", "pass")
+        jobs.confirm_integration(self.s, "R", "Separate suite passed")
+        self.assertFalse(list(integration.pending(self.s)))
+        with self.assertRaisesRegex(ValueError, "sudah dikonfirmasi"):
+            integration.advance(self.s, "R")
+        self.assertIsNone(integration.latest(self.s, "R"))
+        manual = integration.run(self.s, "R", self.plan("raise AssertionError()"))
+        self.assertEqual(integration.advance(self.s, "R"), manual)
+        self.assertFalse(list(integration.pending(self.s)))
+
+    def test_approval_revoked_between_validation_and_execution(self):
+        from unittest.mock import patch
+
+        from ork import catalog
+
+        self.pair()
+        self.approve_combined("api", "pass")
+        self.approve_combined("ui", "pass")
+        execute = integration._execute
+
+        def revoke(*args):
+            catalog.approve(self.s, "ui", {"project": "ui", "revision": 1, "tools": []})
+            return execute(*args)
+
+        with patch("ork.integration._execute", side_effect=revoke) as invoked:
+            result = integration.advance(self.s, "R", background=False)
+            invoked.assert_called_once()
+        self.assertEqual(result["state"], "STALE")
+        self.assertFalse(integration.confirmed(self.s, "R"))
+
+    def test_additional_scoped_fix_runs_same_checks_without_resetting_budget(self):
+        from ork import dashboard
+
+        self.pair(same=True)
+        self.approve_combined("api", "assert Path('fix').is_file()")
+        first = integration.advance(self.s, "R", background=False)
+        self.assertEqual(first["state"], "FAIL")
+        more = self.s.create("R", "api", "extra", "fix", "write", paths=["fix"])
+        self.assertFalse(list(integration.pending(self.s)))
+        self.assertEqual(dashboard.panel(self.s)["integrations"]["R"]["state"], "REPAIRING")
+        self.report(more, name="fix")
+        self.assertEqual(list(integration.pending(self.s)), ["R"])
+        second = integration.advance(self.s, "R", background=False)
+        self.assertEqual(second["parent"], first["id"])
+        self.assertEqual(second["state"], "PASS")
+        self.assertEqual(second["additional_tasks"], [more["id"]])
+        self.assertEqual(second["repairs_left"], 1)
+        self.assertEqual(second["automatic"], first["automatic"])
+        self.assertEqual(len(second["tasks"]), 3)
+        self.assertFalse(integration.confirmed(self.s, "R"))
+
+    def test_extra_task_cannot_introduce_another_project_or_replace_a_report(self):
+        self.pair(same=True)
+        self.approve_combined("api", "raise AssertionError()")
+        first = integration.advance(self.s, "R", background=False)
+        self.approve_combined("ui", "pass")
+        extra = self.s.create("R", "ui", "extra", "extra", "write", paths=["states"])
+        self.report(extra)
+        self.assertFalse(integration.extended(self.s, first))
+        with self.assertRaisesRegex(ValueError, "Tunggu perbaikan"):
+            integration.retest(self.s, "R", first["id"])
+        self.s.change(extra["id"], "cancelled", "skip")
+        more = self.s.create("R", "api", "extra", "fix", "write", paths=["fix"])
+        self.report(more, name="fix")
+        self.assertTrue(integration.extended(self.s, first))
+        self.s.change(first["tasks"][0]["task_id"], "cancelled", "removed")
+        self.assertFalse(integration.extended(self.s, first))
+
+    def exhausted(self):
+        from ork import limits
+
+        limits.configure(self.s, {"max_workers": 6})
+        self.pair(same=True)
+        self.approve_combined("api", "assert Path('final').is_file()")
+        result = integration.advance(self.s, "R", background=False)
+        for name in ("third", "fourth"):
+            task = self.s.create("R", "api", name, "fix", "write", paths=[name])
+            self.report(task, name=name)
+            result = integration.advance(self.s, "R", background=False)
+        self.assertEqual((result["state"], result["repairs_left"]), ("FAIL", 0))
+        return result
+
+    def review_investigation(self, outcome="ISSUES", gaps=None):
+        from unittest.mock import patch
+
+        from ork import hc, mcp
+
+        with patch("ork.hc.launch", side_effect=lambda s, a: a):
+            sid = hc.start(self.s, self.s.home, "test")["id"]
+        actions = {name: tool[1] for name, tool in mcp.tools(self.s, sid).items()}
+        task = self.s.create("R", "api", "investigate", "Periksa sesi", job="QA")
+        session = self.s.reserve(task["id"], 1)
+        worker = jobs.Agent(self.s, session["id"])
+        worker.ack(1)
+        worker.submit_report(
+            "i14",
+            outcome,
+            "Pemeriksaan sesi",
+            session["base_sha"],
+            [],
+            [{"name": "normal", "result": "PASS"}],
+            gaps or [],
+            [],
+        )
+        actions["review"](task_id=task["id"], report_id="i14", verdict="Investigasi selesai")
+        events = [
+            e for e in actions["next_events"](timeout_s=0) if e["kind"] == "integration_follow_up"
+        ]
+        return actions, events
+
+    def test_read_issues_after_fail_need_scheduled_action_or_inbox(self):
+        from unittest.mock import patch
+
+        failed = self.exhausted()
+        actions, events = self.review_investigation()
+        (event,) = events
+        self.assertIn(failed["id"], event["summary"])
+        ack = actions["ack_event"]
+        with self.assertRaisesRegex(ValueError, "follow_up_id"):
+            ack(event["id"])
+        with self.assertRaises(ValueError):
+            ack(event["id"], follow_up_id=failed["tasks"][0]["task_id"])
+        with patch("ork.scheduler.drain"):
+            helper = actions["investigate_report"](event["task_id"], "i14", "FE", "Uji menu")
+        ack(event["id"], follow_up_id=helper["id"])
+        self.assertEqual(integration.latest(self.s, "R"), failed)
+        self.assertFalse(self.s.rows("SELECT * FROM decisions"))
+
+    def test_follow_up_user_choice_requires_real_inbox_thread(self):
+        from tests.test_inbox import DECISION
+
+        self.exhausted()
+        actions, events = self.review_investigation("PASS", ["Kontrak bisnis belum jelas"])
+        (event,) = events
+        with self.assertRaises(ValueError):
+            actions["ack_event"](event["id"], follow_up_id="missing")
+        decision = actions["request_decision"](**DECISION)
+        actions["ack_event"](event["id"], follow_up_id=decision["id"])
+        self.assertEqual(
+            actions["decision_thread"](decision_id=decision["id"])["phase"], "waiting_user"
+        )
+        self.assertEqual(actions["request_decision"](**DECISION), decision)
+
+    def test_superseded_follow_up_needs_no_new_work(self):
+        failed = self.exhausted()
+        actions, events = self.review_investigation()
+        (event,) = events
+        integration.allow(self.s, "R", failed["id"])
+        task = self.s.create("R", "api", "diag", "Test", "write", paths=["final"])
+        with self.assertRaises(ValueError):
+            actions["ack_event"](event["id"], follow_up_id=task["id"])
+        self.report(task, name="final")
+        self.assertEqual(integration.advance(self.s, "R", background=False)["state"], "PASS")
+        self.assertEqual(actions["ack_event"](event["id"]), {"ack": event["id"]})
+
+    def test_no_follow_up_on_complete_read_after_failure(self):
+        self.exhausted()
+        self.assertFalse(self.review_investigation("PASS")[1])
+
+    def test_follow_up_can_record_a_technical_stop(self):
+        self.exhausted()
+        actions, events = self.review_investigation()
+        (event,) = events
+        reason = "Lingkungan lokal tidak tersedia setelah pemeriksaan kedua"
+        for _ in range(2):
+            actions["ack_event"](event["id"], stop_reason=reason)
+        rows = self.s.rows("SELECT summary FROM events WHERE kind='investigation_stopped'")
+        self.assertEqual(rows, [{"summary": reason}])
+
+    def test_no_follow_up_without_integration(self):
+        self.assertFalse(self.review_investigation()[1])
+
+    def test_no_follow_up_for_confirmed_failure(self):
+        self.exhausted()
+        jobs.confirm_integration(self.s, "R", "Uji manual terpisah")
+        self.assertFalse(self.review_investigation()[1])
+
+    def test_operator_allows_one_extra_round_without_rerunning_old_results(self):
+        import json
+        import subprocess
+
+        failed = self.exhausted()
+        self.assertEqual(integration.advance(self.s, "R"), failed)
+        before = self.s.revision()
+        for _ in range(2):
+            cmd = [
+                sys.executable,
+                "-B",
+                str(Path(__file__).resolve().parents[1] / "bin/ork.py"),
+                "--home",
+                str(self.s.home),
+                "integration",
+                "allow",
+                "R",
+                failed["id"],
+            ]
+            result = subprocess.run(cmd, check=False, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["repairs_left"], 1)
+        self.assertEqual(self.s.revision(), before + 1)
+        self.assertFalse(list(integration.pending(self.s)))
+        allowed = integration.advance(self.s, "R")
+        self.assertTrue(allowed.pop("repair_granted_at"))
+        self.assertEqual(allowed, dict(failed, repairs_left=1))
+        task = self.s.create("R", "api", "last", "fix", "write", paths=["final"])
+        self.report(task, name="final")
+        self.assertEqual(list(integration.pending(self.s)), ["R"])
+        last = integration.advance(self.s, "R", background=False)
+        self.assertEqual((last["state"], last["repairs_left"]), ("PASS", 0))
+        self.assertEqual(last["parent"], failed["id"])
+        self.assertEqual(last["additional_tasks"], [task["id"]])
+        self.assertEqual(last["automatic"], failed["automatic"])
+        self.assertFalse(integration.confirmed(self.s, "R"))
+        for run in (failed, last):
+            with self.assertRaises(ValueError):
+                integration.allow(self.s, "R", run["id"])
+        self.assertEqual(len(integration.status(self.s, "R")["runs"]), 4)
+
+    def test_operator_can_unblock_already_reported_addition(self):
+        from ork import dashboard
+
+        failed = self.exhausted()
+        task = self.s.create("R", "api", "last", "fix", "write", paths=["final"])
+        self.report(task, name="final")
+        self.assertFalse(list(integration.pending(self.s)))
+        self.assertEqual(dashboard.panel(self.s)["integrations"]["R"]["state"], "FAIL")
+        integration.allow(self.s, "R", failed["id"])
+        self.assertEqual(list(integration.pending(self.s)), ["R"])
+        self.assertEqual(integration.advance(self.s, "R", background=False)["state"], "PASS")
+
+    def test_extra_round_rejects_changed_evidence_or_catalog(self):
+        failed = self.exhausted()
+        grant = self.s.one("SELECT checkout FROM grants ORDER BY rowid LIMIT 1")
+        path = Path(grant["checkout"]) / "states"
+        path.write_text("changed")
+        with self.assertRaises(ValueError):
+            integration.allow(self.s, "R", failed["id"])
+        path.write_text("baru")
+        self.approve_combined("api", "pass", revision=1)
+        with self.assertRaisesRegex(ValueError, "Izin tes gabungan berubah"):
+            integration.allow(self.s, "R", failed["id"])
+        self.assertEqual(integration.latest(self.s, "R"), failed)
+
+    def test_extra_round_rejects_unspent_budget_and_manual_runs(self):
+        self.pair()
+        self.approve_combined("api", "raise AssertionError()")
+        self.approve_combined("ui", "pass")
+        failed = integration.advance(self.s, "R", background=False)
+        with self.assertRaises(ValueError):
+            integration.allow(self.s, "R", failed["id"])
+        manual = integration.run(self.s, "R", self.plan("raise AssertionError()"))
+        with self.assertRaises(ValueError):
+            integration.allow(self.s, "R", manual["id"])
+        self.assertEqual(integration.latest(self.s, "R"), manual)
+
+    def test_extra_round_rejects_replaced_report_even_with_identical_content(self):
+        failed = self.exhausted()
+        self.s.sql(
+            "UPDATE reports SET id='replacement' WHERE id=?", (failed["tasks"][0]["report_id"],)
+        )
+        with self.assertRaises(ValueError):
+            integration.allow(self.s, "R", failed["id"])
+        self.assertEqual(integration.latest(self.s, "R"), failed)
+
+    def test_extra_round_cannot_reopen_confirmed_result(self):
+        failed = self.exhausted()
+        jobs.confirm_integration(self.s, "R", "Separate suite passed")
+        with self.assertRaisesRegex(ValueError, "sudah dikonfirmasi"):
+            integration.allow(self.s, "R", failed["id"])
+        self.assertTrue(integration.confirmed(self.s, "R"))
+
+    def test_claudia_extends_only_latest_failure_once_with_diagnosis(self):
+        from unittest.mock import patch
+
+        from ork import hc, mcp
+
+        failed = self.exhausted()
+        with patch("ork.hc.launch", side_effect=lambda s, a: a):
+            sid = hc.start(self.s, self.s.home, "test")["id"]
+        action = "allow_integration_repair"
+        actions = mcp.tools(self.s, sid)
+        self.assertIn(action, actions)
+        worker = self.s.task(failed["tasks"][0]["task_id"])["attempt_id"]
+        self.assertNotIn(action, mcp.tools(self.s, worker))
+        grant = actions[action][1]
+        diagnosis = "Filter perlu klik Cari sebelum memeriksa judul"
+        with self.assertRaises(ValueError):
+            grant("R", failed["id"], "")
+        with self.assertRaises(ValueError):
+            grant("R", failed["parent"], diagnosis)
+        before = self.s.revision()
+        result = grant("R", failed["id"], diagnosis)
+        self.assertEqual(result["repair_granted_by"], sid)
+        self.assertEqual(result["repair_diagnosis"], diagnosis)
+        self.assertEqual(result["repairs_left"], 1)
+        self.assertEqual(grant("R", failed["id"], diagnosis), result)
+        self.assertEqual(self.s.revision(), before + 1)
+        self.assertFalse(self.s.rows("SELECT * FROM deliveries WHERE event_id>?", before))
+        self.assertEqual(actions["run_integration"][1]("R"), result)
+        task = self.s.create("R", "api", "last", "fix", "write", paths=["final"])
+        self.report(task, name="final")
+        last = integration.advance(self.s, "R", background=False)
+        self.assertEqual((last["state"], last["repairs_left"]), ("PASS", 0))
+        self.assertFalse(integration.confirmed(self.s, "R"))
+
+    def test_diagnostic_revision_closes_follow_up_without_inbox_or_extra_paths(self):
+        from unittest.mock import patch
+
+        failed = self.exhausted()
+        actions, events = self.review_investigation()
+        (event,) = events
+        diagnosis = "Log sesi dan menu belum dapat dibedakan, pertahankan semua asersi"
+        target = failed["tasks"][0]
+        actions["allow_integration_repair"]("R", failed["id"], diagnosis)
+        with patch("ork.scheduler.drain"):
+            repair = actions["heal_workflow"](
+                request_id="R", run_id=failed["id"], stage=target["stage"], diagnosis=diagnosis
+            )
+        actions["ack_event"](event["id"], follow_up_id=repair["task_id"])
+        self.assertFalse(self.s.rows("SELECT * FROM decisions"))
+        self.assertEqual(
+            self.s.one("SELECT paths FROM grants WHERE task_id=?", repair["task_id"]),
+            self.s.one("SELECT paths FROM grants WHERE task_id=?", target["task_id"]),
+        )
+        self.assertFalse(integration.confirmed(self.s, "R"))

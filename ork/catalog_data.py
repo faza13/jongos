@@ -59,6 +59,8 @@ def check_ref(s, alias, ref):
 def scenarios(s, alias, job, paths):
     chosen = []
     for tool in reviewed(s, alias):
+        if tool.get("integration"):
+            continue
         filters = tool.get("jobs", [])
         if filters and job not in filters:
             continue

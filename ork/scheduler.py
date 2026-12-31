@@ -1,7 +1,10 @@
 """Smart Queue. Only a scheduled revision can be selected for automatic dispatch."""
 
+import hashlib
+
 from . import hc, queue_dispatch, worker_limits
-from .common import CapacityFull, need
+from .common import CapacityFull, clean, need, slug
+from .identity import job_for
 
 _CANDIDATES = queue_dispatch._CANDIDATES
 _failed = queue_dispatch._failed
@@ -44,6 +47,10 @@ def schedule(s, task_id, revision, priority=None, pause=False):
             enqueue(s, task_id, revision, priority)
     if not pause:
         drain(s)
+    return _scheduled_task(s, task_id)
+
+
+def _scheduled_task(s, task_id):
     row = s.one(
         """SELECT t.*,q.priority,q.error queue_error,a.display_name,a.terminal FROM tasks t
            LEFT JOIN sessions a ON t.attempt_id=a.id
@@ -52,6 +59,47 @@ def schedule(s, task_id, revision, priority=None, pause=False):
     )
     row["auto_dispatch"] = auto_dispatch(row)
     return row
+
+
+def investigate_report(s, sid, task_id, report_id, job, brief):
+    """Create and schedule one independent reader per live report and specialty."""
+    job = job_for(slug(job), "")
+    key = hashlib.sha256(slug(report_id).encode()).hexdigest()[:32]
+    title = (
+        f"Investigasi independen laporan {report_id} tugas {task_id} [{job}]. "
+        "Hanya baca sumber proyek. Jangan mengubah file atau membuka salinan worker lain. "
+        "Laporkan bukti, pembanding dan ketidakpastian yang tersisa.\n" + clean(brief, 7500)
+    )
+    with s.tx():
+        need(not s.binding(sid)["task_id"], "Hanya Claudia dapat meminta bantuan.")
+        task = s.task(task_id)
+        need(
+            (
+                task["state"] in ("review", "blocked")
+                or (task["mode"] == "read" and task["state"] == "done")
+            )
+            and s.sql(
+                "SELECT 1 FROM reports WHERE id=? AND attempt_id=?",
+                (report_id, task["attempt_id"]),
+            ).fetchone(),
+            "Laporan sudah berubah. Periksa status dan laporan terbaru.",
+        )
+        helper = s.create(
+            task["request_id"],
+            task["project"],
+            f"investigate-{key}-{job}",
+            title,
+            job=job,
+            planner_id=sid,
+        )
+        # A replay must not undo an operator pause or retry a failed launch.
+        fresh = helper["state"] == "queued" and helper["revision"] == 1
+        if fresh:
+            enqueue(s, helper["id"], helper["revision"], 50)
+            s.event(task_id, "investigation", f"{report_id} · {job} · {helper['id']}")
+    if fresh:
+        drain(s)
+    return _scheduled_task(s, helper["id"])
 
 
 def _pending_reviews(s):

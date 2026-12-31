@@ -85,6 +85,13 @@ class ThreadDelivery(Base):
         self.assertEqual(self.state(eid), "sent")
         return args[-1]
 
+    def test_follow_up_prompts_for_action_without_replaying_report(self):
+        eid = self.s.event(self.tid, "integration_follow_up", "Private log", "lead")
+        text = self.sent(self.lead, eid)
+        for tool in ("investigate_report", "request_decision", "follow_up_id", "stop_reason"):
+            self.assertIn(tool, text)
+            self.assertIn(tool, hc.role_prompt("coordinator"))
+
     def test_blocked_notifies_claudia_with_recovery_tools_without_report_text(self):
         eid = self.s.change(self.tid, "blocked", "Private report", "lead")
         text = self.sent(self.lead, eid)

@@ -2791,7 +2791,7 @@ test('Board integration banner jumps straight to Tes gabungan with peer checkout
   const click = id => { assert.ok(clicks.has(id), id); clicks.get(id)(null, cx); render() }
   render()
   // Board banner links straight into Detail tugas -> Tes gabungan.
-  assert.ok(clicks.has('board-integration') && texts.includes('Tes gabungan siap dikonfirmasi · 2 salinan'))
+  assert.ok(clicks.has('board-integration') && texts.includes('Tes gabungan · 2 salinan'))
   click('board-integration')
   assert.equal(view.detail.id, 't1')
   assert.equal(view.detailSection, 'integration')
@@ -2835,4 +2835,80 @@ test('Switching Detail tugas sub-menu cancels pending worker refresh confirmatio
   stale(null, cx)
   click('detail-section-activity')
   assert.ok(clicks.has('upgrade-' + id))
+})
+
+test('Board follows automatic tests and only offers the latest PASS once', async () => {
+  const group = ['a','b'].map(task_id => ({task_id,project:'ui',checkout:'/tmp/' + task_id}))
+  const task = {...named.tasks[0], state:'review', request_id:'both', integration_group:group}
+  const {view,render} = await createPanel('Board', {...named,tasks:[task],integrations:{}})
+  view.checks = {value:() => '', blur() {}, set_value() {}}
+  const calls = [], cx = {notify() {}}
+  view.sync = (_,action) => calls.push(action?.args)
+  const show = state => {
+    view.data.integrations.both = {state,run:{id:'r1',state,request_id:'both',automatic:{},
+      checks:[{project:'ui',state,argv:['test'],output:'hasil terkini'}],tasks:[],repairs_left:1,
+      ...(state === 'REPAIRING' && {repair:{diagnosis:'Perbaiki tabel'}})}}
+    render()
+  }
+  view.data.integrations.both = {state:'WAITING'}
+  render()
+  assert.ok(texts.includes('Menunggu Claudia memulai tes · 2 salinan'))
+  clicks.get('board-integration')(null,cx)
+  render()
+  assert.ok(!texts.some(s => s.includes('tes.json') || s === 'Catat tes lulus'))
+  for (const state of ['RUNNING','FAIL','REPAIRING','ERROR','STALE']) {
+    show(state)
+    assert.ok(!clicks.has('accept-run') && !texts.includes('Catat tes lulus'))
+  }
+  show('REPAIRING')
+  delete view.data.integrations.both.run.repair
+  render()
+  assert.ok(texts.some(t => t.includes('tugas tulis tambahan')))
+  show('PASS')
+  const stale = clicks.get('accept-run')
+  show('RUNNING')
+  stale(null,cx)
+  assert.deepEqual(calls,[])
+  view.select('Board')
+  show('PASS')
+  assert.ok(texts.includes('Tes gabungan siap dikonfirmasi · 2 salinan'))
+  clicks.get('board-integration')(null,cx)
+  render()
+  assert.ok(texts.includes('hasil terkini'))
+  clicks.get('accept-run')(null,cx)
+  assert.deepEqual(calls,[['confirm-integration','both','--revision','2','--run-id','r1']])
+  view.data.integrations.both = {state:'CONFIRMED'}
+  render()
+  assert.ok(!clicks.has('accept-run') && !texts.includes('Catat tes lulus'))
+  view.select('Board')
+  render()
+  assert.ok(!clicks.has('board-integration'))
+})
+
+test('Board allows a single extra repair only for the current exhausted automatic failure', async () => {
+  const group = ['a','b'].map(task_id => ({task_id,project:'ui',checkout:'/tmp/' + task_id}))
+  const task = {...named.tasks[0], state:'review', request_id:'both', integration_group:group}
+  const {view,render} = await createPanel('Board', {...named,tasks:[task],integrations:{}})
+  view.checks = {value:() => '', blur() {}, set_value() {}}
+  const calls = [], cx = {notify() {}}
+  view.sync = (_,action) => calls.push(action?.args)
+  const show = overrides => {
+    const run = {id:'r1',state:'FAIL',request_id:'both',automatic:{ui:{}},repairs_left:0,...overrides}
+    view.data.integrations.both = {state:run.state,run}
+    render()
+  }
+  show({})
+  clicks.get('board-integration')(null,cx)
+  render()
+  const stale = clicks.get('allow-repair')
+  assert.ok(stale)
+  for (const change of [{repairs_left:1},{automatic:null},{state:'STALE'},{state:'PASS'}]) {
+    show(change)
+    assert.ok(!clicks.has('allow-repair'))
+  }
+  show({id:'r2'})
+  stale(null,cx)
+  assert.deepEqual(calls,[])
+  clicks.get('allow-repair')(null,cx)
+  assert.deepEqual(calls,[['integration','allow','both','r2']])
 })

@@ -314,6 +314,32 @@ def _check_read(s, t, report_id):
     snapshot = s.one("SELECT digest FROM snapshots WHERE session_id=?", a["id"])
     current = s.project_base(t["project"]) if plain else read_snapshot(root)
     need(current == snapshot["digest"], "Checkout baca berubah selama pemeriksaan")
+    return body
+
+
+def _follow_up_investigation(s, task, report):
+    """Closing a reader must not silently close an unresolved automatic failure."""
+    from . import integration
+
+    if report["outcome"] != "ISSUES" and not report["gaps"]:
+        return
+    request = task["request_id"]
+    run = integration.latest(s, request)
+    if (
+        not run
+        or not integration.matches_tasks(s, run, require_addition=False)
+        or integration.confirmed(s, request)
+        or not any(c["project"] == task["project"] and c["state"] == "FAIL" for c in run["checks"])
+    ):
+        return
+    s.event(
+        task["id"],
+        "integration_follow_up",
+        f"{request} · {run['id']} · {report['report_id']} · Tes gabungan masih gagal. "
+        "Periksa tindak lanjut investigasi sebelum menutup permintaan.",
+        "lead",
+        detail={"run_id": run["id"], "report_id": report["report_id"]},
+    )
 
 
 def review(s, task_id, report_id, verdict):
@@ -324,7 +350,7 @@ def review(s, task_id, report_id, verdict):
     need(t["state"] == "review", "Laporan belum siap")
     if t["mode"] == "read":
         require(s, t)
-        _check_read(s, t, report_id)
+        report = _check_read(s, t, report_id)
     with s.tx():
         need(s.task(task_id)["revision"] == t["revision"], "Revisi berubah")
         if t["mode"] == "write":
@@ -349,6 +375,8 @@ def review(s, task_id, report_id, verdict):
         else:
             dependency_results(s, t)
         s.change(task_id, "done", clean(verdict, 1000))
+        if t["mode"] == "read":
+            _follow_up_investigation(s, t, report)
     drain(s)
     return s.task(task_id)
 
@@ -362,7 +390,7 @@ def follow_up(s, task_id, attempt_id, decision_id):
 
 
 def confirm_integration(s, request_id, checks, revision=None, *, run_id=None):
-    from .integration import latest, verify_sources
+    from .integration import check_approval, latest, verify_sources
 
     need((checks is None) != (run_id is None), "Pilih bukti manual atau ID tes.")
     with s.tx():
@@ -377,6 +405,7 @@ def confirm_integration(s, request_id, checks, revision=None, *, run_id=None):
                 run and run["id"] == run_id and run["digest"] == digest and run["state"] == "PASS",
                 "Periksa hasil tes terbaru. Hanya PASS untuk revisi ini yang dapat dikonfirmasi.",
             )
+            check_approval(s, run)
             verify_sources(s, run["tasks"])
             checks = f"Tes gabungan PASS · {run_id}"
         checks = clean(checks, 1500)

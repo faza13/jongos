@@ -46,7 +46,8 @@ def assignment(s, task):
                 if k in ("id", "tool_ref", "feature", "expected", "required")
             }
             for t in current["tools"]
-            if not refs or t["tool_ref"] in refs or t["tool_ref"] in required_refs
+            if not t.get("integration")
+            and (not refs or t["tool_ref"] in refs or t["tool_ref"] in required_refs)
         ]
         root = _root(s, task)
         items = mapped(s, alias, root)

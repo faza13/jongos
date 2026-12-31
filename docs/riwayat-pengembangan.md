@@ -2,9 +2,35 @@
 
 [Indeks dokumentasi](README.md) · [Panduan penggunaan](panduan-penggunaan.md) · [Backlog pengembangan](backlog.md)
 
-Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan pengujian 28–30 Desember 2026](verification.md). Perubahan setelahnya dicatat terpisah. Angka dan sesi pada bukti uji menggambarkan kondisi saat pengujian berlangsung.
+Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan pengujian 28–31 Desember 2026](verification.md). Perubahan setelahnya dicatat terpisah. Angka dan sesi pada bukti uji menggambarkan kondisi saat pengujian berlangsung.
 
 ## Perubahan setelah 1.7.0
+
+### Tindak lanjut investigasi oleh Claudia
+
+Laporan baca yang selesai sebelumnya bisa meninggalkan tes gabungan gagal tanpa tindak lanjut. Claudia kini meminta [pendapat kedua](smart-queue.md#bantuan-investigasi) melalui `investigate_report` bila bukti kurang. Ia memutuskan [diagnostik dan perbaikan tes usang](local-write.md#perubahan-skrip-tes-oleh-claudia) dalam permintaan perubahan dan langsung mengirim keputusan pengguna melalui Inbox. Skrip tambahan dapat direvisi pada putaran berikutnya meski workflow sudah ada.
+
+Ork mengirim [pengingat tindak lanjut](recovery.md#jika-tes-gabungan-berhenti) setelah review baca dengan temuan atau kekurangan bukti pada hasil otomatis yang masih gagal. Ork memeriksa rujukan tugas atau keputusan saat pengingat ditutup dan mencatat penghambat teknis jika tidak ada langkah aman. Izin per file, batasan eksplisit, bukti dan konfirmasi akhir tetap berlaku.
+
+**Simulasi lokal.** Jalankan `python3.12 -B -m unittest tests.test_scheduler tests.test_runs tests.test_thread_delivery tests.test_decision_threads`. Periksa penjadwalan sekali per peran, penolakan laporan lama, ruang lingkup revisi, pertanyaan Inbox dan pengingat yang sudah digantikan putaran baru. Tes memakai proyek sementara dan simulasi sesi agen. Untuk memeriksa contoh katalog, jalankan `python3.12 -B -m tests.local_guides`. Skrip memilih aturan dan workflow sesuai struktur JSON agar contoh bukti laporan tambahan tidak menghentikan pemeriksaan.
+
+**Koreksi setelah [uji langsung](verification.md#keputusan-teknis-claudia-dan-bantuan-investigasi).** Dua worker mencoba mengirim temuan langsung ke Claudia saat belum ada pesan yang dapat dibalas. Ork menolak kiriman tanpa `reply_to`. [Panduan worker](kolaborasi.md#menanyakan-kontrak-api) kini mengarahkan mereka mencatat kekurangan lewat `progress` dan `gaps` di laporan. Jalankan `python3.12 -B -m unittest tests.test_messages` untuk memeriksa kedua jalur.
+
+### Satu perbaikan tambahan setelah jatah tes gabungan habis
+
+Sebelumnya Claudia tetap menerima hasil `FAIL` terakhir setelah dua perbaikan otomatis, termasuk saat pengguna sudah menyetujui skrip tes tambahan. Claudia kini bisa [menambah satu putaran lagi](tes-gabungan.md#jika-jatah-otomatis-habis) melalui `allow_integration_repair`. Ork mencatat sesi dan diagnosis pada putaran gagal terbaru. Pengguna juga bisa menambah satu jatah dari Board atau lewat `ork integration allow R1 ID_TES`. Ork memberi tahu Claudia jika pengguna melakukannya. Perintah tes, izin tulis, riwayat dan kewajiban konfirmasi akhir tetap berlaku. Board tetap menampilkan kegagalan ketika hanya ada tambahan tugas yang sesuai dan jatah sudah habis.
+
+**Simulasi lokal.** Jalankan `python3.12 -B -m unittest tests.test_runs` dan `node --test tests/panel.mjs`. Periksa perbedaan hak Claudia dan worker, diagnosis wajib, izin berulang, tugas tambahan sebelum atau sesudah izin, penolakan ID usang, perubahan bukti atau katalog, serta tombol yang terikat pada hasil terbaru.
+
+**Uji langsung.** Setelah pembaruan sesi Codex di Herdr, Claudia mencatat diagnosis tes Referensi akademik melalui MCP. Pada hasil otomatis ketiga yang masih `FAIL`, sisa perbaikan berubah dari 0 menjadi 1. Claudia menjadwalkan satu tugas tambahan dengan izin untuk satu skrip tes sesuai keputusan Inbox. Lima tugas sebelumnya tetap `review` dengan 53 cek individual lulus. Catatan ini mencakup pemulihan jatah dan penjadwalan. Hasil tes gabungan berikutnya belum termasuk.
+
+### Tes gabungan otomatis dan persetujuan akhir di Board
+
+Sebelumnya pengguna menyiapkan rencana JSON dan memulai tes tiap permintaan. Sekarang [izin katalog per proyek](katalog-proyek.md#izin-tes-gabungan) memungkinkan Claudia menjalankan [tes gabungan](tes-gabungan.md) setelah laporan dan pemeriksaan siap. Saat gagal, Claudia dapat menjadwalkan dua perbaikan dalam cakupan awal, termasuk untuk tugas yang dibuat di luar workflow. Ork memeriksa kembali identitas proyek dan izin perintah saat menguji ulang. Board memperlihatkan status serta bukti terbaru dan hanya menawarkan konfirmasi hasil otomatis saat lulus. Persetujuan akhir dan penerapan hasil tetap terpisah.
+
+**Verifikasi lokal.** Jalankan `python3 -B -m unittest tests.test_runs tests.test_catalog tests.test_dashboard tests.test_mcp tests.test_structure`, `node --test tests/panel.mjs` dan `herdr-app check herdr/mods/ork-codex`. Tes Python menjalankan perintah lokal di salinan sementara. Simulasi koordinator, worker dan panel mencakup izin yang belum lengkap, perubahan izin, perbaikan tanpa workflow, batas dua putaran, pemanggilan berulang dan persetujuan eksplisit.
+
+**Uji langsung.** Pada satu permintaan dengan tiga tugas tulis, `ork integration auto` menjalankan satu perintah yang disetujui untuk salinan gabungan. Tes Go dan build web lulus. Tes browser R1 berhenti saat mencari tautan rincian tagihan dengan nama persis yang berbeda dari label antarmuka. Ork mencatat `FAIL`, meneruskan hasil ke Claudia dan tidak mencatat persetujuan. Tes keuangan berada di luar izin ketiga penulis. Perbaikan sampai lulus diuji pada proyek sementara. Uji tambahan memeriksa bahwa tugas tulis yang diizinkan terpisah pada proyek yang sama memicu tes ulang dengan sisa jatah berkurang. Penambahan proyek lain atau hilangnya hasil lama tidak memicu tes ulang tersebut.
 
 ### Penataan ulang Detail tugas dan konfirmasi Tes gabungan
 

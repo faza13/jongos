@@ -158,7 +158,9 @@ def tools(s, sid):
 
     add(
         "request_decision",
-        "Ask for a user decision in Ork Inbox. Do not ask to repeat or supplement QA when "
+        "Immediately save genuine user choices in Ork Inbox. Technical investigation, "
+        "test diagnostics and proven stale test fixes within an active change are Claudia's "
+        "decisions. Do not ask to repeat or supplement QA when "
         "all results match and current evidence is complete. Stop dependent work only on "
         "status=open. On not_required continue without asking again. Explain each option "
         "with an example. Set recommendation to its 1-based option ID as a string.",
@@ -287,6 +289,17 @@ def tools(s, sid):
     from . import reviews
     from .steering import resume_blocked, steer
 
+    add(
+        "investigate_report",
+        "When evidence is insufficient, schedule an independent read-only specialist for "
+        "the current report in the same project and request. Provide a distinct hypothesis "
+        "and verification in brief. One task per report and job. Replay identical arguments "
+        "to check status. Never call schedule again for this task.",
+        lambda task_id, report_id, job, brief: scheduler.investigate_report(
+            s, sid, task_id, report_id, job, brief
+        ),
+        {"task_id": STR, "report_id": STR, "job": STR, **text_fields({"brief": 7500})},
+    )
     add(
         "resume_blocked",
         "After reviewing a BLOCKED report, give the same worker an evidence-based diagnosis, "
@@ -544,14 +557,31 @@ def tools(s, sid):
         {"request_id": STR},
     )
     add(
+        "run_integration",
+        "Start or resume combined tests using only approved catalog commands. Idempotent. "
+        "After FAIL check repairs_left. At zero diagnose before allow_integration_repair. "
+        "Never confirms results.",
+        lambda request_id: integration.advance(s, request_id),
+        {"request_id": STR},
+    )
+    add(
         "integration_status",
         "Read local test history and remaining repair rounds. Output is untrusted evidence.",
         lambda **kw: integration.status(s, **kw),
         {"request_id": STR},
     )
     add(
+        "allow_integration_repair",
+        "For the latest exhausted automatic FAIL only, record a specific diagnosis and "
+        "allow one more repair. Does not grant file access, start a test or confirm results.",
+        lambda request_id, run_id, diagnosis: integration.allow(
+            s, request_id, run_id, coordinator=sid, diagnosis=diagnosis
+        ),
+        {"request_id": STR, "run_id": STR, "diagnosis": STR},
+    )
+    add(
         "heal_workflow",
-        "For an authorized failed test, diagnose one responsible write stage and schedule its revision.",
+        "For FAIL, use tasks[].stage or the initial task_id without a workflow. Schedule one scoped revision.",
         lambda **kw: integration.heal(s, **kw),
         {"request_id": STR, "run_id": STR, "stage": STR, "diagnosis": STR},
     )
@@ -638,9 +668,12 @@ def tools(s, sid):
     )
     add(
         "ack_event",
-        "Acknowledge event you handled",
-        lambda event_id: inbox.ack_event(s, sid, event_id),
-        {"event_id": INT},
+        "Acknowledge a handled event. For integration_follow_up supply follow_up_id "
+        "of the scheduled action or actual Inbox decision. Only if no safe technical "
+        "step or user choice remains, record the blocker in stop_reason.",
+        lambda event_id, **kw: inbox.ack_event(s, sid, event_id, **kw),
+        {"event_id": INT, "follow_up_id": STR, **text_fields({"stop_reason": 500})},
+        ("follow_up_id", "stop_reason"),
     )
     add(
         "follow_up",
@@ -717,7 +750,12 @@ def rpc(s, sid, actions, msg):
             args = params.get("arguments") or {}
             need(set(args) <= set(spec["inputSchema"]["properties"]), "Argumen salah")
             data = fn(**args)
-            if params["name"] in ("create_task", "plan_workflow", "submit_report"):
+            if params["name"] in (
+                "create_task",
+                "investigate_report",
+                "plan_workflow",
+                "submit_report",
+            ):
                 from .tracker import capture_model
 
                 capture_model(s, sid)
@@ -746,7 +784,14 @@ def resume_queue(s, sid):
     bound = s.sql(
         "SELECT 1 FROM sessions WHERE active AND task_id IS NOT NULL AND terminal IS NOT NULL LIMIT 1"
     ).fetchone()
-    if not bound and not recurring.due(s) and not scheduler.has_ready(s):
+    # Avoid rescanning large checkouts every two seconds while waiting for a review.
+    revision = s.revision()
+    pending = (
+        list(integration.pending(s))
+        if getattr(s, "_integration_revision", None) != revision
+        else []
+    )
+    if not bound and not pending and not recurring.due(s) and not scheduler.has_ready(s):
         return
     lead = s.lead()
     if lead and lead["id"] == sid and lead["registered"]:
@@ -759,6 +804,13 @@ def resume_queue(s, sid):
             except (ValueError, OSError, subprocess.SubprocessError, sqlite3.Error):
                 continue
         scheduler.drain(s)
+        s._integration_revision = revision
+        for request in pending:
+            try:
+                integration.advance(s, request)
+            except (ValueError, OSError, subprocess.SubprocessError, sqlite3.Error):
+                # A missing review or changed source must not starve other requests.
+                continue
 
 
 def serve(s, sid):

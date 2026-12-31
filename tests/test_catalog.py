@@ -136,6 +136,21 @@ class Catalog(Base):
         with self.assertRaises(ValueError):
             catalog.features(self.app)
 
+    def test_only_one_unfiltered_real_integration_command(self):
+        tool = command(integration=True)
+        for tools in (
+            [tool, {**tool, "id": "second"}],
+            [{**tool, "integration": "yes"}],
+            [{**tool, "simulation": True}],
+            [{**tool, "required": False}],
+            [{**tool, "jobs": ["QA"]}],
+            [{**tool, "paths": ["a.py"]}],
+        ):
+            with self.subTest(tools=tools), self.assertRaises(ValueError):
+                catalog.approve(
+                    self.s, "sample", {"project": "sample", "revision": 0, "tools": tools}
+                )
+
     def test_tool_revision_alias_profile_and_checkouts(self):
         document = {
             "project": "sample",

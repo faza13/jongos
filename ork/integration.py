@@ -9,6 +9,7 @@ from threading import Thread
 from types import SimpleNamespace
 
 from . import (
+    catalog_data,
     checkouts,
     conflicts,
     diff_publish,
@@ -34,19 +35,28 @@ def add_commands(commands):
         default=0,
         help="Izinkan 1 sampai 5 putaran perbaikan untuk workflow ini",
     )
-    for action in ("heal", "retest"):
-        parser = actions.add_parser(action)
+    for action, help_text in (
+        ("heal", "Jadwalkan revisi untuk tahap yang gagal"),
+        ("retest", "Uji ulang perbaikan yang sudah siap"),
+        ("allow", "Izinkan satu perbaikan lagi untuk hasil FAIL otomatis yang kehabisan jatah"),
+    ):
+        parser = actions.add_parser(action, help=help_text, description=help_text)
         parser.add_argument("request")
         parser.add_argument("run_id")
         if action == "heal":
             parser.add_argument("stage")
             parser.add_argument("diagnosis")
+    actions.add_parser("auto", help="Lanjutkan tes gabungan dari katalog").add_argument("request")
     actions.add_parser("status", help="Lihat riwayat tes").add_argument("request")
 
 
 def handle(s, a):
+    if a.action == "auto":
+        return advance(s, a.request, background=False)
     if a.action == "status":
         return status(s, a.request)
+    if a.action == "allow":
+        return allow(s, a.request, a.run_id)
     if a.action == "heal":
         return heal(s, a.request, a.run_id, a.stage, a.diagnosis)
     if a.action == "retest":
@@ -69,6 +79,71 @@ def latest(s, request_id):
         optional=True,
     )
     return json.loads(row["body"]) if row else None
+
+
+def approved(s, group):
+    """One operator-approved command per project, independent of agent instructions."""
+    commands = {}
+    for alias in sorted({task["project"] for task in group}):
+        tool = next((t for t in catalog_data.reviewed(s, alias) if t.get("integration")), None)
+        need(tool, f"Belum ada izin tes gabungan untuk {alias}. Periksa katalog proyek.")
+        commands[alias] = {
+            "ref": tool["tool_ref"],
+            "argv": tool["argv"],
+            "timeout": tool.get("timeout", 300),
+        }
+    return commands
+
+
+def advance(s, request_id, *, background=True):
+    """A retry (including after MCP restart) must never grant a fresh repair budget."""
+    previous = latest(s, slug(request_id))
+    if previous:
+        if previous.get("automatic") and (previous.get("repair") or extended(s, previous)):
+            return retest(s, request_id, previous["id"], background=background)
+        return previous
+    group = evidence.write_group(s, request_id)
+    need(
+        len(group) > 1 and all(t["state"] == "review" for t in group),
+        "Tunggu semua laporan tulis sebelum tes gabungan.",
+    )
+    need(not confirmed(s, request_id), "Tes gabungan sudah dikonfirmasi.")
+    commands = approved(s, group)
+    return run(
+        s,
+        request_id,
+        {alias: c["argv"] for alias, c in commands.items()},
+        max_repairs=2,
+        background=background,
+        automatic=commands,
+    )
+
+
+def confirmed(s, request_id):
+    return bool(s.sql("SELECT 1 FROM integrations WHERE request_id=?", (request_id,)).fetchone())
+
+
+def pending(s):
+    rows = s.rows("""SELECT request_id FROM tasks t
+        WHERE mode='write' AND state!='cancelled'
+        AND NOT EXISTS (SELECT 1 FROM integrations i WHERE i.request_id=t.request_id)
+        GROUP BY request_id HAVING count(*)>1 AND min(state='review')
+        AND min(EXISTS (SELECT 1 FROM project_tools p, json_each(p.body) tool
+            WHERE p.project=t.project AND json_extract(tool.value,'$.integration')=1))
+        ORDER BY max(updated_at)""")
+    for row in rows:
+        request = row["request_id"]
+        last = latest(s, request)
+        if not last or (last.get("automatic") and (last.get("repair") or extended(s, last))):
+            yield request
+
+
+def check_approval(s, result):
+    if commands := result.get("automatic"):
+        need(
+            approved(s, result["tasks"]) == commands,
+            "Izin tes gabungan berubah. Tinjau ulang katalog proyek.",
+        )
 
 
 def _assemble(s, group, base, *, pending_qa=None):
@@ -138,6 +213,7 @@ def _execute(base, project, argv, timeout):
         "argv": argv,
         "state": result["state"],
         "exit_code": result["exit_code"],
+        "timeout": timeout,
         "output": result.get("log", result["actual"]),
         "truncated": result.get("truncated", False),
     }
@@ -154,11 +230,21 @@ def verify_sources(s, tasks):
         )
 
 
-def run(s, request_id, plan, *, timeout=300, max_repairs=0, parent=None, background=False):
+def run(
+    s,
+    request_id,
+    plan,
+    *,
+    timeout=300,
+    max_repairs=0,
+    parent=None,
+    background=False,
+    automatic=None,
+):
     need(
         type(max_repairs) is int and 0 <= max_repairs <= 5, "Gunakan 0 sampai 5 putaran perbaikan."
     )
-    if max_repairs:
+    if max_repairs and not automatic:
         workflow._load(s, request_id)
     group = evidence.write_group(s, slug(request_id))
     need(len(group) > 1, "Tes gabungan perlu beberapa tugas tulis.")
@@ -180,6 +266,10 @@ def run(s, request_id, plan, *, timeout=300, max_repairs=0, parent=None, backgro
     try:
         base = Path(folder.name)
         tasks = _assemble(s, group, base)
+        flow = workflow._load(s, request_id, optional=True)
+        stages = {tid: name for name, tid in flow["tasks"].items()} if flow else {}
+        for task in tasks:
+            task["stage"] = stages.get(task["task_id"], task["task_id"])
         need(
             evidence.group_digest(s, evidence.write_group(s, request_id)) == digest,
             "Hasil berubah saat menyiapkan tes.",
@@ -196,6 +286,9 @@ def run(s, request_id, plan, *, timeout=300, max_repairs=0, parent=None, backgro
             "checks": [],
             "state": "RUNNING",
         }
+        if automatic:
+            result["automatic"] = automatic
+            result["timeout"] = max(command["timeout"] for command in automatic.values())
         with s.tx():
             current = evidence.write_group(s, request_id)
             need(
@@ -203,15 +296,39 @@ def run(s, request_id, plan, *, timeout=300, max_repairs=0, parent=None, backgro
                 "Jalankan tes sebelum review akhir dan setelah semua laporan siap.",
             )
             verify_sources(s, tasks)
+            previous = latest(s, request_id)
+            if automatic:
+                check_approval(s, result)
+                need(
+                    plan == {alias: rule["argv"] for alias, rule in automatic.items()},
+                    "Perintah tes berbeda dari izin katalog.",
+                )
+                need(not confirmed(s, request_id), "Tes gabungan sudah dikonfirmasi.")
+                if not parent:
+                    need(not previous, "Tes sudah dimulai. Periksa riwayat tes.")
             if parent:
-                previous = latest(s, request_id)
                 need(
                     previous
                     and previous["id"] == parent
-                    and previous.get("repair")
-                    and previous["repair"]["group"] == [task["task_id"] for task in tasks],
+                    and (
+                        (
+                            previous.get("repair")
+                            and previous["repair"]["group"] == [task["task_id"] for task in tasks]
+                        )
+                        or extended(s, previous)
+                    ),
                     "Hasil atau kelompok tugas berubah. Periksa riwayat tes.",
                 )
+                if not previous.get("repair"):
+                    original = {t["task_id"] for t in previous["tasks"]}
+                    need(
+                        evidence.group_digest(s, [t for t in current if t["id"] in original])
+                        == previous["digest"],
+                        "Hasil awal berubah sebelum tes tambahan.",
+                    )
+                    result["additional_tasks"] = sorted(
+                        t["id"] for t in current if t["id"] not in original
+                    )
             s.sql("DELETE FROM integrations WHERE request_id=?", (request_id,))
             s.sql(
                 "INSERT INTO integration_runs VALUES(?,?,?)",
@@ -242,19 +359,22 @@ def _finish(s, folder, result, plan):
     try:
         with folder as path:
             for alias, argv in plan.items():
-                result["checks"].append(_execute(Path(path), alias, argv, result["timeout"]))
+                check_approval(s, result)
+                limit = result.get("automatic", {}).get(alias, {}).get("timeout", result["timeout"])
+                result["checks"].append(_execute(Path(path), alias, argv, limit))
         states = {check["state"] for check in result["checks"]}
         result["state"] = (
             "ERROR"
-            if states & {"TIMEOUT", "ERROR", "CANCELLED"}
+            if states - {"PASS", "FAIL"} or not states
             else "FAIL"
             if "FAIL" in states
             else "PASS"
         )
-    except OSError as exc:
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
         result.update(state="ERROR", error=str(exc))
     with s.tx():
         try:
+            check_approval(s, result)
             verify_sources(s, result["tasks"])
             if evidence.group_digest(s, evidence.write_group(s, request_id)) != result["digest"]:
                 result["state"] = "STALE"
@@ -279,6 +399,57 @@ def _finish(s, folder, result, plan):
             detail={"checks": [f"{c['project']} · {c['state']}" for c in result["checks"]]},
         )
     return result
+
+
+def allow(s, request_id, run_id, *, coordinator=None, diagnosis=None):
+    """Grant a single extra round, bound to the exhausted automatic failure."""
+    with s.tx():
+        if coordinator is not None:
+            lead = s.lead()
+            need(lead and lead["id"] == coordinator, "Sesi Claudia berubah.")
+            diagnosis = clean(diagnosis, 1000)
+            need(len(diagnosis.split()) >= 3, "Jelaskan penyebab berdasarkan bukti tes.")
+        run = latest(s, slug(request_id))
+        need(
+            run and run["id"] == slug(run_id) and run.get("automatic") and run["state"] == "FAIL",
+            "Pilih hasil FAIL otomatis terbaru.",
+        )
+        need(not confirmed(s, request_id), "Tes gabungan sudah dikonfirmasi.")
+        if run.get("repair_granted_at"):
+            return run
+        need(
+            run["repairs_left"] == 0 and not run.get("repair"),
+            "Masih ada jatah atau perbaikan yang sedang berjalan.",
+        )
+        check_approval(s, run)
+        verify_sources(s, run["tasks"])
+        group = evidence.write_group(s, request_id)
+        original = {t["task_id"] for t in run["tasks"]}
+        tested = [t for t in group if t["id"] in original]
+        need(
+            all(t["state"] == "review" for t in group)
+            and matches_tasks(s, run, require_addition=False)
+            and evidence.group_digest(s, tested) == run["digest"],
+            "Hasil atau kelompok tugas berubah. Periksa laporan dan izin tugas.",
+        )
+        run.update(repairs_left=1, repair_granted_at=now())
+        if coordinator is not None:
+            run.update(repair_granted_by=coordinator, repair_diagnosis=diagnosis)
+            summary = f"Claudia menambah satu perbaikan. {diagnosis}"
+        else:
+            summary = (
+                "Pengguna mengizinkan satu perbaikan tambahan. "
+                "Periksa integration_status dan keputusan Inbox. Izin file tetap sama."
+            )
+        s.sql("UPDATE integration_runs SET body=? WHERE id=?", (encode(run), run_id))
+        s.event(
+            None,
+            "integration_budget",
+            f"{request_id} · {run_id} · {summary}",
+            "lead" if coordinator is None else None,
+            request_id=request_id,
+        )
+        return run
 
 
 def heal(s, request_id, run_id, stage, diagnosis):
@@ -312,8 +483,14 @@ def heal(s, request_id, run_id, stage, diagnosis):
             ),
             "Hasil tes sudah dikonfirmasi pengguna.",
         )
+        check_approval(s, run)
         verify_sources(s, run["tasks"])
-        flow = workflow._load(s, request_id)
+        flow = workflow._load(s, request_id, optional=True)
+        need(flow or run.get("automatic"), "Workflow belum tersedia.")
+        if run.get("automatic") and (
+            not flow or any(t["id"] not in flow["tasks"].values() for t in group)
+        ):
+            flow = workflow.from_tasks(s, request_id, flow)
         old = workflow._tasks(s, flow)
         target = old.get(slug(stage))
         need(
@@ -368,9 +545,10 @@ def retest(s, request_id, run_id, *, background=False):
     if previous and previous["parent"] == slug(run_id):
         return previous
     need(
-        previous and previous["id"] == run_id and previous.get("repair"),
+        previous and previous["id"] == run_id and (previous.get("repair") or extended(s, previous)),
         "Tunggu perbaikan hasil terbaru.",
     )
+    check_approval(s, previous)
     plan = {check["project"]: check["argv"] for check in previous["checks"]}
     return run(
         s,
@@ -379,5 +557,35 @@ def retest(s, request_id, run_id, *, background=False):
         timeout=previous["timeout"],
         max_repairs=previous["repairs_left"] - 1,
         parent=run_id,
+        automatic=previous.get("automatic"),
         background=background,
+    )
+
+
+def extended(s, run):
+    return run["repairs_left"] > 0 and matches_tasks(s, run, require_addition=True)
+
+
+def matches_tasks(s, run, *, require_addition):
+    """Identify scoped additions even when a new operator grant is still needed."""
+    if not (run.get("automatic") and run["state"] == "FAIL" and not run.get("repair")):
+        return False
+    old = {t["task_id"]: t["report_id"] for t in run["tasks"]}
+    rows = s.rows(
+        """SELECT t.id,t.project,r.id report_id,g.approval FROM tasks t
+           LEFT JOIN grants g ON g.task_id=t.id
+           LEFT JOIN reports r ON r.attempt_id=t.attempt_id
+           WHERE t.request_id=? AND t.mode='write' AND t.state!='cancelled'""",
+        run["request_id"],
+    )
+    current = {t["id"]: t["report_id"] for t in rows}
+    return (
+        old.keys() <= current.keys()
+        and (not require_addition or len(current) > len(old))
+        and all(current[tid] == report for tid, report in old.items())
+        and all(
+            t["project"] in run["automatic"] and t["approval"] == "automatic"
+            for t in rows
+            if t["id"] not in old
+        )
     )

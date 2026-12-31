@@ -273,6 +273,50 @@ def _load(s, request, *, optional=False):
     return json.loads(row["value"]) if row else None
 
 
+def from_tasks(s, request, flow=None):
+    """Adopt new tasks inside a repair transaction, preserving prior stage names."""
+    rows = s.rows(
+        """SELECT t.*, g.paths, g.approval, tp.ref, qa.owner FROM tasks t
+            LEFT JOIN grants g ON g.task_id=t.id
+            LEFT JOIN task_profiles tp ON tp.task_id=t.id
+            LEFT JOIN verification_qa qa ON qa.qa_id=t.id
+            WHERE t.request_id=? AND t.state!='cancelled'
+            AND NOT EXISTS (SELECT 1 FROM code_review_rounds r WHERE r.review_task_id=t.id)
+            ORDER BY t.rowid""",
+        request,
+    )
+    names = {tid: key for key, tid in flow["tasks"].items()} if flow else {}
+    stages = list(flow["draft"]["stages"]) if flow else []
+    for task in rows:
+        if task["id"] in names:
+            continue
+        stage = {
+            "id": task["id"],
+            "project": task["project"],
+            "job": task["job"],
+            "brief": task["title"],
+            "depends_on": [names.get(tid, tid) for tid in json.loads(task["depends"])],
+        }
+        if task["mode"] == "write":
+            need(
+                task["approval"] == "automatic",
+                "Perbaikan otomatis memerlukan izin tulis per file dari penugasan awal.",
+            )
+            stage["paths"] = json.loads(task["paths"])
+        if task["ref"]:
+            stage["profile"] = task["ref"]
+        if task["owner"]:
+            stage["qa_for"] = names.get(task["owner"], task["owner"])
+        stages.append(stage)
+    if not flow:
+        flow = {"draft": {"request_id": request}, "tasks": {}, "returns": []}
+    flow["draft"] = _read(None, encode({**flow["draft"], "stages": stages}))
+    for task in rows:
+        flow["tasks"][names.get(task["id"], task["id"])] = task["id"]
+    _save(s, flow)
+    return flow
+
+
 def _save(s, flow):
     request = flow["draft"]["request_id"]
     s.sql(

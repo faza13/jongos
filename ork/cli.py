@@ -427,7 +427,7 @@ def main():
                 print(json.dumps(value, ensure_ascii=False))
                 if (
                     args.cmd == "integration"
-                    and args.action in ("run", "retest")
+                    and args.action in ("run", "retest", "auto")
                     and value["state"] != "PASS"
                 ):
                     sys.exit(2)
