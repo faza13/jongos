@@ -369,6 +369,24 @@ class GlobalStart(Base):
         self.assertEqual(len(self.launches), 2)
         self.assertTrue(set(self.calls).isdisjoint({"send", "keys"}))
 
+    def test_refresh_keeps_claudia_live_when_reasoning_profile_conflicts(self):
+        first, _, _, _ = self.stale_session()
+        (self.home / "models_cache.json").write_text(
+            '{"models":[{"slug":"alpha","visibility":"list",'
+            '"supported_reasoning_levels":[{"effort":"high"}]}]}'
+        )
+        self.s.sql(
+            "UPDATE agent_launches SET model='alpha',effort='high' WHERE session_id=?",
+            (first["id"],),
+        )
+        profile = self.home / "ork-effort-high.config.toml"
+        profile.write_text('model_reasoning_effort = "low"\n')
+        with self.assertRaisesRegex(ValueError, "Profil Codex"):
+            startup.start(self.s, refresh=True)
+        self.assertNotIn("kill", self.calls)
+        self.assertEqual(self.s.lead()["id"], first["id"])
+        self.assertFalse(self.s.rows("SELECT 1 FROM metadata WHERE key='resume_pending'"))
+
     def test_refresh_preserves_current_provider_when_next_planner_changes(self):
         self.stale_session()
         models.configure(self.s, "planner", "opus", provider="claude", effort="high")

@@ -31,6 +31,10 @@ Periksa `ork models` dan **Monitor → Pengaturan tugas → Model agen → Atur 
 - Jika AGY belum menerima tugas, periksa [Hubungkan MCP AGY](model.md#menghubungkan-agy-sekali), status login dan dialog pada terminal. Koneksi AGY tidak menggunakan server bersama.
 - Jika MCP lama mencoba meluncurkan worker dengan provider yang salah atau menyalin model Claudia tanpa pilihan **Ikuti Claudia**, Ork menahan reservasi. Ini bisa terjadi saat Claudia menjadwalkan tugas atau saat worker memicu antrean setelah melapor. Jika `queue_error` berisi `IntegrityError` setelah pembaruan, periksa dahulu sesi lama, ID tugas, revisi, alias dan cakupan file. [Perbarui sesi Codex](#memperbarui-claudia-tanpa-kehilangan-percakapan) saat siaga. Jika tugas masih `queued`, tidak memiliki percobaan aktif dan penyebabnya sudah teratasi, jalankan `ork schedule ID_TUGAS REVISI --priority PRIORITAS` dengan nilai terbaru.
 
+Jika Ork gagal membuat [profil penalaran](model.md#profil-penalaran-saat-peluncuran), periksa izin tulis di `$CODEX_HOME` atau `~/.codex`. Jika muncul `Profil Codex … tidak sesuai`, periksa jalur pada pesan. Ork menolak tautan simbolis, nilai berbeda dan pengaturan tambahan. Simpan berkas pribadi dengan nama lain sebelum mencoba lagi. Ork tidak menimpa berkas yang bentrok.
+
+Jika Codex menampilkan `Combined user instructions` dan `Loaded only`, bandingkan ukuran instruksi proyek dengan `project_doc_max_bytes`. Jalankan `wc -c AGENTS.md` di akar proyek. Jika instruksi perlu dipertahankan, tetapkan misalnya `project_doc_max_bytes = 65536` di bagian atas `~/.codex/config.toml` sebelum tabel pertama. Nilai ini berlaku untuk semua proyek pengguna. Ork tidak mengaturnya otomatis. Buka sesi baru atau lanjutkan percakapan saat siaga. Tekan **F2** untuk memeriksa peringatan.
+
 ## Perawatan Ork oleh Claudia
 
 Izin perawatan tersimpan untuk instalasi lokal yang ditunjuk peluncur dan lokasi data utama. Operator mengaturnya lewat `ork maintenance enable`, `ork maintenance status` dan `ork maintenance disable`. Izin awalnya nonaktif. Memindahkan sumber atau mengganti peluncur bisa membuat izin tidak berlaku. Periksa `enabled` dan `source` setelah memasang ulang.

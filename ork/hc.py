@@ -96,6 +96,7 @@ def mcp_servers(s, a):
 
 def flags(s, a):
     env = [
+        "CODEX_HOME",
         "HERDR_APP_HOME",
         "HC_TERMINAL_ID",
         "HC_TERMINAL_SOCKET",
@@ -334,6 +335,8 @@ def launch_args(s, a, options, prompt, *, resume=None, refresh_id=None, provider
     env = []
     if a["task_id"] and s.task(a["task_id"])["mode"] == "read":
         env.append(terminal_identity.READ_PYTHON_ENV)
+    if provider == "codex" and "--profile" in options:
+        env.append(f"CODEX_HOME={providers.codex_home().absolute()}")
     if provider == "agy":
         env.extend(("ORK_AGY_HOME=" + str(s.home), "ORK_AGY_SESSION=" + a["id"]))
     if env:

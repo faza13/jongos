@@ -159,6 +159,7 @@ class SkillRouting(Base):
                 self.assertEqual(set(servers), {"ork"})
                 self.assertEqual(servers["ork"]["args"][-2:], ["mcp", session["id"]])
                 env = set(servers["ork"]["env_vars"])
+                self.assertIn("CODEX_HOME", env)
                 self.assertTrue(
                     env.isdisjoint(
                         {"GH_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN"}

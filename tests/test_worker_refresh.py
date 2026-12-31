@@ -162,6 +162,22 @@ class WorkerRefresh(Base):
             if k not in ("pid", "created_ms", "terminal"):
                 self.assertEqual(self.s.binding(self.sid)[k], v)
 
+    def test_refresh_keeps_saved_effort_in_the_same_codex_home(self):
+        (self.home / "models_cache.json").write_text(
+            '{"models":[{"slug":"alpha","visibility":"list",'
+            '"supported_reasoning_levels":[{"effort":"medium"}]}]}'
+        )
+        self.s.sql(
+            "UPDATE agent_launches SET model='alpha',effort='medium' WHERE session_id=?",
+            (self.sid,),
+        )
+        (self.home / "config.toml").write_text('model_reasoning_effort = "high"\n')
+        self.assertEqual(self.refresh()["action"], "refreshed")
+        argv = self.terminals[-1]["argv"]
+        self.assertIn(f"CODEX_HOME={self.home}", argv)
+        self.assertEqual(argv[argv.index("--profile") + 1], "ork-effort-medium")
+        self.preserved()
+
     def test_source_drift_does_not_stop_worker(self):
         with (
             patch.dict(hc.LOADED_BUILDS, worker="old"),

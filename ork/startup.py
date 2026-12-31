@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import hc, models
+from . import hc, models, providers
 from .common import need
 
 
@@ -143,7 +143,7 @@ def start(s, override=None, brief="", *, refresh=False, target=None):
             folder = Path(previous["root"])
             # Verify everything needed to relaunch before ending the stale process.
             resume_from = previous["id"]
-            models.resume_config(s, resume_from)
+            providers.codex_options(models.resume_config(s, resume_from))
             hc.flags(s, previous)
             hc.role_prompt("coordinator")
             hc.require_current_source(previous)

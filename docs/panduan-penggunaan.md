@@ -53,6 +53,8 @@ Latihan ini bisa dijalankan dengan pilihan awal Claudia, yaitu Codex. Untuk mema
 
 Untuk Codex, lihat [bagian `[agents]` di `config.toml`](model.md#bawaan-subagen-codex). Misalnya, bila penalaran utama `xhigh` dan `default_subagent_reasoning_effort = "medium"`, `ork models` akan menampilkan `medium` untuk pelaksana, reviewer dan QA dengan **Bawaan provider**. Model worker mengikuti `default_subagent_model` bila diatur.
 
+Saat peluncuran, Ork menyiapkan [profil penalaran Codex](model.md#profil-penalaran-saat-peluncuran) sesuai pilihan tiap sesi. Jalankan `ork status` dan periksa `coordinator.effort` serta `workers[].effort`. Dengan contoh tadi, hasilnya `xhigh` dan `medium`. Saat memperbarui sesi, Ork tetap memakai pilihan yang tersimpan untuk percakapan itu.
+
 Untuk satu tugas, buka **Board → Detail tugas → Model tugas → Atur model** selagi tugas masih mengantre. Misalnya, pilih **AGY**, `gemini-4-neon-high` dan `high` bila tersedia. Klik **Simpan** sebelum worker mulai. Hanya tugas ini yang menggunakan pilihan tersebut. Jika tugas sudah dijadwalkan, membuka pengaturan tidak menjeda antrean. Ork mengutamakan pilihan tugas, lalu pilihan peran, lalu bawaan provider Claudia. **Ikuti peran → Simpan** menghapus pilihan khusus tugas itu. Sesi aktif tetap berjalan. Baca [panduan model agen](model.md) untuk contoh CLI dan cara memeriksa hasil peluncuran.
 
 ### Memperbarui worker

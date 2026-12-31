@@ -6,6 +6,7 @@ import re
 import shutil
 import stat
 import subprocess
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -37,8 +38,12 @@ def valid(name):
         return False
 
 
+def codex_home():
+    return Path(os.getenv("CODEX_HOME") or Path.home() / ".codex")
+
+
 def _read(name, load, home=None):
-    home = home or Path(os.getenv("CODEX_HOME") or Path.home() / ".codex")
+    home = home or codex_home()
     try:
         fd = os.open(home / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as stream:
@@ -215,9 +220,29 @@ def check(config, catalogs):
         raise Unavailable("Reasoning tidak tersedia untuk model ini. Segarkan pilihan model.")
 
 
+def _effort_profile(effort):
+    name = "ork-effort-" + slug(effort)
+    home = codex_home()
+    path = home / f"{name}.config.toml"
+    if not os.path.lexists(path):
+        try:
+            with tempfile.NamedTemporaryFile(dir=home, mode="w") as temp:
+                temp.write(f'model_reasoning_effort = "{effort}"\n')
+                temp.flush()
+                try:
+                    os.link(temp.name, path)
+                except FileExistsError:
+                    pass
+        except OSError as exc:
+            raise Unavailable(f"Gagal membuat profil Codex {path}. Periksa izin folder.") from exc
+    if _read(path.name, tomllib.load, home) != {"model_reasoning_effort": effort}:
+        raise Unavailable(f"Profil Codex {path} tidak sesuai. Periksa berkas sebelum melanjutkan.")
+    return name
+
+
 def codex_options(config):
     need(config["provider"] == "codex", "Hanya percakapan Codex yang bisa dilanjutkan.")
     args = ["--model", config["model"]] if config["model"] else []
     if config["effort"]:
-        args.extend(["-c", "model_reasoning_effort=" + json.dumps(config["effort"])])
+        args.extend(["--profile", _effort_profile(config["effort"])])
     return args

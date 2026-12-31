@@ -16,6 +16,14 @@ Sebelumnya tombol manual QA mengulang instruksi awal meski pengguna sudah menyet
 
 **Sesi lokal.** Claudia dimuat ulang saat siaga. ID percakapan dan awalan log tetap sama, MCP terdaftar dan `runtime_current=true`. Kedua worker tetap memakai sesi dan revisi semula saat pembaruan. Pengujian tidak membuat hambatan buatan atau menjawab keputusan atas nama pengguna di sesi harian.
 
+### Profil penalaran Codex untuk Claudia dan worker
+
+Codex CLI 0.180.0 memperingatkan bahwa `-c model_reasoning_effort=...` akan ditinggalkan. Ork kini meneruskan [profil terpisah per tingkat penalaran](model.md#profil-penalaran-saat-peluncuran). Pilihan tugas, peran, bawaan subagen dan **Ikuti Claudia** tetap berlaku. Saat pembaruan, Ork memeriksa profil sebelum menutup terminal dan melanjutkan percakapan dengan pilihan yang tersimpan.
+
+Uji langsung di terminal terpisah menampilkan `medium` dan `xhigh` tanpa peringatan opsi lama. Pada proyek dengan `AGENTS.md` sebesar 40.062 byte, kenaikan batas lokal menjadi 65.536 byte menghilangkan dua [peringatan instruksi](recovery.md#mengganti-provider-atau-model). Pemeriksaan `codex debug prompt-input` menemukan seluruh isi berkas untuk kedua profil.
+
+Saat uji langsung di Ork, Claudia dan satu worker melanjutkan ID percakapan masing-masing saat siaga. Seluruh isi log awal tetap ada di awal log setelah pembaruan. Keduanya menunjukkan `verified=true` dan `runtime_current=true`. Tugas worker tetap dalam tahap `review` dengan revisi dan ID percobaan yang sama. Uji simulasi juga mencakup peluncuran bersamaan dan benturan profil sebelum terminal lama ditutup.
+
 ### Pelepasan worker macet berdasarkan penilaian Claudia
 
 Sebelumnya Monitor menyembunyikan pilihan pelepasan untuk laporan terhambat. Claudia hanya bisa mengusulkan pelepasan manual. Akibatnya, worker yang sudah siaga bisa terus memakai slot ketika status tugas belum final.

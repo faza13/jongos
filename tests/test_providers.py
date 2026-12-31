@@ -5,6 +5,8 @@ import os
 import sqlite3
 import subprocess
 import sys
+import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -83,13 +85,51 @@ class Providers(Base):
         for worker in workers:
             self.assertEqual(
                 models.launch_options(self.s, worker),
-                ["--model", "beta", "-c", 'model_reasoning_effort="medium"'],
+                ["--model", "beta", "--profile", "ork-effort-medium"],
             )
+        for session, effort in ((lead, "ultra"), (workers[0], "medium")):
+            config = models.resume_config(self.s, session["id"])
+            args = providers.codex_options(config)
+            profile = self.home / (args[args.index("--profile") + 1] + ".config.toml")
+            self.assertEqual(tomllib.loads(profile.read_text()), {"model_reasoning_effort": effort})
         for role in ("worker", "reviewer", "qa"):
             self.assertEqual(
                 models.status(self.s)["settings"][role]["effective"],
                 providers.choice("codex", "alpha", "low"),
             )
+
+    def test_concurrent_codex_launches_keep_independent_profiles(self):
+        before = self.cfg.read_bytes()
+        levels = ["low", "ultra"] * 8
+        configs = [providers.choice("codex", "alpha", level) for level in levels]
+        with ThreadPoolExecutor(8) as pool:
+            results = pool.map(providers.codex_options, configs)
+            for level, args in zip(levels, results, strict=True):
+                self.assertEqual(args, ["--model", "alpha", "--profile", f"ork-effort-{level}"])
+                path = self.home / (args[-1] + ".config.toml")
+                self.assertEqual(tomllib.loads(path.read_text()), {"model_reasoning_effort": level})
+        self.assertEqual(self.cfg.read_bytes(), before)
+        self.assertEqual(
+            providers.codex_options(providers.choice("codex", "alpha")), ["--model", "alpha"]
+        )
+
+    def test_codex_rejects_conflicting_or_unsafe_profiles(self):
+        profile = self.home / "ork-effort-low.config.toml"
+        profile.write_text('model_reasoning_effort = "low"\nmodel = "beta"\n')
+        original = profile.read_bytes()
+        config = providers.choice("codex", "alpha", "low")
+        with self.assertRaises(ValueError):
+            providers.codex_options(config)
+        self.assertEqual(profile.read_bytes(), original)
+        profile.unlink()
+        other = self.home / "other.toml"
+        other.write_text('model_reasoning_effort = "low"\n')
+        profile.symlink_to(other)
+        with self.assertRaises(ValueError):
+            providers.codex_options(config)
+        self.assertTrue(profile.is_symlink())
+        with self.assertRaises(ValueError):
+            providers.codex_options(providers.choice("codex", "alpha", "../other"))
 
     def test_codex_agent_effort_overrides_main_and_respects_explicit_choices(self):
         self.cfg.write_text(
@@ -149,7 +189,7 @@ class Providers(Base):
             a = self.s.reserve(task["id"], 1)
             self.assertEqual(
                 models.launch_options(self.s, a),
-                ["--model", "beta", "-c", 'model_reasoning_effort="medium"'],
+                ["--model", "beta", "--profile", "ork-effort-medium"],
             )
         self.assertEqual(
             models.saved(self.s, lead["id"]), providers.choice("codex", "alpha", "ultra")

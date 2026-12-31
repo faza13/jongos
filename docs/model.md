@@ -21,6 +21,14 @@ Dengan contoh ini, Claudia menggunakan `xhigh` dan worker menggunakan `medium`. 
 
 Ork membaca model dan penalaran secara terpisah. Untuk setiap nilai bawaan worker, Ork mengutamakan pengaturan subagen profil aktif lalu `[agents]` umum. Jika suatu nilai belum diatur, Ork memakai nilai utama dari profil aktif atau konfigurasi umum. Jika model dipilih khusus untuk peran atau tugas dan **Reasoning** tetap **Bawaan**, penalaran subagen berlaku selama tersedia untuk model itu. Pilihan eksplisit tetap diutamakan. **Ikuti Claudia** menggunakan seluruh pilihan peluncuran Claudia.
 
+### Profil penalaran saat peluncuran
+
+Ork memakai `--model` untuk memilih model. Jika tingkat penalaran sudah diketahui, Ork menambahkan `--profile ork-effort-<tingkat>`. Misalnya, Claudia memakai `--profile ork-effort-xhigh` dan worker memakai `--profile ork-effort-medium`. Jika tingkat belum diketahui, CLI menentukan penalaran tanpa profil tambahan.
+
+Saat pertama kali memerlukan `medium`, Ork membuat `$CODEX_HOME/ork-effort-medium.config.toml` dengan satu pengaturan, `model_reasoning_effort = "medium"`. Lokasi bawaan adalah `~/.codex`. Sesi dengan tingkat yang sama memakai ulang berkas tersebut. Tiap tingkat memiliki berkas sendiri sehingga peluncuran bersamaan tidak saling mengubah pilihan. Ork tidak menulis ulang `config.toml`.
+
+Saat melanjutkan percakapan, Ork memakai model dan tingkat yang tersimpan untuk sesi itu. Jika [profil bermasalah](recovery.md#mengganti-provider-atau-model), Ork menghentikan pembaruan sebelum menutup terminal lama.
+
 ## Mengatur peran
 
 Buka **Herdr → Ork → Monitor → Pengaturan tugas → Model agen → Atur model**. Untuk mengatur Claudia, klik **Pilih** di samping **Claudia**. Pilih **Provider**, **Model** dan **Reasoning**, lalu klik **Simpan**. Perubahan berlaku di semua proyek dalam satu lokasi data Ork. **Batal** membuang perubahan di formulir.
@@ -56,7 +64,7 @@ Pasang CLI pilihan dan masuk ke akun masing-masing. Jalankan `ork doctor` untuk 
 
 | Provider | Sumber pilihan | Cara Ork meneruskan pengaturan |
 |---|---|---|
-| Codex | Model `visibility=list` dan tingkat penalaran dari `$CODEX_HOME/models_cache.json` atau `~/.codex/models_cache.json`. Claudia memakai `model` dan `model_reasoning_effort` di `config.toml`, termasuk profil aktif. Worker mengutamakan [bawaan subagen](#bawaan-subagen-codex). | `--model` dan `-c model_reasoning_effort=...`. Jika penalaran bawaan tidak tersedia, Ork memakai bawaan model dari katalog. |
+| Codex | Model `visibility=list` dan tingkat penalaran dari `$CODEX_HOME/models_cache.json` atau `~/.codex/models_cache.json`. Claudia memakai `model` dan `model_reasoning_effort` di `config.toml`, termasuk profil aktif. Worker mengutamakan [bawaan subagen](#bawaan-subagen-codex). | `--model` dan [`--profile` sesuai tingkat penalaran](#profil-penalaran-saat-peluncuran). Jika penalaran bawaan tidak tersedia, Ork memakai bawaan model dari katalog. |
 | Claude Code | Alias `sonnet`, `opus`, `fable` dan `haiku`. Ork membaca alias dan penalaran yang dikenali dari pengaturan CLI lokal. Daftar alias tidak memastikan akses akun. | `--model` dan `--effort`. Haiku memakai penalaran bawaan. Ork meneruskan MCP sesi lewat `--mcp-config`. |
 | AGY | **Muat model AGY** atau **Segarkan model AGY** menjalankan `agy models` dan menyimpan daftar ID di Ork. Periksa halaman lain melalui **Berikutnya ›**. | `--model` dan `--effort`. Untuk ID yang berakhir dengan tingkat penalaran, misalnya `gemini-4-neon-high`, gunakan `high`. Untuk mengubah tingkat itu, pilih varian model lain. |
 
