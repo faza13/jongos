@@ -29,9 +29,9 @@ export function handoffView(t, view, task, active) {
   if (task.state !== "blocked" || !task.attempt_id) return box;
   box.child(section(t, "Serah terima"));
   if (active && task.report_id) return box.child(body(
-    "Buka Monitor → Worker aktif setelah agen siaga. " +
-    (task.job === "QA" ? "Pilih Lanjutkan QA untuk mengulang pemeriksaan atau Lepas sesi untuk serah terima."
-      : "Pilih Lepas sesi jika siap melakukan serah terima."), t.muted));
+    "Claudia memeriksa kendala dan dapat melanjutkan sesi ini. Periksa Inbox jika perlu keputusan. " +
+    (task.job === "QA" ? "Untuk pemulihan manual, buka Monitor → Worker aktif → Lanjutkan QA."
+      : "Untuk serah terima, buka Monitor → Worker aktif → Lepas sesi."), t.muted));
   if (active) return box.child(body("Sesi lama masih aktif. Periksa ork recover --preview. Jika sudah siaga dan aman ditutup, gunakan ork release " + task.attempt_id + ".", t.muted));
   const field = view.automation.next;
   const steps = field.value().trim();

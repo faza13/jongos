@@ -30,7 +30,7 @@ Untuk tugas yang saling bergantung dalam satu permintaan, Claudia memeriksa lapo
 
 Review sementara juga memungkinkan pengguna melepas sesi siaga ketika tugas tulis lain dalam permintaan yang sama masih antre. Ork mempertahankan hasil di salinan semula. Status tugas tetap `review` dan konfirmasi tes gabungan tetap wajib untuk beberapa tugas tulis.
 
-Untuk [QA dengan server sementara](qa-browser.md#menjalankan-server-untuk-salinan-gabungan), operator dapat menguji hasil tugas aktif bersama hasil tulis prasyarat yang terikat review dari proyek dan permintaan yang sama. Ork membuat salinan terpisah dan memeriksa ulang bukti prasyarat saat memeriksa kelulusan. Izin file worker tetap sama. Bila worker QA sudah melapor `BLOCKED`, [lanjutkan tugas di sesi aktif](recovery.md#melanjutkan-laporan-blocked-pada-sesi-qa-yang-sama) setelah memeriksa hasilnya.
+Untuk [QA dengan server sementara](qa-browser.md#menjalankan-server-untuk-salinan-gabungan), operator dapat menguji hasil tugas aktif bersama hasil tulis prasyarat yang terikat review dari proyek dan permintaan yang sama. Ork membuat salinan terpisah dan memeriksa ulang bukti prasyarat saat memeriksa kelulusan. Izin file worker tetap sama. Bila worker melapor `BLOCKED`, [Claudia memeriksa hasil dan melanjutkan sesi](recovery.md#pemulihan-worker-oleh-claudia) dengan izin semula. Ork memeriksa daftar file dan sidik isi laporan tulis baru sebelum membuka kembali salinan.
 
 ## Tugas tulis lama tanpa daftar file
 

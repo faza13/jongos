@@ -205,13 +205,20 @@ class Agent:
             )
             if outcome == "PASS":
                 require(self.s, t)
-                if t["mode"] == "write":
-                    from .folders import snapshot
+            if t["mode"] == "write" and outcome in ("PASS", "BLOCKED"):
+                from .folders import snapshot
 
-                    self.s.sql(
-                        "INSERT INTO metadata VALUES(?,?)",
-                        ("submitted:" + report_id, snapshot(Path(a["root"]))),
-                    )
+                try:
+                    digest = snapshot(Path(a["root"]))
+                except (OSError, ValueError):
+                    if outcome == "PASS":
+                        raise
+                    # Keep the report even if the inaccessible checkout is the blocker.
+                    digest = "unavailable"
+                self.s.sql(
+                    "INSERT INTO metadata VALUES(?,?)",
+                    ("submitted:" + report_id, digest),
+                )
             if t["mode"] == "read":
                 _require_read_report(report)
             elif outcome != "BLOCKED":
@@ -399,6 +406,11 @@ def cancel(s, task_id, revision):
         s.change(task_id, "cancelled", "Dibatalkan oleh pengguna")
         s.sql(
             "UPDATE decisions SET status='cancelled' WHERE task_id=? AND status='open'", (task_id,)
+        )
+        s.sql(
+            """UPDATE decisions SET status='cancelled' WHERE status='open' AND id IN
+               (SELECT decision_id FROM blocked_decisions WHERE attempt_id=?)""",
+            (t["attempt_id"],),
         )
         s.sql("UPDATE deliveries SET state='cancelled' WHERE target=?", (t["attempt_id"],))
     if t["attempt_id"] and s.one(

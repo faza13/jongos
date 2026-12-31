@@ -263,6 +263,213 @@ class Steering(Base):
             message="Ulangi QA pada build terbaru.",
         )
 
+    def block(self, rid="stuck"):
+        self.terminal.update(turn=2, status={"app": "codex", "state": "idle"})
+        self.agent.submit_report(
+            rid,
+            "BLOCKED",
+            "Riwayat kosong",
+            self.s.binding(self.sid)["base_sha"],
+            [],
+            [],
+            ["Butuh data uji"],
+            [],
+        )
+        return {
+            "task_id": self.tid,
+            "attempt_id": self.sid,
+            "report_id": rid,
+            "diagnosis": "Siapkan data lokal dan periksa dua kondisi.",
+        }
+
+    def ask_blocked(self, rid="stuck", **changes):
+        from tests.test_inbox import DECISION
+
+        return self.actions["request_decision"][1](
+            **{
+                **DECISION,
+                "blocked_report_id": rid,
+                "resume_options": ["1"],
+                **changes,
+            }
+        )["id"]
+
+    def test_coordinator_recovers_blocked_once_with_scope_and_history(self):
+        self.assertNotIn("resume_blocked", mcp.tools(self.s, self.sid))
+        resume = self.actions["resume_blocked"][1]
+        args = self.block()
+        before = self.agent.assignment()
+        with hc.worker_lock(self.s), self.assertRaises(ValueError):
+            resume(**args)
+        for change in ({"report_id": "stale"}, {"task_id": "other"}, {"diagnosis": " "}):
+            with self.assertRaises(ValueError):
+                resume(**(args | change))
+        with patch.dict(self.terminal, records={"dialog": {}}), self.assertRaises(ValueError):
+            resume(**args)
+        self.assertFalse(self.sends)
+        self.assertEqual(resume(**args)["state"], "sent")
+        self.assertEqual(resume(**args)["revision"], 2)
+        self.assertEqual(len(self.sends), 1)
+        self.assertNotIn(args["diagnosis"], self.sends[0])
+        after = self.agent.assignment()
+        self.assertIn(args["diagnosis"], after["brief"])
+        self.assertEqual(after["state"], "running")
+        for key in ("paths", "mode", "base_sha", "attempt_id", "task_id"):
+            self.assertEqual(before[key], after[key])
+        with self.assertRaises(ValueError):
+            self.submit("done")
+        self.agent.ack(2)
+        self.assertEqual(resume(**args)["state"], "acked")
+        self.assertEqual(self.actions["report"][1](self.tid, "stuck")["outcome"], "BLOCKED")
+        again = self.block("again")
+        with self.assertRaises(ValueError):
+            resume(**again)
+        self.assertEqual(self.s.task(self.tid)["state"], "blocked")
+
+    def test_blocked_decision_forwards_only_selected_plan_once(self):
+        from ork import inbox
+        from tests.test_inbox import DECISION
+
+        args = self.block()
+        did = self.ask_blocked()
+        self.assertEqual(self.ask_blocked(), did)
+        with self.assertRaises(ValueError):
+            self.ask_blocked(question="Pertanyaan lain?")
+        with self.assertRaises(ValueError):
+            self.actions["resume_blocked"][1](**args)
+        inbox.ask(self.s, did, 1, "Bagaimana hasilnya?")
+        self.actions["reply_decision"][1](
+            decision_id=did, revision=2, message="Dua kondisi teruji."
+        )
+        self.assertFalse(self.sends)
+        inbox.answer(self.s, did, 3, "1")
+        self.assertEqual(len(self.sends), 1)
+        thread = self.actions["decision_thread"][1](decision_id=did)
+        self.assertEqual(thread["blocked_report_id"], "stuck")
+        self.assertEqual(thread["recovery_state"], "queued")
+        brief = self.agent.assignment()["brief"]
+        self.assertIn(DECISION["options"][0]["explanation"], brief)
+        self.assertNotIn(DECISION["options"][1]["label"], brief)
+        self.assertNotIn(DECISION["options"][0]["label"], self.sends[0])
+        self.agent.ack(2)
+        for _ in range(2):
+            self.actions["ack_decision"][1](decision_id=did, revision=4)
+        self.assertEqual(len(self.sends), 1)
+        self.assertEqual(self.agent.assignment()["state"], "running")
+
+    def test_blocked_denial_prevents_implicit_resume_and_operator_race(self):
+        from ork import inbox
+
+        args = self.blocked_qa(["states.json"])
+        did = self.ask_blocked(args.report_id)
+        with self.assertRaises(ValueError):
+            cli.handle(self.s, args)
+        inbox.answer(self.s, did, 1, "2")
+        self.actions["ack_decision"][1](decision_id=did, revision=2)
+        with self.assertRaises(ValueError):
+            self.actions["resume_blocked"][1](
+                task_id=self.tid,
+                attempt_id=self.sid,
+                report_id=args.report_id,
+                diagnosis="Lanjutkan pengujian.",
+            )
+        self.assertFalse(self.sends)
+        self.assertEqual(self.s.task(self.tid)["state"], "blocked")
+
+    def test_custom_answer_waits_for_claudia_and_checks_current_revision(self):
+        from ork import inbox
+
+        self.setup_worker(self.task("read-only"))
+        self.block()
+        did = self.ask_blocked()
+        inbox.answer(self.s, did, 1, text="Periksa A13 di salinan baca.")
+        ack = self.actions["ack_decision"][1]
+        for params in ({"revision": 1, "custom_action": "resume"}, {"revision": 2}):
+            with self.assertRaises(ValueError):
+                ack(decision_id=did, **params)
+        self.assertFalse(self.sends)
+        ack(decision_id=did, revision=2, custom_action="resume")
+        self.assertIn("Periksa A13 di salinan baca.", self.agent.assignment()["brief"])
+        self.assertEqual(self.agent.assignment()["mode"], "read")
+        self.assertEqual(len(self.sends), 1)
+
+    def test_blocked_resume_retries_after_busy_terminal_without_second_answer(self):
+        from ork import inbox
+
+        self.block()
+        did = self.ask_blocked()
+        with patch.dict(self.terminal, records={"dialog": {}}):
+            inbox.answer(self.s, did, 1, "1")
+            self.assertFalse(self.sends)
+            self.assertEqual(
+                self.actions["decision_thread"][1](decision_id=did)["phase"], "decided"
+            )
+        self.actions["ack_decision"][1](decision_id=did, revision=2)
+        self.assertEqual(len(self.sends), 1)
+        self.assertEqual(self.agent.assignment()["revision"], 2)
+
+    def test_recovery_waits_for_idle_if_worker_starts_another_turn_during_delivery(self):
+        args = self.block()
+        self.response = {"started": False}
+        resume = self.actions["resume_blocked"][1]
+        self.assertEqual(resume(**args)["state"], "pending")
+        self.response = {"started": True}
+        with patch.dict(self.terminal["status"], state="working"):
+            self.assertFalse(hc.deliver(self.s, self.sid))
+        self.assertTrue(hc.deliver(self.s, self.sid))
+        self.assertEqual(resume(**args)["state"], "sent")
+        self.assertFalse(hc.deliver(self.s, self.sid))
+
+    def test_blocked_checkout_changed_after_report_rejects_same_paths(self):
+        args = self.blocked_qa(["states.json"])
+        (Path(self.terminal["cwd"]) / "states.json").write_text("[1]")
+        with self.assertRaisesRegex(ValueError, "Isi salinan"):
+            self.actions["resume_blocked"][1](
+                task_id=self.tid,
+                attempt_id=self.sid,
+                report_id=args.report_id,
+                diagnosis="Uji data awal dan akhir.",
+            )
+        self.assertEqual(self.s.task(self.tid)["state"], "blocked")
+        self.assertFalse(self.sends)
+
+    def test_blocked_choices_are_scoped_and_custom_pause_is_final(self):
+        from ork import inbox
+
+        self.block()
+        for bad in ([], ["0"], ["1", "1"], [1], ["3"]):
+            with self.assertRaises(ValueError):
+                self.ask_blocked(resume_options=bad)
+        with self.assertRaises(ValueError):
+            self.ask_blocked(qa_recheck_task_id=self.tid)
+        did = self.ask_blocked()
+        self.assertIsNone(hc.release_candidate(self.s, self.sid))
+        inbox.answer(self.s, did, 1, text="Tunda semua pengujian.")
+        ack = self.actions["ack_decision"][1]
+        ack(decision_id=did, revision=2, custom_action="hold")
+        ack(decision_id=did, revision=2, custom_action="resume")
+        self.assertEqual(
+            self.actions["decision_thread"][1](decision_id=did)["recovery_state"], "held"
+        )
+        self.assertFalse(self.sends)
+
+    def test_qa_inbox_continues_after_coordinator_restart_without_monitor(self):
+        from ork import inbox
+
+        args = self.blocked_qa(["states.json"])
+        did = self.ask_blocked(args.report_id, resume_options=["2"])
+        self.s.sql("UPDATE sessions SET active=0 WHERE task_id IS NULL")
+        self.assertEqual(inbox.answer(self.s, did, 1, "2")["recovery"]["state"], "sent")
+        with patch("ork.hc.launch", side_effect=lambda _s, a: a):
+            new_lead = hc.start(self.s, self.home, "")
+        actions = mcp.tools(self.s, new_lead["id"])
+        self.agent.ack(2)
+        receipt = actions["ack_decision"][1](decision_id=did, revision=2)
+        self.assertEqual(receipt["recovery"]["state"], "acked")
+        self.assertEqual(actions["decision_thread"][1](decision_id=did)["recovery_state"], "acked")
+        self.assertEqual(len(self.sends), 1)
+        self.assertEqual(self.s.task(self.tid)["state"], "running")
+
     def test_monitor_resume_qa_is_bound_to_report_turn_terminal_and_release_lock(self):
         args = self.blocked_qa(["states.json"])
         row = next(

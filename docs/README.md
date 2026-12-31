@@ -17,6 +17,7 @@ Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koo
 | Memeriksa plugin Codex dan akses aplikasi | [Konfigurasi per sesi](pstack.md#aplikasi-plugin-dan-server-mcp-codex) · [Hasil uji langsung](verification.md#inbox-kanban-dan-alat-codex-di-herdr) |
 | Bertanya kepada Claudia atau worker sebelum mengonfirmasi pekerjaan | [Diskusi dan keputusan di Inbox](panduan-penggunaan.md#membandingkan-pilihan-jawaban) · [Status percakapan](panduan-penggunaan.md#memeriksa-status-percakapan) · [CLI dan MCP](kolaborasi.md#keputusan-pengguna-di-inbox) |
 | Melihat agen di Explorer dan menyaring tugas di panel Ork | [Tampilan kedua sidebar](sidebar-ork.png) · [Filter Board dan riwayat](panduan-penggunaan.md#menyaring-tugas-dan-membaca-riwayat) · [Melipat bagian sidebar](panduan-penggunaan.md#melipat-bagian-sidebar) |
+| Memahami cara Claudia menangani laporan `BLOCKED` dan meneruskan pilihan Inbox | [Pemulihan worker oleh Claudia](recovery.md#pemulihan-worker-oleh-claudia) · [Keputusan untuk laporan terhambat](kolaborasi.md#keputusan-untuk-laporan-terhambat) |
 | Melanjutkan tugas terhambat dari salinan terakhir | [Serah terima tugas worker](serah-terima.md) |
 | Membuka tugas dari pemberitahuan di macOS | [Notifikasi tugas](notifikasi.md) |
 | Menjadwalkan audit dan laporan rutin | [Jadwal berkala](jadwal-berkala.md) |

@@ -2603,3 +2603,19 @@ test('Board distinguishes interrupted publication from cleanup after a decision'
   calls[2].result({decision:'recovered',committed:true})
   assert.equal(view.message,'Sisa cadangan dibersihkan.')
 })
+
+test('Blocked recovery shows the actual worker receipt and rejects stale choices', async () => {
+  const q = {...leadQuestion, blocked_report_id:'a13', resume_options:['1']}
+  const open = await createPanel('Inbox',{decisions:[q]})
+  assert.equal(canAnswer(open.view.data, {...q,blocked_report_id:'old'}, q.options[0]),false)
+  assert.equal(canAnswer(open.view.data, {...q,resume_options:['2']}, q.options[0]),false)
+  for (const [recovery_state,expected] of [
+    ['held','Tetap terhambat'], ['queued','Menunggu konfirmasi worker'], ['acked','Worker menerima arahan']
+  ]) {
+    const closed = {...q, status:'forwarded',phase:'resumed',answer:'1',recovery_state}
+    const {view,render} = await createPanel('Inbox',{decisions:[closed]})
+    view.sync=assert.fail
+    render()
+    assert.ok(texts.includes(expected),expected)
+  }
+})

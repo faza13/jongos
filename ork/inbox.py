@@ -24,7 +24,18 @@ def _decision_fields(values, limits, name):
     return result
 
 
-def request(s, sid, question, options, recommendation, *, qa_recheck_task_id=None, **details):
+def request(
+    s,
+    sid,
+    question,
+    options,
+    recommendation,
+    *,
+    qa_recheck_task_id=None,
+    blocked_report_id=None,
+    resume_options=None,
+    **details,
+):
     need(isinstance(options, list) and 2 <= len(options) <= 6, "Gunakan 2 sampai 6 opsi")
     if details:
         fields = _decision_fields({"question": question, **details}, DECISION_TEXT, "Keputusan")
@@ -45,11 +56,38 @@ def request(s, sid, question, options, recommendation, *, qa_recheck_task_id=Non
             for i, label in enumerate(options, 1)
         ]
     need(len({o["label"].casefold() for o in opts}) == len(opts), "Label opsi harus berbeda.")
+    if blocked_report_id is not None or resume_options is not None:
+        slug(blocked_report_id)
+        need(
+            details
+            and qa_recheck_task_id is None
+            and isinstance(resume_options, list)
+            and resume_options
+            and all(isinstance(x, str) for x in resume_options)
+            and len(set(resume_options)) == len(resume_options)
+            and set(resume_options) <= {o["id"] for o in opts},
+            "Isi resume_options dengan ID opsi yang melanjutkan laporan BLOCKED.",
+        )
+        resume_options = sorted(resume_options)
+        for option in opts:
+            action = "Lanjut otomatis" if option["id"] in resume_options else "Tetap terhambat"
+            option["explanation"] = f"{action} · {blocked_report_id}. " + option["explanation"]
     fields["options"] = encode(opts)
     fields["recommendation"] = recommendation
     with s.tx():
         a = s.binding(sid)
         tid = a["task_id"]
+        if blocked_report_id:
+            need(not tid, "Hanya Claudia bisa mengaitkan laporan BLOCKED.")
+            target = s.one(
+                """SELECT a.id FROM reports r JOIN sessions a ON a.id=r.attempt_id
+                   JOIN tasks t ON t.id=a.task_id AND t.attempt_id=a.id
+                   WHERE r.id=? AND t.state='blocked' AND a.active AND a.registered
+                   AND json_extract(r.body,'$.outcome')='BLOCKED'""",
+                blocked_report_id,
+                optional=True,
+            )
+            need(target, "Laporan BLOCKED atau sesi sudah berubah.")
         if qa_recheck_task_id is not None:
             slug(qa_recheck_task_id)
             need(not tid or qa_recheck_task_id == tid, "Pilih tugas sendiri.")
@@ -63,20 +101,34 @@ def request(s, sid, question, options, recommendation, *, qa_recheck_task_id=Non
                 a["ack"] == a["brief_rev"], "Baca assignment dan ack revisi terbaru terlebih dulu."
             )
         pending = s.rows(
-            """SELECT d.*, x.context, x.recommendation_reason, x.impact, q.value qa_recheck_task_id
+            """SELECT d.*, x.context, x.recommendation_reason, x.impact, q.value qa_recheck_task_id,
+                      b.report_id AS blocked_report_id
                FROM decisions d LEFT JOIN decision_details x ON x.decision_id=d.id
+               LEFT JOIN blocked_decisions b ON b.decision_id=d.id
                LEFT JOIN metadata q ON q.key='qa_recheck:' || d.id
                WHERE d.attempt_id=? AND d.status='open'""",
             sid,
         )
         for d in pending:
-            if d["qa_recheck_task_id"] == qa_recheck_task_id and all(
-                d[key] == value for key, value in fields.items()
+            if (
+                d["blocked_report_id"] == blocked_report_id
+                and d["qa_recheck_task_id"] == qa_recheck_task_id
+                and all(d[key] == value for key, value in fields.items())
             ):
                 return {"id": d["id"], "status": "open"}
         if tid:
             need(not pending, "Masih ada pertanyaan terbuka. Gunakan thread yang sama.")
             need(task["state"] == "running", "Tunggu keputusan akhir dan ack revisi baru.")
+        if blocked_report_id:
+            need(
+                not s.one(
+                    """SELECT 1 FROM blocked_decisions b JOIN decisions d ON d.id=b.decision_id
+                   WHERE b.report_id=? AND d.status IN ('open','answered')""",
+                    blocked_report_id,
+                    optional=True,
+                ),
+                "Ikuti keputusan Inbox yang masih menunggu untuk laporan ini.",
+            )
         if qa_recheck_task_id is not None:
             from . import verify
 
@@ -93,6 +145,11 @@ def request(s, sid, question, options, recommendation, *, qa_recheck_task_id=Non
             s.sql(
                 "INSERT INTO metadata(key,value) VALUES(?,?)",
                 ("qa_recheck:" + did, qa_recheck_task_id),
+            )
+        if blocked_report_id:
+            s.sql(
+                "INSERT INTO blocked_decisions VALUES(?,?,?,?)",
+                (did, blocked_report_id, target["id"], encode(resume_options)),
             )
         if details:
             s.sql(
@@ -125,7 +182,12 @@ def decisions(s, *, did=None, owner=None):
     # Keep each question, revision and ordered messages in one SQLite read snapshot.
     rows = s.rows(
         """SELECT d.*, x.context, x.recommendation_reason, x.impact, t.project,
-            q.value qa_recheck_task_id,
+            q.value qa_recheck_task_id, b.report_id blocked_report_id, b.resume_options,
+            CASE WHEN b.decision_id IS NOT NULL THEN
+              CASE WHEN w.ack>=o.brief_rev THEN 'acked'
+                   WHEN o.brief_rev IS NOT NULL THEN 'queued'
+                   WHEN d.status='forwarded' THEN 'held' END
+            END recovery_state,
             a.display_name AS owner_name, a.ack, coalesce(o.brief_rev,a.brief_rev) AS decision_revision,
             o.custom_answer, (SELECT json_group_array(json_object(
               'id',m.id,'role',m.role,'body',m.body,'at',m.at))
@@ -135,6 +197,8 @@ def decisions(s, *, did=None, owner=None):
            LEFT JOIN decision_details x ON x.decision_id=d.id
            LEFT JOIN metadata q ON q.key='qa_recheck:' || d.id
            LEFT JOIN decision_outcomes o ON o.decision_id=d.id
+           LEFT JOIN blocked_decisions b ON b.decision_id=d.id
+           LEFT JOIN sessions w ON w.id=b.attempt_id
            WHERE (? IS NULL OR d.id=?) AND (? IS NULL OR d.attempt_id=?)
            AND (? IS NOT NULL OR d.status='open' OR d.id IN (
               SELECT id FROM decisions WHERE status!='open' ORDER BY rowid DESC LIMIT 200))
@@ -146,6 +210,10 @@ def decisions(s, *, did=None, owner=None):
         did,
     )
     for row in rows:
+        if row["blocked_report_id"]:
+            row["resume_options"] = json.loads(row["resume_options"])
+        else:
+            del row["blocked_report_id"], row["resume_options"], row["recovery_state"]
         row["options"] = json.loads(row["options"])
         row["messages"] = json.loads(row["messages"])
         row["owner_role"] = "worker" if row["task_id"] else "coordinator"
@@ -254,6 +322,48 @@ def _forward(s, d, selected, custom):
     return {"event_id": event, "revision": revision}
 
 
+def _resume_answer(s, did, *, custom_action=None):
+    """Replay only the saved choice. The report identifies one exact worker attempt."""
+    from .steering import resume_blocked
+
+    row = s.one(
+        """SELECT b.*,a.task_id,a.active,d.question,d.options,d.answer,o.custom_answer,o.brief_rev,
+                  t.attempt_id AS current_attempt,t.state
+           FROM blocked_decisions b JOIN sessions a ON a.id=b.attempt_id
+           JOIN tasks t ON t.id=a.task_id
+           JOIN decisions d ON d.id=b.decision_id JOIN decision_outcomes o ON o.decision_id=d.id
+           WHERE b.decision_id=? AND d.status='answered'""",
+        did,
+        optional=True,
+    )
+    if not row:
+        return None
+    if row["brief_rev"] is None and (
+        not row["active"]
+        or row["attempt_id"] != row["current_attempt"]
+        or row["state"] != "blocked"
+    ):
+        return {"state": "unavailable", "report_id": row["report_id"]}
+    if row["custom_answer"]:
+        need(
+            custom_action in ("resume", "hold"),
+            "Baca jawaban sendiri. Isi custom_action=resume untuk melanjutkan atau hold untuk menunda.",
+        )
+        if custom_action == "hold":
+            need(row["brief_rev"] is None, "Keputusan sudah diteruskan ke worker.")
+            return {"state": "held"}
+        selected = row["custom_answer"]
+    else:
+        if row["answer"] not in json.loads(row["resume_options"]):
+            return {"state": "held"}
+        option = next(o for o in json.loads(row["options"]) if o["id"] == row["answer"])
+        selected = option["label"] + " — " + option["explanation"]
+    message = f"Pertanyaan: {row['question']}\nKeputusan pengguna: {selected}"
+    return resume_blocked(
+        s, None, row["task_id"], row["attempt_id"], row["report_id"], message, decision_id=did
+    )
+
+
 def answer(s, did, revision, option=None, *, text=None):
     need((option is None) != (text is None), "Pilih satu opsi atau tulis jawaban sendiri.")
     custom = clean(text, 2000) if text is not None else None
@@ -280,13 +390,23 @@ def answer(s, did, revision, option=None, *, text=None):
         else:
             event = s.event(None, "decision_confirm", did, "lead")
             s.sql("INSERT INTO decision_outcomes VALUES(?,?,?,NULL)", (did, custom, event))
-    return {
+    result = {
         "id": did,
         "answer": option,
         "custom_answer": custom,
         "event_id": event,
         "revision": revision + 1,
     }
+    if not d["task_id"] and option is not None:
+        # Never roll back a confirmed answer on a transient terminal error. The durable
+        # decision_confirm delivery gives Claudia the same idempotent retry on ACK.
+        try:
+            recovery = _resume_answer(s, did)
+            if recovery:
+                result["recovery"] = recovery
+        except (ValueError, OSError, subprocess.SubprocessError, sqlite3.Error):
+            result["notice"] = "Jawaban tersimpan. Claudia akan memeriksa ulang sesi worker."
+    return result
 
 
 def follow_up(s, task_id, attempt_id, decision_id):
@@ -313,7 +433,12 @@ def follow_up(s, task_id, attempt_id, decision_id):
         return _forward(s, d, selected, None)
 
 
-def acknowledge(s, sid, decision_id, revision):
+def acknowledge(s, sid, decision_id, revision, *, custom_action=None):
+    current = thread(s, sid, decision_id)
+    recovery = None
+    if current.get("blocked_report_id") and current["status"] == "answered":
+        need(type(revision) is int and current["revision"] == revision, "Revisi sudah berubah.")
+        recovery = _resume_answer(s, decision_id, custom_action=custom_action)
     with s.tx():
         need(not s.binding(sid)["task_id"], "Hanya koordinator dapat menerima keputusan ini.")
         d = s.one(
@@ -336,7 +461,10 @@ def acknowledge(s, sid, decision_id, revision):
                 (sid, d["event_id"]),
             )
             s.event(None, "decision_ack", decision_id)
-    return {"id": decision_id, "phase": "resumed"}
+    result = {"id": decision_id, "phase": "resumed"}
+    if recovery:
+        result["recovery"] = recovery
+    return result
 
 
 def notify(s, result):

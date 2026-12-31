@@ -107,6 +107,8 @@ Jika ingin memakai lagi terminal worker yang sudah selesai, minta Claudia memper
 
 ### Penilaian Claudia saat worker macet
 
+Jika ada laporan `BLOCKED` pada tugas aktif, Claudia [memeriksa penyebab dan melanjutkan sesi](recovery.md#pemulihan-worker-oleh-claudia) bila memungkinkan. Selama keputusan pemulihan masih menunggu jawaban atau pengakuan Claudia, Monitor menahan pelepasan sesi terkait.
+
 Claudia boleh melepas satu worker Codex yang tertinggal tanpa meminta persetujuan lagi, termasuk ketika **Lepas otomatis** nonaktif. Keputusan ini dilakukan saat Claudia menangani pekerjaan. Pemeriksaan berkala tetap hanya menutup sesi hidup pada tugas `done`, `failed` dan `cancelled` bila opsi otomatis aktif.
 
 Contoh permintaan kepada Claudia

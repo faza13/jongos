@@ -55,6 +55,11 @@ def _extensions(s):
         decision_id TEXT PRIMARY KEY REFERENCES decisions, custom_answer TEXT,
         event_id INTEGER UNIQUE NOT NULL REFERENCES events, brief_rev INTEGER)""")
     s.sql("CREATE INDEX IF NOT EXISTS decision_owner ON decisions(attempt_id,status)")
+    s.sql("""CREATE TABLE IF NOT EXISTS blocked_decisions(
+        decision_id TEXT PRIMARY KEY REFERENCES decisions,
+        report_id TEXT NOT NULL REFERENCES reports, attempt_id TEXT NOT NULL REFERENCES sessions,
+        resume_options TEXT NOT NULL)""")
+    s.sql("CREATE INDEX IF NOT EXISTS blocked_report ON blocked_decisions(report_id)")
     s.sql("""CREATE TABLE IF NOT EXISTS project_notes(
         id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects,
         kind TEXT NOT NULL, text TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1,

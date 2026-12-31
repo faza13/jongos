@@ -62,6 +62,9 @@ const validId = v => Number.isSafeInteger(v) || (typeof v === "string" && v.trim
 const validReport = r => !r || (records(r.evidence) && records(r.checks) && Array.isArray(r.gaps));
 const optionalText = value => value == null || typeof value === "string";
 const validDecision = q => validId(q.id) && Number.isSafeInteger(q.revision) && text(q.question) &&
+  (q.blocked_report_id == null || typeof q.blocked_report_id === "string" && validId(q.blocked_report_id) &&
+    Array.isArray(q.resume_options) && q.resume_options.every(id => typeof id === "string" && validId(id))) &&
+  (q.recovery_state == null || ["queued", "acked", "held"].includes(q.recovery_state)) &&
   (q.qa_recheck_task_id == null || typeof q.qa_recheck_task_id === "string" && validId(q.qa_recheck_task_id)) &&
   [q.context, q.recommendation, q.recommendation_reason, q.impact,
     q.owner_name, q.project, q.custom_answer].every(optionalText) &&
@@ -159,7 +162,7 @@ export function workerRefreshKey(d, w) {
 
 export function decisionKey(q) {
   return JSON.stringify([q.id, q.revision, q.status, q.task_id, q.attempt_id, q.owner_role,
-    q.owner_name, q.project, q.qa_recheck_task_id, q.phase, q.context, q.question, q.recommendation,
+    q.owner_name, q.project, q.qa_recheck_task_id, q.blocked_report_id, q.resume_options, q.phase, q.context, q.question, q.recommendation,
     q.recommendation_reason, q.impact, q.options, q.messages]);
 }
 

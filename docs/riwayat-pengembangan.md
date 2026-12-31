@@ -6,6 +6,16 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Pemulihan worker terhambat oleh Claudia
+
+Sebelumnya tombol manual QA mengulang instruksi awal meski pengguna sudah menyetujui langkah berbeda di Inbox. Sekarang [Claudia memeriksa laporan dan mengirim diagnosis](recovery.md#pemulihan-worker-oleh-claudia) untuk tugas baca atau tulis dalam cakupan semula. [Keputusan yang dikaitkan dengan laporan](kolaborasi.md#keputusan-untuk-laporan-terhambat) meneruskan opsi lanjut ke sesi yang tepat. Inbox membedakan arahan tercatat, tanda terima worker dan keputusan menunda. Pemulihan mempertahankan laporan lama, izin dan syarat pengujian. Ork mencatat sidik isi salinan pada laporan tulis terhambat yang dapat dibaca.
+
+**Simulasi lokal.** Jalankan `python3 -B -m unittest tests.test_steer tests.test_thread_delivery tests.test_decision_threads` dan `node --test tests/panel.mjs`. Tes menggunakan basis data sementara dan simulasi terminal untuk memeriksa diagnosis, keputusan, penundaan, perubahan isi berkas, pergantian Claudia serta pengiriman tanpa revisi ganda. Periksa mod dengan `herdr-app check herdr/mods/ork-codex`.
+
+**Hasil verifikasi.** Sebanyak 684 tes Python dalam 69 modul dan 98 tes panel lulus. Pemeriksaan mod juga lulus. Pada uji terisolasi dengan proses MCP dan CLI terpisah serta terminal simulasi, satu jawaban Inbox menghasilkan satu pengiriman ke worker meski Claudia mengakui keputusan sesudah worker menerima arahan.
+
+**Sesi lokal.** Claudia dimuat ulang saat siaga. ID percakapan dan awalan log tetap sama, MCP terdaftar dan `runtime_current=true`. Kedua worker tetap memakai sesi dan revisi semula saat pembaruan. Pengujian tidak membuat hambatan buatan atau menjawab keputusan atas nama pengguna di sesi harian.
+
 ### Pelepasan worker macet berdasarkan penilaian Claudia
 
 Sebelumnya Monitor menyembunyikan pilihan pelepasan untuk laporan terhambat. Claudia hanya bisa mengusulkan pelepasan manual. Akibatnya, worker yang sudah siaga bisa terus memakai slot ketika status tugas belum final.

@@ -123,12 +123,38 @@ def tools(s, sid):
         "recommendation": {**STR, "pattern": "^[1-6]$"},
     }
 
-    def request_decision(*, qa_recheck_task_id=None, **payload):
+    recovery_fields = (
+        {}
+        if a["task_id"]
+        else {
+            "blocked_report_id": {
+                **STR,
+                "description": "Active BLOCKED report requiring a user choice.",
+            },
+            "resume_options": {
+                **ARR,
+                "minItems": 1,
+                "uniqueItems": True,
+                "description": "Option IDs that continue this report automatically. Omit hold/stop choices.",
+            },
+        }
+    )
+
+    def request_decision(
+        *, qa_recheck_task_id=None, blocked_report_id=None, resume_options=None, **payload
+    ):
         need(
             payload.keys() == decision_fields.keys(),
             f"request_decision harus berisi tepat {', '.join(decision_fields)}.",
         )
-        return inbox.request(s, sid, **payload, qa_recheck_task_id=qa_recheck_task_id)
+        return inbox.request(
+            s,
+            sid,
+            **payload,
+            qa_recheck_task_id=qa_recheck_task_id,
+            blocked_report_id=blocked_report_id,
+            resume_options=resume_options,
+        )
 
     add(
         "request_decision",
@@ -139,13 +165,14 @@ def tools(s, sid):
         request_decision,
         {
             **decision_fields,
+            **recovery_fields,
             "qa_recheck_task_id": {
                 **STR,
                 "description": "Required only for deciding whether to repeat or complete a "
                 "task's planned checks. Workers use their own task ID. Omit for other decisions.",
             },
         },
-        ("qa_recheck_task_id",),
+        ("qa_recheck_task_id", *recovery_fields),
     )
     add(
         "decision_thread",
@@ -246,12 +273,31 @@ def tools(s, sid):
     add(
         "ack_decision",
         "Only after the USER confirmed your coordinator decision in Inbox, "
-        "read decision_thread, acknowledge its revision and resume the agreed work. Never grants access.",
+        "read decision_thread, acknowledge its revision and resume the agreed work. "
+        "For blocked_report_id this resumes the selected plan once. For a custom_answer on "
+        "that report, set custom_action=resume only if the answer directs continuation, else hold.",
         lambda **kw: inbox.acknowledge(s, sid, **kw),
-        {"decision_id": STR, "revision": INT},
+        {
+            "decision_id": STR,
+            "revision": INT,
+            "custom_action": {"type": "string", "enum": ["resume", "hold"]},
+        },
+        ("custom_action",),
     )
     from . import reviews
-    from .steering import steer
+    from .steering import resume_blocked, steer
+
+    add(
+        "resume_blocked",
+        "After reviewing a BLOCKED report, give the same worker an evidence-based diagnosis, "
+        "next step and verification within scope. No user click required. For a genuine user "
+        "choice use request_decision with blocked_report_id and resume_options instead. "
+        "Replay identical arguments to check receipt. Only acked confirms receipt.",
+        lambda task_id, attempt_id, report_id, diagnosis: resume_blocked(
+            s, sid, task_id, attempt_id, report_id, diagnosis
+        ),
+        {"task_id": STR, "attempt_id": STR, "report_id": STR, **text_fields({"diagnosis": 2000})},
+    )
 
     def project_graph(projects, endpoint=None, offset=0):
         from .graph import inspect_projects
@@ -731,7 +777,7 @@ def serve(s, sid):
                         if s.one(
                             """SELECT 1 FROM deliveries d JOIN events e ON e.id=d.event_id
                                     WHERE d.target=? AND d.state IN ('pending','inbox_pending')
-                                    AND e.kind IN ('decision_ask','follow_up')""",
+                                    AND e.kind IN ('decision_ask','follow_up','steer')""",
                             sid,
                             optional=True,
                         ):

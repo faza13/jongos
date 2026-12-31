@@ -498,6 +498,8 @@ def _release_candidates(s, sid, *, automatic):
             AND (a.ack=a.brief_rev OR (t.state='starting' AND a.ack=0 AND a.brief_rev=1))
             AND NOT EXISTS (SELECT 1 FROM decisions d JOIN metadata m ON m.key='qa_recheck:'||d.id
                             WHERE m.value=t.id AND d.status IN ('open','answered'))
+            AND NOT EXISTS (SELECT 1 FROM blocked_decisions b JOIN decisions d ON d.id=b.decision_id
+                            WHERE b.attempt_id=a.id AND d.status IN ('open','answered'))
             AND NOT EXISTS (SELECT 1 FROM verification_runs v WHERE v.task_id=t.id
                             AND json_extract(v.body,'$.state')='RUNNING')
         """
@@ -721,7 +723,9 @@ def retire(s, session, *, missing=False, automatic=False, reason=None):
             return True
         s.sql("UPDATE deliveries SET state='cancelled' WHERE target=? AND state!='acked'", (sid,))
         s.sql(
-            "UPDATE decisions SET status='cancelled' WHERE attempt_id=? AND status='open'", (sid,)
+            """UPDATE decisions SET status='cancelled' WHERE status='open' AND
+               (attempt_id=? OR id IN (SELECT decision_id FROM blocked_decisions WHERE attempt_id=?))""",
+            (sid, sid),
         )
         if s.task(tid)["state"] not in (*_FINAL_STATES, "review", "blocked"):
             summary = (
@@ -905,6 +909,8 @@ def _decision_prompt(s, a, event):
             prefix + f"Baca ork.decision_thread(decision_id={did}). "
             "Jika keputusan final belum ditindaklanjuti, panggil "
             "ork.ack_decision(decision_id, revision) dengan revisi terbaru. "
+            "Untuk blocked_report_id, periksa recovery dari hasilnya. Khusus jawaban sendiri, "
+            "sertakan custom_action=resume jika diminta lanjut, atau hold jika ditunda. "
             "Setelah berhasil, lanjutkan pekerjaan sesuai keputusan dalam cakupan semula."
         )
     if not tid or row["status"] != "forwarded" or a["ack"] >= a["brief_rev"]:
@@ -934,7 +940,9 @@ def deliver(s, sid):
         return False
     d = active(s, a)
     steering = s.one(
-        "SELECT revision FROM steering WHERE event_id=? AND attempt_id=?",
+        """SELECT st.revision,json_extract(c.detail,'$.recovery') AS recovery
+           FROM steering st LEFT JOIN event_context c ON c.event_id=st.event_id
+           WHERE st.event_id=? AND st.attempt_id=?""",
         pending["event_id"],
         sid,
         optional=True,
@@ -942,7 +950,10 @@ def deliver(s, sid):
     discussion = a["task_id"] and s.one(
         "SELECT request_id FROM messages WHERE event_id=?", pending["event_id"], optional=True
     )
-    working = bool((steering or discussion) and d["status"]["state"] == "working")
+    working = bool(
+        (discussion or (steering and not steering["recovery"]))
+        and d["status"]["state"] == "working"
+    )
     if (
         not a["registered"]
         or (not working and d["status"]["state"] not in ("idle", "done"))
@@ -1010,6 +1021,14 @@ def deliver(s, sid):
             else "next_events and status, then process pending events."
         )
     )
+    if pending["kind"] == "blocked" and not a["task_id"]:
+        text = (
+            f"ORK event {pending['event_id']} (blocked). Baca next_events dan status. "
+            "Cocokkan laporan aktif dan linimasa. Diagnosis penyebab, lalu gunakan "
+            "resume_blocked untuk langkah teknis dalam cakupan. Bila perlu keputusan pengguna, "
+            "hubungkan request_decision dengan blocked_report_id dan resume_options. "
+            "Jangan mengulang instruksi lama atau meminta klik Monitor."
+        )
     if discussion:
         text = (
             f"ORK event {pending['event_id']} (message). Baca ork.messages "

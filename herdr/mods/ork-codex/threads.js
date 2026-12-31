@@ -122,7 +122,9 @@ export function decisionView(view, t, q, footer = null) {
   const project = q.project || task?.project;
   const recommended = q.options.find(o => o.id === q.recommendation ||
     (q.context == null && o.label === q.recommendation));
-  const phase = q.phase === "waiting_user" ? "Menunggu jawabanmu" : label(q.phase || q.status);
+  const recovery = {held: "Tetap terhambat", queued: "Menunggu konfirmasi worker", acked: "Worker menerima arahan"};
+  const phase = recovery[q.recovery_state] ||
+    (q.phase === "waiting_user" ? "Menunggu jawabanmu" : label(q.phase || q.status));
   const box = (view.detail ? card(t) : col().max_w(730)).gap(8)
     .child(row().child(line(title, t.muted, 11).flex_1().tooltip(String(title)))
       .child(line("r" + q.revision, t.muted, 11)))

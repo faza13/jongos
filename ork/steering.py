@@ -1,5 +1,6 @@
 """Add guidance to the same worker without changing its assignment scope."""
 
+import hashlib
 import json
 import sqlite3
 import subprocess
@@ -65,24 +66,46 @@ def _check_checkout(s, task, a, report_id):
     return diff["changed_files"]
 
 
-def _reopen(s, task, a, report_id, *, resume_qa=False):
+def _reopen(s, task, a, report_id, *, blocked=False, decision_id=None):
     """Detach only the exact current report. The steer event keeps its audit link."""
     tid = task["id"]
     row = s.one(
         "SELECT body FROM reports WHERE id=? AND attempt_id=?", report_id, a["id"], optional=True
     )
     need(
-        row and task["state"] == ("blocked" if resume_qa else "review"),
+        row and task["state"] == ("blocked" if blocked else "review"),
         "Laporan berubah. Periksa status dan report_id terbaru.",
     )
-    if resume_qa:
+    if blocked:
         report = json.loads(row["body"])
         need(
-            task["job"] == "QA"
-            and report["outcome"] == "BLOCKED"
+            report["outcome"] == "BLOCKED"
             and report["report_id"] == report_id
             and report["base_sha"] == a["base_sha"],
-            "Pilih laporan BLOCKED worker QA pada basis yang sama.",
+            "Pilih laporan BLOCKED pada basis yang sama.",
+        )
+        link = s.one(
+            """SELECT b.decision_id,d.status FROM blocked_decisions b JOIN decisions d ON d.id=b.decision_id
+               WHERE b.report_id=? AND d.status!='cancelled' ORDER BY d.rowid DESC LIMIT 1""",
+            report_id,
+            optional=True,
+        )
+        need(
+            (link and link["decision_id"]) == decision_id
+            and (not link or link["status"] == "answered"),
+            "Laporan terikat keputusan Inbox. Ikuti pilihan terbaru pengguna.",
+        )
+        need(
+            not s.one(
+                """SELECT 1 FROM decisions d LEFT JOIN metadata m ON m.key='qa_recheck:'||d.id
+                   WHERE (d.attempt_id=? OR m.value=?) AND d.status IN ('open','answered')
+                   UNION ALL SELECT 1 FROM deliveries WHERE target=? AND state NOT IN ('acked','cancelled')""",
+                a["id"],
+                tid,
+                a["id"],
+                optional=True,
+            ),
+            "Tunggu keputusan atau pesan sebelumnya selesai.",
         )
     need(
         not s.one(
@@ -131,7 +154,7 @@ def _reopen(s, task, a, report_id, *, resume_qa=False):
         )
     dependencies.dependency_results(s, task)
     changed = _check_checkout(s, task, a, report_id)
-    if resume_qa:
+    if blocked:
         need(
             sorted(changed) == sorted(report["changed_files"]),
             "Daftar file berubah sejak laporan BLOCKED.",
@@ -144,10 +167,29 @@ def steer(s, sid, task_id, attempt_id, message_id, message, report_id=None):
     return _send(s, sid, task_id, attempt_id, message_id, message, report_id)
 
 
+def resume_blocked(s, sid, task_id, attempt_id, report_id, diagnosis, *, decision_id=None):
+    """One revision per report, whether delivered immediately or after an Inbox receipt."""
+    if decision_id is None:
+        need(sid and not s.binding(sid)["task_id"], "Hanya Claudia dapat memulihkan worker.")
+    key = "blocked-" + hashlib.sha256(slug(report_id).encode()).hexdigest()[:20]
+    with hc.worker_lock(s):
+        return _send(
+            s,
+            sid,
+            task_id,
+            attempt_id,
+            key,
+            diagnosis,
+            report_id,
+            recovery=True,
+            decision_id=decision_id,
+        )
+
+
 def resume_qa(
     s, task_id, report_id, message_id, message, *, expected_target=None, expected_turn=None
 ):
-    """Operator only. Do not expose this path through the coordinator's MCP tool."""
+    """Manual QA fallback with the Monitor's terminal and turn checks."""
     # Never reopen a report while the same idle worker is being closed or refreshed.
     with hc.worker_lock(s):
         task = s.task(slug(task_id))
@@ -169,13 +211,25 @@ def resume_qa(
         )
 
 
-def _send(s, sid, task_id, attempt_id, message_id, message, report_id, *, expected_turn=None):
+def _send(
+    s,
+    sid,
+    task_id,
+    attempt_id,
+    message_id,
+    message,
+    report_id,
+    *,
+    expected_turn=None,
+    recovery=False,
+    decision_id=None,
+):
     """Persist once. A transport receipt is not an acknowledgement by the worker."""
     clean(slug(message_id), 80)
     if report_id is not None:
         slug(report_id)
-    message = clean(message, 2000)
-    operator = sid is None
+    message = clean(message, 3000 if decision_id else 2000)
+    operator = sid is None and not recovery
     snapshot = None
     if not s.one(
         "SELECT 1 FROM steering WHERE attempt_id=? AND message_id=?",
@@ -189,6 +243,12 @@ def _send(s, sid, task_id, attempt_id, message_id, message, report_id, *, expect
             "Periksa worker dan ID tugas.",
         )
         terminal = hc.active(s, snapshot)
+        if recovery:
+            turn = hc.idle_turn(terminal)
+            need(
+                turn and hc.idle_turn(hc.active(s, snapshot)) == turn,
+                "Tunggu worker siaga pada giliran yang sama lalu ulangi pemulihan.",
+            )
         if expected_turn is not None:
             need(hc.idle_turn(terminal) == expected_turn, "Giliran QA berubah. Segarkan Monitor.")
         need(
@@ -197,10 +257,12 @@ def _send(s, sid, task_id, attempt_id, message_id, message, report_id, *, expect
             "Worker sedang menunggu input atau belum siap.",
         )
     with s.tx():
-        if not operator:
+        if sid is not None:
             need(not s.binding(sid)["task_id"], "Hanya koordinator boleh meneruskan pesan.")
         old = s.one(
-            """SELECT st.message, json_extract(c.detail,'$.resume_qa') AS resume_qa
+            """SELECT st.message, json_extract(c.detail,'$.resume_qa') AS resume_qa,
+                      json_extract(c.detail,'$.recovery') AS recovery,
+                      json_extract(c.detail,'$.decision_id') AS decision_id
                FROM steering st LEFT JOIN event_context c ON c.event_id=st.event_id
                WHERE st.attempt_id=? AND st.message_id=?""",
             attempt_id,
@@ -213,7 +275,9 @@ def _send(s, sid, task_id, attempt_id, message_id, message, report_id, *, expect
                 row["task_id"] == task_id
                 and old["message"] == message
                 and row["report_id"] == report_id
-                and bool(old["resume_qa"]) == operator,
+                and bool(old["resume_qa"]) == operator
+                and bool(old["recovery"]) == recovery
+                and old["decision_id"] == decision_id,
                 "ID pesan sudah digunakan untuk instruksi lain.",
             )
             return row
@@ -229,12 +293,25 @@ def _send(s, sid, task_id, attempt_id, message_id, message, report_id, *, expect
         need(a == snapshot, "Sesi atau revisi berubah. Periksa status worker.")
         need(hc.pending_refresh(s, attempt_id) is None, "Tunggu pembaruan sesi worker selesai.")
         if report_id is not None:
-            _reopen(s, task, a, report_id, resume_qa=operator)
+            if recovery and not decision_id:
+                need(
+                    not s.one(
+                        """SELECT 1 FROM steering st JOIN event_context c ON c.event_id=st.event_id
+                       WHERE st.attempt_id=? AND st.message=? AND json_extract(c.detail,'$.recovery')=1""",
+                        attempt_id,
+                        message,
+                        optional=True,
+                    ),
+                    "Diagnosis sudah dicoba. Periksa bukti terbaru dan tentukan langkah berbeda.",
+                )
+            _reopen(s, task, a, report_id, blocked=operator or recovery, decision_id=decision_id)
         else:
             need(task["state"] != "review", "Untuk revisi saat review, sertakan report_id terbaru.")
             need(task["state"] == "running", "Worker tidak sedang mengerjakan tugas.")
         revision = a["brief_rev"] + 1
         source = "operator QA" if operator else "pengguna melalui Claudia"
+        if recovery:
+            source = f"keputusan Inbox {decision_id}" if decision_id else "pemulihan Claudia"
         brief = a["brief"] + f"\n\nArahan {source} (revisi {revision}, {message_id})\n" + message
         if report_id:
             brief += (
@@ -246,6 +323,16 @@ def _send(s, sid, task_id, attempt_id, message_id, message, report_id, *, expect
         summary = f"{a['display_name']} · {message_id} · revisi {revision}"
         if report_id:
             detail = {"report_id": report_id}
+            if recovery:
+                detail["recovery"] = True
+                summary += " · pemulihan Claudia"
+                if decision_id:
+                    detail["decision_id"] = decision_id
+                    summary += " · " + decision_id
+                    s.sql(
+                        "UPDATE decision_outcomes SET brief_rev=? WHERE decision_id=?",
+                        (revision, decision_id),
+                    )
             if operator:
                 detail["resume_qa"] = True
             eid = s.change(

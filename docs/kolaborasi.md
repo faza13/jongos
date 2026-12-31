@@ -83,6 +83,14 @@ Pesan diskusi dan jawaban sendiri dibatasi 2.000 karakter. Jangan memasukkan rah
 
 Konfirmasi berlaku untuk pekerjaan dalam cakupan yang sudah diberikan. Untuk permintaan perubahan Git, Claudia [membuka PR atau MR](pengiriman-git.md) setelah review akhir tanpa konfirmasi tambahan di Inbox. Izin Codex, tes gabungan dan penerapan ke sumber tetap mengikuti jalurnya masing-masing. Lihat [pemulihan pengiriman](recovery.md#pesan-dan-pembatalan) bila agen belum menerima pesan.
 
+### Keputusan untuk laporan terhambat
+
+Jika perlu keputusanmu untuk [melanjutkan worker](recovery.md#pemulihan-worker-oleh-claudia), Claudia menambahkan `blocked_report_id` dan `resume_options` pada `request_decision`. Misalnya, untuk laporan `riwayat-01` dengan pilihan pertama menguji dua kondisi dan pilihan kedua menunda, gunakan `"blocked_report_id": "riwayat-01", "resume_options": ["1"]`. Setiap opsi menjelaskan tindakan dan hasil yang harus dibuktikan. Ork menampilkan **Lanjut otomatis** atau **Tetap terhambat** di awal penjelasan. Pertanyaan ini terpisah dari `qa_recheck_task_id`.
+
+- **Konfirmasi & lanjutkan** menyimpan jawaban lebih dulu. Untuk opsi lanjut, Ork langsung mengirim label dan penjelasan yang dipilih ke sesi yang terikat laporan. Jawaban tetap tersimpan jika worker belum siap. Saat menerima `decision_confirm`, Claudia membaca `decision_thread` dan memanggil `ack_decision` pada revisi terbaru. Panggilan ini mencoba kembali pemulihan yang tertunda atau mengembalikan tanda terima yang sudah ada.
+- Untuk **Jawaban sendiri**, Claudia mengisi `custom_action` pada `ack_decision`. Nilai `resume` meneruskan jawaban dalam batas semula. Nilai `hold` mempertahankan laporan, misalnya bila kamu menolak atau menunda. **Tanya lagi** hanya membuka diskusi.
+- Pada keputusan terkait laporan, `recovery_state` membedakan arahan tercatat (`queued`), pengakuan worker (`acked`) dan tugas yang tetap terhambat (`held`). Periksa juga Linimasa dan laporan baru. Keputusan ini tidak memperluas akses atau meluluskan tes gabungan.
+
 ## Menyimpan keputusan proyek
 
 1. Buka **Board → Memori proyek**. Pilih alias jika Board menampilkan semua proyek. Periksa alias di atas formulir.

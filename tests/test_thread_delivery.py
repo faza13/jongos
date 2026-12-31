@@ -85,6 +85,13 @@ class ThreadDelivery(Base):
         self.assertEqual(self.state(eid), "sent")
         return args[-1]
 
+    def test_blocked_notifies_claudia_with_recovery_tools_without_report_text(self):
+        eid = self.s.change(self.tid, "blocked", "Private report", "lead")
+        text = self.sent(self.lead, eid)
+        for tool in ("resume_blocked", "blocked_report_id", "resume_options"):
+            self.assertIn(tool, text)
+            self.assertIn(tool, hc.role_prompt("coordinator"))
+
     def test_ask_both_roles_routes_only_to_their_thread_and_never_resumes(self):
         for sid in (self.lead, self.worker):
             did = self.question(sid)

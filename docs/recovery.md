@@ -173,9 +173,28 @@ Ork memeriksa laporan, sesi, basis, salinan dan izin. Tunggu pembaruan sesi atau
 
 Setelah arahan tercatat, tugas kembali ke `running`. Worker mengakui revisi baru, mengulang tes wajib dan menyerahkan laporan lengkap dengan ID baru. Laporan terdahulu tetap tersedia melalui `report(task_id, report_id)` dengan ID dari `timeline`. Laporan lama tidak dapat dipakai untuk menyetujui revisi baru. Ulangi permintaan dengan argumen yang sama bila perlu mengecek tanda terima. `send_message` tetap untuk diskusi teknis.
 
+### Pemulihan worker oleh Claudia
+
+Saat worker melaporkan `BLOCKED`, Ork memberi tahu Claudia. Untuk permintaan yang sedang berjalan, Claudia membaca laporan aktif, bukti, linimasa dan hasil percobaan sebelumnya. Jika ia bisa mengatasi hambatan dalam cakupan tugas, ia memanggil MCP `resume_blocked`. Ini berlaku untuk tugas baca dan tulis, termasuk QA. Contoh argumen setelah memeriksa laporan dan memastikan data uji memang termasuk dalam tugas awal
+
+```json
+{
+  "task_id": "t0123456789abcdef",
+  "attempt_id": "a0123456789abcdef",
+  "report_id": "riwayat-01",
+  "diagnosis": "API mengembalikan nol entri karena tes baru membuka detail. Periksa pesan kosong, buat satu perubahan sah di data uji lokal lalu cocokkan nilai pada baris riwayat. Pastikan nilai yang salah membuat tes gagal."
+}
+```
+
+Jika usulan mengubah kriteria yang kamu tetapkan, Claudia [mengaitkan keputusan Inbox dengan laporan](kolaborasi.md#keputusan-untuk-laporan-terhambat). Konfirmasikan pilihan sekali. Opsi lanjut mengirim arahan ke worker. Opsi tunda mempertahankan laporan. Untuk jawaban bebas, Claudia membaca maksudnya sebelum meneruskan. Tidak perlu membuka Monitor.
+
+Ork mencocokkan ID tugas, sesi aktif, laporan, giliran terminal yang siaga, basis, berkas dan izin. Dialog terminal, pesan tertunda, perubahan salinan atau ikatan hasil yang menghalangi [revisi](#meminta-revisi-saat-tugas-ditinjau) tetap menghalangi pemulihan. Jika sesi sudah berhenti, gunakan [serah terima](serah-terima.md). Jika alat belum tersedia, [perbarui Claudia saat siaga](#memperbarui-claudia-tanpa-kehilangan-percakapan).
+
+Di **Board → Detail tugas → Linimasa**, cari **pemulihan Claudia** dan tanda terima worker. Satu laporan menghasilkan paling banyak satu revisi. Memanggil alat dengan argumen identik mengembalikan tanda terima. Jika worker kembali terhambat, Claudia harus memeriksa bukti baru. Ork menolak diagnosis identik yang sudah dicoba pada sesi itu. Status `acked` berarti worker menerima arahan. Tetap tunggu hasil pengujian dan laporan baru sebelum review.
+
 ### Melanjutkan laporan BLOCKED pada sesi QA yang sama
 
-Jika kendala lingkungan sudah ditangani dan worker QA masih aktif, periksa `ork status`, laporan terakhir dan diff. Cocokkan isi berkas dengan bukti worker. Laporan `BLOCKED` bisa tidak menyimpan sidik isi berkas. Ork memeriksa daftar file yang berubah terhadap laporan dan memeriksa sidik isi bila tersedia.
+Sebagai cadangan manual untuk laporan QA yang belum terikat keputusan Inbox, periksa `ork status`, laporan terakhir dan diff. Ork membandingkan daftar file dengan laporan. Laporan tulis baru juga menyimpan sidik isi salinan. Jika salinan tidak dapat dibaca saat pelaporan, pemulihan ditahan. Untuk laporan lama tanpa sidik isi, cocokkan sendiri isi berkas dengan bukti worker.
 
 Di **Ork → Monitor → Worker aktif**, cari worker QA bertanda **Terhambat**. Sesudah kendalanya diatasi, pilih **Lanjutkan QA → Ya, lanjutkan** untuk mengulang QA dalam cakupan dan izin semula. Tunggu tanda terima di **Linimasa**. Jika kamu memilih **Lepas sesi → Ya, lepas**, laporan tetap tersimpan dan kelanjutan pekerjaan memerlukan [serah terima](serah-terima.md). Pergantian terminal, giliran atau laporan membatalkan pilihan lama. Jika tombol tidak muncul, periksa status siaga, laporan aktif, pesan, verifikasi, keputusan dan pembaruan yang tertunda.
 

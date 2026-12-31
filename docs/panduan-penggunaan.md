@@ -138,6 +138,8 @@ Contohnya, sesudah **Tanya lagi → Kirim pertanyaan**, kartu tugas berpindah ke
 3. Jika perlu penjelasan, klik **Tanya lagi**, tulis pertanyaan, lalu klik **Kirim pertanyaan**. Agen menjawab di percakapan yang sama. Kamu bisa mengulang langkah ini setelah setiap balasan. Pekerjaan yang membutuhkan keputusanmu tetap menunggu.
 4. Untuk memutuskan, pilih satu opsi atau klik **Jawaban sendiri** dan tulis keputusanmu. Periksa isinya lalu klik **Konfirmasi & lanjutkan**. Ork meneruskan keputusan ke agen asal agar pekerjaan dilanjutkan otomatis. Periksa **Inbox → Sudah dijawab** untuk melihat percakapan dan jawaban akhir.
 
+Untuk [worker terhambat](recovery.md#pemulihan-worker-oleh-claudia), Claudia menangani masalah teknis dalam cakupan tugas. Jika ia memerlukan keputusanmu, baca ID laporan dan dampak pada **Penjelasan**. Misalnya, untuk tes riwayat kosong pilih **Lanjut otomatis** pada opsi yang memeriksa kondisi kosong dan berisi, lalu klik **Konfirmasi & lanjutkan** sekali. Worker menerima langkah yang dipilih tanpa klik di Monitor. Opsi bertanda **Tetap terhambat** menunda pekerjaan. Claudia menafsirkan **Jawaban sendiri** sebelum melanjutkan.
+
 Misalnya, kamu memindahkan akun lama yang hanya punya nama pengguna. Worker bertanya “Bagaimana menangani akun tanpa email?”
 
 | Pilihan | Penjelasan | Contoh |
@@ -160,6 +162,9 @@ Board membaca tugas, sesi, kapasitas dan riwayat dari revisi data yang sama. Per
 | **Berdiskusi** | Baca balasan terbaru, lalu tanya lagi atau konfirmasikan keputusan. |
 | **Diputuskan** | Jawaban sudah tersimpan. Tunggu tanda terima agen. |
 | **Dilanjutkan** | Agen sudah mengakui keputusan. Periksa perkembangan dan laporan di **Board**. |
+| **Menunggu konfirmasi worker** | Arahan baru sudah tercatat. Tunggu worker membaca dan mengakuinya. |
+| **Worker menerima arahan** | Periksa hasil uji dan laporan terbaru di Board. |
+| **Tetap terhambat** | Pekerjaan belum dilanjutkan. Periksa pilihan atau kendala pada sesi terkait. |
 | **Dibatalkan** | Percakapan ditutup. Riwayatnya bisa dibaca di **Inbox → Dibatalkan**. |
 
 Angka pada tombol **Inbox** dan **Putusan** di Explorer menghitung pertanyaan yang menunggu jawabanmu. Percakapan yang menunggu balasan ada di **Menunggu agen**. Cari nama agen atau potongan pesan untuk menemukan kembali percakapan. Pilih **Semua proyek** dan kosongkan pencarian jika pertanyaan worker tidak terlihat.
@@ -284,7 +289,7 @@ Jika worker Codex tampak macet, Claudia bisa [menilai dan melepas sesi siaga](mo
 
 > Periksa progres terakhir worker pada permintaan ini. Lepaskan sesi yang macet jika sudah tidak diperlukan. Pertahankan sesi QA yang akan diuji ulang.
 
-Buka **Board → Detail tugas → Linimasa** untuk melihat alasan pelepasan. Tugas yang belum dilaporkan menjadi **Terhambat**. Untuk laporan QA terhambat dengan sesi yang masih siaga, pilih **Monitor → Worker aktif → Lanjutkan QA → Ya, lanjutkan** setelah kendala diatasi. Jika memilih **Lepas sesi → Ya, lepas**, lanjutkan pekerjaan melalui [Serah terima](serah-terima.md).
+Buka **Board → Detail tugas → Linimasa** untuk melihat alasan pelepasan. Tugas yang belum dilaporkan menjadi **Terhambat**. Claudia memeriksa laporan terhambat sebelum melepas sesi. Untuk mengulang QA secara manual tanpa keputusan terkait, tersedia **Monitor → Worker aktif → Lanjutkan QA → Ya, lanjutkan**. Jika memilih **Lepas sesi → Ya, lepas**, lanjutkan pekerjaan melalui [Serah terima](serah-terima.md).
 
 Perintah berikut menampilkan pengaturan, mengubah batas menjadi enam worker dengan ambang disk dan CPU masing-masing 90%, lalu memeriksa kondisi komputer dan penggunaan Codex.
 
