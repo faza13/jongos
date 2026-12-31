@@ -14,6 +14,7 @@ from pathlib import Path
 from .common import need, slug
 
 PACKAGE = Path(__file__).resolve().parents[1] / "integrations/playwright-mcp"
+LOCKFILE = "pnpm-lock.yaml"
 VERSION = "0.0.88"
 ROOT = Path.home() / ".local/share/ork/playwright-mcp"
 ENTRY = Path("node_modules/@playwright/mcp/cli.js")
@@ -45,8 +46,8 @@ def _version_matches(node, tree):
 
 def install(profile=None):
     """Keep the existing installation available while preparing a replacement."""
-    node, npm = shutil.which("node"), shutil.which("npm")
-    need(node and npm, "Playwright MCP memerlukan Node.js 20+ dan npm.")
+    node, pnpm = shutil.which("node"), shutil.which("pnpm")
+    need(node and pnpm, "Playwright MCP memerlukan Node.js 20+ dan pnpm.")
     # mkdir(parents=True) applies mode only to the leaf. Store also requires
     # the parent of playwright-mcp to be private, even on the first install.
     ROOT.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -54,10 +55,10 @@ def install(profile=None):
     ROOT.mkdir(exist_ok=True, mode=0o700)
     with (ROOT / "install.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        _install(node, npm, profile)
+        _install(node, pnpm, profile)
 
 
-def _install(node, npm, profile):
+def _install(node, pnpm, profile):
     dest = ROOT / VERSION
     need(
         not dest.is_symlink() and (not dest.exists() or dest.is_dir()),
@@ -75,12 +76,24 @@ def _install(node, npm, profile):
     need(valid_profile(profile), "Gunakan nama folder profil, misalnya Profile 1.")
     with tempfile.TemporaryDirectory(dir=ROOT) as temp:
         stage = Path(temp)
-        reuse = _version_matches(node, dest)
+        installed_lock = dest / LOCKFILE
+        reuse = (
+            installed_lock.is_file()
+            and installed_lock.read_bytes() == (PACKAGE / LOCKFILE).read_bytes()
+            and _version_matches(node, dest)
+        )
         if not reuse:
-            for name in ("package.json", "package-lock.json"):
+            for name in ("package.json", LOCKFILE):
                 shutil.copyfile(PACKAGE / name, stage / name)
             subprocess.run(
-                [npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--engine-strict"],
+                [
+                    pnpm,
+                    "install",
+                    "--frozen-lockfile",
+                    "--ignore-scripts",
+                    "--config.engine-strict=true",
+                    "--ignore-workspace",
+                ],
                 cwd=stage,
                 check=True,
                 timeout=180,
@@ -95,7 +108,7 @@ def _install(node, npm, profile):
         if reuse:
             os.replace(stage / SETTINGS, settings)
         elif dest.exists():
-            # Retain the damaged tree. Roll it back if publishing fails.
+            # Keep the previous installation for rollback, including npm installations.
             backup = ROOT / f"{VERSION}.backup-{stage.name}"
             dest.rename(backup)
             try:

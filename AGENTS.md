@@ -8,6 +8,10 @@ Berlaku untuk seluruh proyek Ork.
 
 Baca [indeks dokumentasi](docs/README.md) dan panduan yang terkait. Tentukan file dokumentasi yang perlu diubah. Jika tugas memakai daftar `paths` terbatas, sertakan file tersebut dan `SHA256SUMS` saat menyusun cakupan tugas.
 
+## Dependensi Node.js
+
+Gunakan **pnpm** sebagai pengelola paket standar untuk `node_modules`. Jalankan `pnpm install` untuk memasang dependensi dan `pnpm add <paket>` untuk menambah paket.
+
 ## Dokumentasi yang diperbarui
 
 - Catat apa yang berubah, alasan dan dampaknya di [riwayat pengembangan](docs/riwayat-pengembangan.md). Untuk perubahan internal tanpa dampak pada cara pakai, cukup jelaskan perubahan teknis dan cara memeriksanya di sana. Jangan mengarang nomor versi atau mengaitkan perubahan baru dengan rilis lama.

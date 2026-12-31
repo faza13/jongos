@@ -702,6 +702,12 @@ Pada 30 Desember 2026, [pemasang Ork](qa-browser.md#playwright-mcp-di-herdr) mem
 
 [Tes konfigurasi](../tests/test_browser_mcp.py) menyimulasikan npm dan memeriksa argumen, pemilihan profil, keluaran terpisah, kegagalan instalasi dan pemasangan ulang. [Tes peluncur](../tests/test_skill_routing.py) mencakup kompatibilitas Inbox dengan sesi lama. Sebanyak 503 tes Python dalam 54 modul dan 76 tes panel lulus. Hasil otomatis ini tidak membuktikan persetujuan ekstensi Chrome.
 
+### Migrasi instalasi aktif ke pnpm dan uji Chrome
+
+Pada 31 Desember 2026, `ork.browser_mcp.install()` memigrasikan instalasi npm aktif ke pnpm 11.25.0 dengan Node.js 24.15.0. Pemasang menyimpan cadangan instalasi npm. Versi CLI tetap `0.0.88`, isi `pnpm-lock.yaml` sesuai dengan sumber Ork dan `ork doctor` melaporkan `playwright_mcp.installed=true`. Pilihan profil tetap kosong, sehingga Chrome memakai `Default`.
+
+**Uji langsung lulus.** Klien MCP menjalankan `ork_chrome` melalui stdio dengan konfigurasi peluncur Ork dan opsi `--close-tabs-on-disconnect` untuk menutup tab uji. Server menawarkan 25 alat. Playwright Extension membuka tab baru di server lokal (`GET /chrome`, 200). Klik **Uji koneksi** mengirim `POST /clicked` (200). Kode `5eea7b486890` pada tombol setelah klik cocok dengan respons server. Uji ini tidak memeriksa status login layanan lain atau memperbarui sesi worker yang sedang berjalan.
+
 ## ORK-028 sampai ORK-047
 
 Diuji pada 29 Desember 2026 di macOS dengan Python 3.12.13, dari basis `c6aa2db88dd95ccfc3ed7596f425731564550862` beserta perubahan lokal. [Checksum paket](../SHA256SUMS) mengidentifikasi isi yang diuji. [Backlog](backlog.md#pstack-dan-build-the-lever) memuat kriteria per butir dan [log keputusan](decisions.tsv) memuat keputusan sejak baris `start` pada 13.20.34 UTC.

@@ -126,7 +126,7 @@ def scan(root):
                             if re.fullmatch(
                                 r"(?:test|build|dev|start|serve)(?::[\w-]{1,32})?", script
                             ) and not graph._SENSITIVE.search(script):
-                                command(["npm", "run", script], _line(text, json.dumps(script)))
+                                command(["pnpm", "run", script], _line(text, json.dumps(script)))
             except (ValueError, RecursionError):
                 scanner.omitted["manifest"] += 1
         if re.search(r"(?i)(?:fixture|seed|factory|test[_-]?data)", name):
@@ -141,7 +141,10 @@ def scan(root):
                     tail = content[match.end() :].strip()
                     if tail and not tail.startswith("`"):
                         continue
-                    command(match[1].split(), line)
+                    argv = match[1].split()
+                    if argv[0] in {"npm", "pnpm"}:
+                        argv = ["pnpm", "run", argv[-1]]
+                    command(argv, line)
                 if re.search(r"(?i)\b(seed|fixture|data (?:uji|fiktif))\b", content):
                     data.append(dict(ref(line), kind="petunjuk data"))
                 for match in _MENU.finditer(content):

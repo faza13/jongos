@@ -24,6 +24,20 @@ Sebelumnya Claudia tetap menerima hasil `FAIL` terakhir setelah dua perbaikan ot
 
 **Uji langsung.** Setelah pembaruan sesi Codex di Herdr, Claudia mencatat diagnosis tes Referensi akademik melalui MCP. Pada hasil otomatis ketiga yang masih `FAIL`, sisa perbaikan berubah dari 0 menjadi 1. Claudia menjadwalkan satu tugas tambahan dengan izin untuk satu skrip tes sesuai keputusan Inbox. Lima tugas sebelumnya tetap `review` dengan 53 cek individual lulus. Catatan ini mencakup pemulihan jatah dan penjadwalan. Hasil tes gabungan berikutnya belum termasuk.
 
+### Perintah pnpm dalam katalog
+
+[Katalog proyek](katalog-proyek.md#membaca-petunjuk-dan-membuat-draf) kini mengusulkan `pnpm run` untuk skrip Node.js dari `package.json` dan menyamakan bentuk perintah npm dan pnpm yang dikenali. Dengan begitu, petunjuk yang setara tidak memicu konflik atau usulan ganda. Perintah yang sudah disetujui tetap memerlukan revisi katalog tersendiri. Jalankan `python3.12 -B -m unittest tests.test_catalog` untuk memeriksa hasil pemindaian dan draf pada proyek sementara tanpa menjalankan skripnya.
+
+### Standar pengelolaan dependensi Node.js
+
+[Aturan kerja Ork](../AGENTS.md#dependensi-nodejs) menetapkan pnpm sebagai standar untuk mengelola `node_modules` agar perintah pemasangan dan penambahan paket konsisten. [Pemasang Playwright MCP](qa-browser.md#playwright-mcp-di-herdr) kini memakai pnpm dengan [lockfile baru](../integrations/playwright-mcp/pnpm-lock.yaml). Versi dan nilai integritas ketiga paket tetap sama. Jalankan kembali `python3.12 install.py --playwright-mcp` untuk memigrasikan instalasi npm. Ork mempertahankan profil Chrome dan menyimpan salinan lama setelah paket pengganti lolos pemeriksaan.
+
+**Uji langsung.** Di direktori pengguna sementara, Node.js 24.15.0 dan pnpm 11.25.0 berhasil memasang Playwright MCP 0.0.88. `ork doctor` mengenali paket dan profil contoh. Pemasang memakai kembali paket sehat dan memulihkan `cli.js` yang dihapus. Uji ini tidak membuka Chrome.
+
+**Simulasi.** `python3.12 -B -m unittest tests.test_browser_mcp` memeriksa migrasi dari npm, perubahan lockfile, pnpm yang tidak tersedia dan kegagalan pemasangan. Uji tambahan memakai pnpm asli dengan mengganti lockfile di folder uji untuk meniru instalasi npm lama.
+
+**Instalasi aktif.** [Migrasi dan uji Chrome](verification.md#migrasi-instalasi-aktif-ke-pnpm-dan-uji-chrome) berhasil pada profil `Default`. Setelah migrasi, `ork_chrome` membuka tab lokal, mengeklik tombol dan membaca kode yang sesuai dengan respons server.
+
 ### Tes gabungan otomatis dan persetujuan akhir di Board
 
 Sebelumnya pengguna menyiapkan rencana JSON dan memulai tes tiap permintaan. Sekarang [izin katalog per proyek](katalog-proyek.md#izin-tes-gabungan) memungkinkan Claudia menjalankan [tes gabungan](tes-gabungan.md) setelah laporan dan pemeriksaan siap. Saat gagal, Claudia dapat menjadwalkan dua perbaikan dalam cakupan awal, termasuk untuk tugas yang dibuat di luar workflow. Ork memeriksa kembali identitas proyek dan izin perintah saat menguji ulang. Board memperlihatkan status serta bukti terbaru dan hanya menawarkan konfirmasi hasil otomatis saat lulus. Persetujuan akhir dan penerapan hasil tetap terpisah.

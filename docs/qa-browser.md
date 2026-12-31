@@ -34,7 +34,7 @@ Periksa draf, pilih peramban yang dimaksud dan kirim di Desktop. Gunakan hanya U
 
 ## Playwright MCP di Herdr
 
-Siapkan Google Chrome lokal, Node.js 20+ dan npm. Dari root Ork, pakai Python 3.12+ yang sama dengan instalasi Ork. Jika belum menggunakan lingkungan QA, ganti jalur Python di bawah dengan `python3.12`.
+Siapkan Google Chrome lokal, Node.js 20+ dan pnpm. Periksa dengan `node --version` dan `pnpm --version`. Dari root Ork, pakai Python 3.12+ yang sama dengan instalasi Ork. Jika belum menggunakan lingkungan QA, ganti jalur Python di bawah dengan `python3.12`.
 
 ```sh
 "$HOME/.local/share/ork/qa-venv/bin/python" -B install.py --playwright-mcp
@@ -43,7 +43,9 @@ ork doctor
 
 Pada instalasi pertama, kamu bisa langsung menyertakan `--playwright-mcp`. Ork membuat direktori data `~/.local/share/ork` dengan izin `0700` sebelum memasang paket. Bila direktori sudah ada dengan akses grup atau pengguna lain, pemasang berhenti dan mempertahankan izin lama. Jika direktori tersebut memang milikmu dan khusus Ork, periksa dengan `ls -ld "$HOME/.local/share/ork"` lalu batasi akses dengan `chmod 700 "$HOME/.local/share/ork"` sebelum mengulang.
 
-Pemasang memakai `npm ci --ignore-scripts` dan [versi terkunci](../integrations/playwright-mcp/package-lock.json) di `~/.local/share/ork/playwright-mcp/0.0.88/`. Pemasangan biasa tetap bisa dilakukan tanpa npm. Ork menambahkan kedua server [Playwright MCP](https://playwright.dev/docs/getting-started-mcp) pada konfigurasi peluncuran Codex dan Claude Code. Untuk AGY, gunakan `browser_qa` dari MCP Ork untuk QA lokal. Ork tidak mengedit `~/.codex/config.toml`. Terminal yang sedang berjalan tetap memakai pengaturan awal.
+Pemasang menjalankan `pnpm install --frozen-lockfile --ignore-scripts --config.engine-strict=true --ignore-workspace` di direktori sementara. Ork memeriksa versi paket dari [pnpm-lock.yaml](../integrations/playwright-mcp/pnpm-lock.yaml) sebelum memindahkan hasil ke `~/.local/share/ork/playwright-mcp/0.0.88/`. Pemasangan Ork tanpa `--playwright-mcp` tidak memerlukan pnpm.
+
+Ork menambahkan kedua server [Playwright MCP](https://playwright.dev/docs/getting-started-mcp) pada konfigurasi peluncuran Codex dan Claude Code. Untuk AGY, gunakan `browser_qa` dari MCP Ork untuk QA lokal. Ork tidak mengedit `~/.codex/config.toml`. Terminal yang sedang berjalan tetap memakai pengaturan awal.
 
 1. Periksa `playwright_mcp.installed` pada `ork doctor`. Nilai `true` menunjukkan berkas server dan Node tersedia. Koneksi Chrome baru diuji saat membuka halaman.
 2. Mulai sesi baru. Untuk memperbarui sesi Codex yang sudah berjalan, tunggu agen siaga. Di **Ork → Board**, gunakan [Perbarui Claudia](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) atau [Agen → Perbarui worker](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan), lalu **Lanjutkan**. Periksa daftar alat MCP di tab agen, misalnya dengan `/mcp` di Codex. Pastikan `ork`, `ork_browser` dan `ork_chrome` tersedia sebelum meminta pengujian. Periksa dialog kepercayaan dan akses di CLI yang dipilih.
@@ -62,14 +64,14 @@ Pemasangan ulang tanpa opsi profil mempertahankan pilihan. Gunakan `--chrome-pro
 
 ### Memulihkan paket Playwright MCP
 
-Jika `ork doctor` melaporkan kesalahan atau server MCP gagal memuat modul, pastikan Node.js 20+ dan npm tersedia. Jalankan dari root Ork dengan Python yang sama. Ganti `python3.12` dengan jalur virtualenv bila perlu.
+Untuk beralih dari npm, memperbaiki kesalahan di `ork doctor` atau memulihkan modul yang hilang, pastikan Node.js 20+ dan pnpm tersedia. Jalankan dari root Ork dengan Python yang sama. Ganti `python3.12` dengan jalur virtualenv bila perlu.
 
 ```sh
 python3.12 install.py --playwright-mcp
 ork doctor
 ```
 
-Pemasang menjalankan `--version` pada paket yang ada. Jika versinya sesuai, Ork memakai paket itu kembali dan memperbarui jalur Node. Jika `cli.js` hilang, dependensi gagal dimuat atau versinya berbeda, Ork menyiapkan paket baru dari lockfile di direktori sementara. Pemasang memeriksa versi sebelum mengganti direktori dan menyimpan paket lama di `~/.local/share/ork/playwright-mcp/0.0.88.backup-*`. Jika npm gagal, paket dan profil lama tetap utuh. Tanpa opsi `--chrome-profile`, pemasang mempertahankan pilihan profil yang tersimpan.
+Ork memakai kembali paket jika `pnpm-lock.yaml` sama dengan salinan di sumber Ork dan `--version` mengembalikan versi yang sesuai. Ork tetap memperbarui jalur Node. Untuk instalasi npm lama, lockfile yang berubah atau paket yang gagal diperiksa, Ork memasang ulang dengan pnpm. Setelah versi baru terverifikasi, Ork menyimpan salinan lama di `~/.local/share/ork/playwright-mcp/0.0.88.backup-*`. Jika pnpm gagal, paket dan profil lama tetap utuh. Tanpa opsi `--chrome-profile`, pemasang mempertahankan pilihan profil yang tersimpan.
 
 Pastikan `playwright_mcp.installed` bernilai `true` dan `profile` sesuai. Untuk menguji koneksi, buka halaman lokal lewat server yang dibutuhkan. Sesuaikan sesi lama saat agen siaga.
 

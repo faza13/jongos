@@ -80,7 +80,7 @@ class Catalog(Base):
         (folder / "package.json").write_text(
             '{"scripts":{\n"test":"touch bad","build":"echo secret"},\n"dependencies":{"vue":"*"}}'
         )
-        (folder / "README.md").write_text("pnpm test\nGunakan data fiktif.\n")
+        (folder / "README.md").write_text("pnpm test:ui\nGunakan data fiktif.\n")
         (folder / "api.js").write_text("fetch('/orders/7')")
         be = self.api / "apps" / "api"
         be.mkdir(parents=True)
@@ -88,8 +88,8 @@ class Catalog(Base):
         (be / "main.py").write_text('@router.get("/orders/{id}")\ndef show(): pass\n')
         (be / "test.sh").write_text("pytest\ntouch bad")
         hidden = be / ".env"
-        hidden.write_text("npm run test:forbidden")
-        (be / "secrets.md").write_text("npm run test:forbidden")
+        hidden.write_text("pnpm run test:forbidden")
+        (be / "secrets.md").write_text("pnpm run test:forbidden")
         (be / "README.md").symlink_to(hidden)
         os.link(hidden, be / "test.md")
         before = self.s.db.total_changes
@@ -98,7 +98,10 @@ class Catalog(Base):
         self.assertEqual({dep["name"] for dep in report["dependencies"]}, {"vue", "fastapi"})
         self.assertEqual(report["test_data"][0]["line"], 2)
         self.assertEqual(report["conflicts"][0]["app"], "apps/web")
-        self.assertIn(["npm", "run", "test"], report["conflicts"][0]["choices"])
+        self.assertEqual(
+            report["conflicts"][0]["choices"],
+            [["pnpm", "run", "test"], ["pnpm", "run", "test:ui"]],
+        )
         self.assertNotIn("forbidden", json.dumps(report))
         self.assertNotIn("touch", json.dumps(report))
         self.assertFalse(list(self.api.rglob("bad")))
@@ -107,6 +110,28 @@ class Catalog(Base):
         self.assertTrue(empty["missing"])
         self.assertFalse(empty["commands"])
         self.assertEqual(list(self.app.iterdir()), [])
+
+    def test_node_scripts_use_pnpm_and_draft_each_test_once(self):
+        scripts = dict.fromkeys(["test", "build", "dev", "start", "serve", "test:ui"], "touch bad")
+        (self.app / "package.json").write_text(json.dumps({"scripts": scripts}))
+        (self.app / "README.md").write_text("npm test\npnpm test\npnpm run test\n")
+        (self.app / "check.sh").write_text("npm run test:ui\n")
+        (self.app / "Makefile").write_text("web:\n\tnpm run build\n")
+        report = self.cli("scan", "sample")
+        commands = report["commands"]
+        self.assertEqual(len(commands), len(scripts) + 5)
+        self.assertEqual(
+            {tuple(row["argv"]) for row in commands},
+            {("pnpm", "run", script) for script in scripts},
+        )
+        self.assertNotIn("build", [conflict["purpose"] for conflict in report["conflicts"]])
+        tools = self.cli("draft", "sample")["rules"]["tools"]
+        self.assertCountEqual(
+            [tool["argv"] for tool in tools],
+            [["pnpm", "run", "test"], ["pnpm", "run", "test:ui"]],
+        )
+        self.assertFalse((self.app / "bad").exists())
+        self.assertFalse(catalog.reviewed(self.s, "sample"))
 
     def test_draft_is_not_approval_and_preserves_edits(self):
         (self.app / "main.py").write_text('@app.get("/orders/{id}")\ndef show():pass\n')

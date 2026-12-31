@@ -70,19 +70,25 @@ class BrowserMCP(unittest.TestCase):
         self.assertEqual(args[args.index("--profile-dir-name") + 1], "Profile 1")
 
     def simulate_install(self, profile=None, *, versions=None):
-        def npm_ci(args, *, cwd, **kwargs):
-            self.assertIn("ci", args)
+        def pnpm_install(args, *, cwd, **kwargs):
+            self.assertEqual(args[:2], ["/bin/pnpm", "install"])
+            self.assertIn("--frozen-lockfile", args)
             self.assertIn("--ignore-scripts", args)
-            lock = json.loads((cwd / "package-lock.json").read_text())
-            package = lock["packages"]["node_modules/@playwright/mcp"]
-            self.assertEqual(package["version"], pw.VERSION)
-            self.assertTrue(package["integrity"].startswith("sha512-"))
+            self.assertIn("--config.engine-strict=true", args)
+            self.assertIn("--ignore-workspace", args)
+            manifest = json.loads((cwd / "package.json").read_text())
+            self.assertEqual(manifest["dependencies"]["@playwright/mcp"], pw.VERSION)
+            lock = (cwd / "pnpm-lock.yaml").read_text()
+            self.assertEqual(lock, (pw.PACKAGE / "pnpm-lock.yaml").read_text())
+            self.assertIn(f"@playwright/mcp@{pw.VERSION}", lock)
+            self.assertIn("integrity: sha512-", lock)
             (cwd / pw.ENTRY).parent.mkdir(parents=True)
             (cwd / pw.ENTRY).touch()
 
+        commands = {"node": sys.executable, "pnpm": "/bin/pnpm"}
         with (
-            patch.object(pw.shutil, "which", return_value=sys.executable),
-            patch.object(pw.subprocess, "run", side_effect=npm_ci) as npm,
+            patch.object(pw.shutil, "which", side_effect=commands.get),
+            patch.object(pw.subprocess, "run", side_effect=pnpm_install) as pnpm,
             patch.object(
                 pw.subprocess,
                 "check_output",
@@ -91,7 +97,29 @@ class BrowserMCP(unittest.TestCase):
             ),
         ):
             pw.install(profile)
-            return npm.call_count
+            return pnpm.call_count
+
+    def test_missing_pnpm_stops_before_writing_even_with_npm_available(self):
+        commands = {"node": sys.executable, "npm": "/bin/npm"}
+        with (
+            patch.object(pw.shutil, "which", side_effect=commands.get),
+            self.assertRaisesRegex(ValueError, "pnpm"),
+        ):
+            pw.install()
+        self.assertFalse(pw.ROOT.exists())
+
+    def test_migrate_npm_once_and_reinstall_when_lockfile_changes(self):
+        self.simulate_install("Profile 1")
+        dest = pw.ROOT / pw.VERSION
+        lock = dest / "pnpm-lock.yaml"
+        lock.rename(dest / "package-lock.json")
+        self.assertEqual(self.simulate_install(), 1)
+        self.assertFalse((dest / "package-lock.json").exists())
+        self.assertEqual(pw.diagnostics()["profile"], "Profile 1")
+        self.assertEqual(self.simulate_install(), 0)
+        lock.write_text("stale")
+        self.assertEqual(self.simulate_install(), 1)
+        self.assertEqual(lock.read_bytes(), (pw.PACKAGE / lock.name).read_bytes())
 
     def test_install_is_optional_repeatable_and_preserves_profile(self):
         self.assertEqual(pw.runtime(pw.diagnostics()), "worker-tools-v9")
@@ -104,7 +132,7 @@ class BrowserMCP(unittest.TestCase):
         self.assertEqual(self.simulate_install(""), 0)
         self.assertEqual(pw.diagnostics(), self.config)
 
-    def test_first_install_creates_private_data_home_before_npm(self):
+    def test_first_install_creates_private_data_home_before_pnpm(self):
         previous = os.umask(0o022)
         try:
             self.assertEqual(self.simulate_install(), 1)
@@ -144,7 +172,9 @@ class BrowserMCP(unittest.TestCase):
         before = (dest / pw.SETTINGS).read_bytes()
         with (
             patch.object(pw.shutil, "which", return_value=sys.executable),
-            patch.object(pw.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "npm")),
+            patch.object(
+                pw.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "pnpm")
+            ),
             self.assertRaises(subprocess.CalledProcessError),
         ):
             pw.install("Profile 2")
@@ -168,7 +198,9 @@ class BrowserMCP(unittest.TestCase):
     def test_failed_install_does_not_publish_a_broken_runtime(self):
         with (
             patch.object(pw.shutil, "which", return_value=sys.executable),
-            patch.object(pw.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "npm")),
+            patch.object(
+                pw.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "pnpm")
+            ),
             self.assertRaises(subprocess.CalledProcessError),
         ):
             pw.install()

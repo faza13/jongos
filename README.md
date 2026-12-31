@@ -46,7 +46,7 @@ Ork menjalankan Claudia dan semua worker baru dengan **Full Access**. Ini berlak
 - Di `ork status`, periksa `coordinator.runtime_current` dan `workers[].runtime_current`. Nilai `true` memerlukan kecocokan peluncuran dan registrasi MCP dengan instalasi saat ini. Nilai `null` berarti verifikasi atau registrasi masih ditunggu. Jika `false`, [periksa versi sesi](docs/recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan). Simpan draf dan tunggu sesi siaga. Untuk satu worker Codex, pilih **Ork → Board → Agen → Perbarui worker → Lanjutkan** atau jalankan `ork refresh-worker ID_SESI`. Ork melanjutkan percakapan, penugasan dan folder kerja yang sama. [Cara memperbarui worker dan memulihkan pembaruan yang terputus](docs/recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan).
 - Mode tugas `read` meminta worker hanya membaca. Ork memeriksa perubahan saat review. Untuk tugas perubahan, Claudia menentukan file yang perlu diubah lalu Ork memberikan izin otomatis pada file tersebut. Worktree dan salinan folder memisahkan hasil pekerjaan. Dengan Full Access proses secara teknis dapat menulis ke luar direktori itu. Pemeriksaan Ork tidak mencegah akses tersebut.
 - Claudia mengatur worker melalui MCP `ork` pada setiap provider. Pada sesi Codex, Ork menonaktifkan `multi_agent`. [Aplikasi dan plugin Codex](docs/pstack.md#aplikasi-plugin-dan-server-mcp-codex) mengikuti konfigurasi Codex CLI. Sinkronisasi metadata Inbox tetap memakai proses Codex terpisah dalam mode baca.
-- [Playwright MCP di Herdr](docs/qa-browser.md#playwright-mcp-di-herdr) untuk Codex dan Claude Code menyediakan `ork_browser` dengan sesi sementara per worker dan `ork_chrome` dengan profil Chrome yang sudah login melalui Playwright Extension. Jalankan `python3.12 install.py --playwright-mcp` dengan Python instalasi Ork. Pemasang memeriksa versi paket dan dapat memulihkan berkas yang hilang sambil mempertahankan pilihan profil. Mulai sesi baru atau perbarui sesi Codex saat siaga.
+- [Playwright MCP di Herdr](docs/qa-browser.md#playwright-mcp-di-herdr) untuk Codex dan Claude Code menyediakan `ork_browser` dengan sesi sementara per worker dan `ork_chrome` dengan profil Chrome yang sudah login melalui Playwright Extension. Siapkan Node.js 20+ dan pnpm, lalu jalankan `python3.12 install.py --playwright-mcp` dengan Python instalasi Ork. Pemasang memeriksa versi paket dan dapat memulihkan berkas yang hilang sambil mempertahankan pilihan profil. Mulai sesi baru atau perbarui sesi Codex saat siaga.
 
 ## Nama worker dan tugas
 
@@ -130,7 +130,7 @@ Ikon **↻** dengan keterangan **Segarkan** membaca ulang data lokal. Untuk meng
 
 ## Memeriksa bukti satu tugas
 
-Gunakan `ork catalog scan ALIAS` untuk menemukan petunjuk pengujian. Setelah [menyetujui alat proyek](docs/katalog-proyek.md), jalankan `ork verify preview ALIAS --job FE --path src/form.js`. Sesuaikan alias, peran dan file. Periksa kriteria wajib sebelum membuat tugas.
+Gunakan `ork catalog scan ALIAS` untuk menemukan petunjuk pengujian. Katalog mengusulkan `pnpm run <skrip>` untuk skrip yang dikenali di `package.json`. Setelah [menyetujui alat proyek](docs/katalog-proyek.md), jalankan `ork verify preview ALIAS --job FE --path src/form.js`. Sesuaikan alias, peran dan file. Periksa kriteria wajib sebelum membuat tugas.
 
 Di **Board → Detail tugas → Riwayat verifikasi**, pilih dua percobaan untuk membandingkan hasil. `ork verify status TASK` menunjukkan [bukti, penghambat dan cara menguji ulang](docs/verifikasi-tugas.md). Perubahan isi, arahan atau worker dapat membuat hasil lama usang.
 
