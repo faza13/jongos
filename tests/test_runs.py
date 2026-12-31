@@ -333,6 +333,74 @@ class Runs(unittest.TestCase):
         self.assertEqual(dashboard.panel(self.s)["integrations"]["R"]["state"], "STALE")
         self.assertFalse(integration.confirmed(self.s, "R"))
 
+    def test_refresh_uses_new_catalog_once_and_preserves_history(self):
+        failed = self.exhausted()
+        with self.assertRaisesRegex(ValueError, "belum berubah"):
+            integration.refresh(self.s, "R", failed["id"])
+        self.approve_combined("api", "print('new')", revision=1)
+        with self.assertRaises(ValueError):
+            integration.refresh(self.s, "R", failed["parent"])
+        result = integration.refresh(self.s, "R", failed["id"], background=False)
+        self.assertEqual((result["state"], result["repairs_left"]), ("PASS", 0))
+        self.assertEqual(result["checks"][0]["output"], "new")
+        self.assertEqual(result["refreshed_from"]["api"], failed["automatic"]["api"]["ref"])
+        self.assertEqual(integration.refresh(self.s, "R", failed["id"]), result)
+        self.assertEqual(integration.status(self.s, "R")["runs"][-2:], [failed, result])
+        jobs.confirm_integration(self.s, "R", None, run_id=result["id"])
+        self.approve_combined("api", "pass", revision=2)
+        with self.assertRaisesRegex(ValueError, "sudah dikonfirmasi"):
+            integration.refresh(self.s, "R", result["id"])
+
+    def test_claudia_refresh_after_addition(self):
+        import time
+        from unittest.mock import patch
+
+        from ork import hc, mcp
+
+        failed = self.exhausted()
+        integration.allow(self.s, "R", failed["id"])
+        task = self.s.create("R", "api", "last", "fix", "write", paths=["final"])
+        self.report(task, name="final")
+        self.approve_combined("api", "assert Path('final').is_file()", revision=1)
+        with patch("ork.hc.launch", side_effect=lambda s, a: a):
+            sid = hc.start(self.s, self.s.home, "test")["id"]
+        action = "refresh_integration_approval"
+        self.assertNotIn(action, mcp.tools(self.s, self.s.task(task["id"])["attempt_id"]))
+        schema, refresh = mcp.tools(self.s, sid)[action]
+        self.assertEqual(set(schema["inputSchema"]["properties"]), {"request_id", "run_id"})
+        with self.assertRaisesRegex(ValueError, "Sesi Claudia"):
+            integration.refresh(self.s, "R", failed["id"], coordinator="old")
+        started = refresh("R", failed["id"])
+        self.assertEqual(started["refreshed_by"], sid)
+        self.assertEqual(started["additional_tasks"], [task["id"]])
+        self.assertEqual(started["repairs_left"], 0)
+        end = time.monotonic() + 10
+        while integration.latest(self.s, "R")["state"] == "RUNNING" and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertEqual(integration.latest(self.s, "R")["state"], "PASS")
+        self.assertFalse(integration.confirmed(self.s, "R"))
+
+    def test_refresh_keeps_skipped_check_blocking(self):
+        import json
+
+        self.pair(same=True)
+        self.approve_combined("api", "pass")
+        old = integration.advance(self.s, "R", background=False)
+        self.approve_combined("api", "pass", revision=1)
+        report = old["tasks"][0]["report_id"]
+        body = json.loads(self.s.one("SELECT body FROM reports WHERE id=?", report)["body"])
+        body["checks"].append({"name": "browser", "result": "SKIP"})
+        self.s.sql("UPDATE reports SET body=? WHERE id=?", (json.dumps(body), report))
+        with self.assertRaisesRegex(ValueError, report + ".*SKIP"):
+            integration.refresh(self.s, "R", old["id"])
+        self.assertEqual(integration.latest(self.s, "R"), old)
+
+    def test_refresh_refuses_manual(self):
+        self.pair()
+        manual = integration.run(self.s, "R", self.plan())
+        with self.assertRaisesRegex(ValueError, "otomatis"):
+            integration.refresh(self.s, "R", manual["id"])
+
     def test_automatic_run_from_verified_coordinator_only(self):
         import time
         from unittest.mock import patch

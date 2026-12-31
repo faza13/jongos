@@ -352,6 +352,8 @@ Untuk satu tugas tulis, Claudia bisa meninjau hasil setelah pemeriksaan lulus. J
 2. Ikuti status di **Board → Detail tugas → Tes gabungan**. Klik nama salinan lain untuk meninjau tugas pasangannya. Jika tes gagal, periksa keluaran dan diagnosis Claudia. Jika perlu, klik **Lihat hasil otomatis** untuk menyegarkan hasil.
 3. Saat **Tes gabungan siap dikonfirmasi** muncul di atas **Board**, klik banner tersebut. Periksa hasil `PASS` di **1. Hasil tes otomatis**, lalu pilih **Konfirmasi hasil ini**. Satu konfirmasi berlaku untuk seluruh salinan dalam permintaan itu. Claudia kemudian dapat menyelesaikan review.
 
+Jika katalog berubah, Claudia dapat [menguji ulang dengan izin terbaru](tes-gabungan.md#saat-katalog-berubah). Untuk menjalankannya sendiri, lihat `ork integration status R1` lalu gunakan `ork integration refresh R1 ID_TES` dengan ID otomatis terakhir. Hasil baru memuat revisi aktif di `automatic` dan ID lama di `parent`.
+
 Jika dua perbaikan awal sudah terpakai dan hasil otomatis terakhir masih `FAIL`, Claudia memeriksa penyebabnya. Bila ada perbaikan yang jelas atau kebutuhan diagnostik yang spesifik dalam kewenangannya, ia mencatat diagnosis dan menambah satu putaran lewat `allow_integration_repair`. Periksa **Diagnosis Claudia** di hasil tes terkait. Saat laporan baru siap, Claudia menguji ulang dengan perintah yang sama.
 
 Untuk memberi satu jatah sendiri saat masih nol, pilih **Board → Detail tugas → Tes gabungan → Izinkan satu perbaikan lagi**. Dari terminal kontrol, jalankan `ork integration status R1` lalu `ork integration allow R1 ID_TES` dengan ID hasil terbaru. Sisa perbaikan menjadi 1. Claudia menunggu perbaikan yang siap sebelum menguji ulang. Claudia meminta keputusan lewat Inbox bila usulan melampaui kewenangannya.

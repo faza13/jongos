@@ -17,7 +17,15 @@ Setelah [izin tes gabungan](katalog-proyek.md#izin-tes-gabungan) tersimpan sekal
 
 **Lihat hasil otomatis** menyegarkan hasil. Jika muncul **Tes gabungan belum diatur**, periksa proyek yang disebutkan dan izin katalognya. Draf, laporan dan instruksi agen tidak memberikan izin eksekusi. Jika tidak ada hasil, periksa juga apakah Claudia aktif dan seluruh reviewer selesai.
 
-Untuk memeriksa dari terminal kontrol, gunakan `ork integration status R1`. Jika pemeriksaan antrean terlewat, `ork integration auto R1` memakai izin katalog yang sama dan menunggu tes yang dimulainya. Panggilan berulang mengembalikan putaran terakhir atau menguji ulang perbaikan yang siap. Panggilan itu tidak mengganti putaran manual, menambah jatah atau mengonfirmasi hasil. Jika izin berubah di tengah rangkaian, periksa konfigurasi dan hasil sebelum memulai rangkaian baru dari terminal kontrol.
+Untuk memeriksa dari terminal kontrol, gunakan `ork integration status R1`. Jika pemeriksaan antrean terlewat, `ork integration auto R1` memakai izin katalog yang sama dan menunggu tes yang dimulainya. Panggilan berulang mengembalikan putaran terakhir atau menguji ulang perbaikan yang siap. Panggilan itu tidak mengganti putaran manual, menambah jatah atau mengonfirmasi hasil.
+
+### Saat katalog berubah
+
+Jika operator sudah menyetujui revisi baru, misalnya mengganti npm dengan pnpm, Claudia membaca `integration_status(request_id)` lalu memanggil `refresh_integration_approval(request_id, run_id)`. Alat ini hanya menerima ID permintaan dan ID hasil otomatis terakhir yang sudah selesai dan belum dikonfirmasi. Ork mengambil perintah dan batas waktu langsung dari katalog aktif setiap proyek. Claudia tidak dapat menyetujui perintah sendiri.
+
+Dari terminal kontrol, jalankan `ork integration status R1` lalu `ork integration refresh R1 ID_TES`. Ganti `ID_TES` dengan ID hasil terakhir. CLI menunggu hasil, sedangkan MCP mengembalikan `RUNNING` saat memulai tes. Periksa kembali status. Putaran baru menyimpan `parent`, referensi lama di `refreshed_from`, pemanggil di `refreshed_by` dan izin aktif di `automatic`. Mengulang panggilan dengan ID induk yang sama saat hasil baru masih terakhir mengembalikan putaran itu.
+
+Ork menolak katalog yang sama, perintah yang dicabut, laporan belum lulus atau perubahan hasil di luar perbaikan yang diizinkan. Jika hanya katalog berubah, sisa jatah tetap. Jika tes mencakup revisi atau tambahan tugas yang memenuhi syarat, satu jatah terpakai. Hasil lama tetap tersimpan. Konfirmasikan hasil baru yang lulus di Board.
 
 ### Menjalankan tes dengan rencana manual
 

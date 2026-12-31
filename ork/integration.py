@@ -37,6 +37,7 @@ def add_commands(commands):
     )
     for action, help_text in (
         ("heal", "Jadwalkan revisi untuk tahap yang gagal"),
+        ("refresh", "Uji ulang dengan izin katalog terbaru"),
         ("retest", "Uji ulang perbaikan yang sudah siap"),
         ("allow", "Izinkan satu perbaikan lagi untuk hasil FAIL otomatis yang kehabisan jatah"),
     ):
@@ -59,6 +60,8 @@ def handle(s, a):
         return allow(s, a.request, a.run_id)
     if a.action == "heal":
         return heal(s, a.request, a.run_id, a.stage, a.diagnosis)
+    if a.action == "refresh":
+        return refresh(s, a.request, a.run_id, background=False)
     if a.action == "retest":
         return retest(s, a.request, a.run_id)
     plan = json.loads(Path(a.plan).read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
@@ -123,6 +126,34 @@ def confirmed(s, request_id):
     return bool(s.sql("SELECT 1 FROM integrations WHERE request_id=?", (request_id,)).fetchone())
 
 
+def refresh(s, request_id, run_id, *, coordinator=None, background=True):
+    """Start a child run using only the operator's current catalog."""
+    previous = latest(s, slug(request_id))
+    run_id = slug(run_id)
+    if previous and previous["parent"] == run_id and previous.get("refreshed_from"):
+        return previous
+    need(
+        previous
+        and previous["id"] == run_id
+        and previous.get("automatic")
+        and previous["state"] in ("FAIL", "PASS", "STALE", "ERROR"),
+        "Pilih hasil otomatis terbaru yang sudah selesai.",
+    )
+    commands = approved(s, previous["tasks"])
+    need(commands != previous["automatic"], "Izin katalog belum berubah.")
+    return run(
+        s,
+        request_id,
+        {alias: rule["argv"] for alias, rule in commands.items()},
+        parent=run_id,
+        automatic=commands,
+        background=background,
+        max_repairs=previous["repairs_left"],
+        refresh_from=previous,
+        coordinator=coordinator,
+    )
+
+
 def pending(s):
     rows = s.rows("""SELECT request_id FROM tasks t
         WHERE mode='write' AND state!='cancelled'
@@ -142,7 +173,7 @@ def check_approval(s, result):
     if commands := result.get("automatic"):
         need(
             approved(s, result["tasks"]) == commands,
-            "Izin tes gabungan berubah. Tinjau ulang katalog proyek.",
+            "Izin tes gabungan berubah. Tinjau katalog lalu gunakan refresh_integration_approval.",
         )
 
 
@@ -240,6 +271,8 @@ def run(
     parent=None,
     background=False,
     automatic=None,
+    refresh_from=None,
+    coordinator=None,
 ):
     need(
         type(max_repairs) is int and 0 <= max_repairs <= 5, "Gunakan 0 sampai 5 putaran perbaikan."
@@ -306,7 +339,21 @@ def run(
                 need(not confirmed(s, request_id), "Tes gabungan sudah dikonfirmasi.")
                 if not parent:
                     need(not previous, "Tes sudah dimulai. Periksa riwayat tes.")
-            if parent:
+            if refresh_from:
+                if coordinator is not None:
+                    lead = s.lead()
+                    need(lead and lead["id"] == coordinator, "Sesi Claudia berubah.")
+                need(previous == refresh_from, "Putaran tes sudah berubah.")
+                result["refreshed_from"] = {
+                    alias: rule["ref"] for alias, rule in previous["automatic"].items()
+                }
+                result["refreshed_by"] = coordinator or "operator"
+            if refresh_from and not previous.get("repair") and not extended(s, previous):
+                need(previous["digest"] == digest, "Hasil atau kelompok tugas berubah.")
+            elif parent:
+                if refresh_from:
+                    result["repairs_left"] -= 1
+                    need(result["repairs_left"] >= 0, "Batas perbaikan tercapai.")
                 need(
                     previous
                     and previous["id"] == parent

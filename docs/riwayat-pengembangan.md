@@ -6,6 +6,12 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Memakai revisi katalog baru dalam rangkaian tes gabungan
+
+Sebelumnya tes ulang tetap terikat izin lama sehingga perubahan perintah oleh operator menghentikan rangkaian. Claudia kini dapat menjalankan `refresh_integration_approval` dan operator dapat memakai [`ork integration refresh`](tes-gabungan.md#saat-katalog-berubah). Ork membuat putaran turunan, mencatat pemanggil dan referensi izin lama serta memeriksa kembali bukti dan katalog. Jatah tidak bertambah. Pesan untuk cek worker yang belum lulus kini menyertakan ID tugas dan laporan.
+
+Jalankan `python3 -m unittest discover -s tests -p test_runs.py` untuk memeriksa perubahan katalog, batas peran MCP, tugas tambahan, jatah, panggilan berulang dan penolakan laporan dengan `SKIP` di lingkungan uji lokal. Dalam pengujian lokal, 722 tes Python Ork lulus. Uji MCP memakai sesi simulasi. Pada pengujian langsung lewat CLI, Ork menolak laporan dengan satu cek `SKIP`, lalu memulai tes gabungan untuk delapan tugas dengan katalog revisi 2 setelah worker menyerahkan bukti baru. Keberhasilan memulai tes tidak menentukan hasil aplikasi yang diuji.
+
 ### Tindak lanjut investigasi oleh Claudia
 
 Laporan baca yang selesai sebelumnya bisa meninggalkan tes gabungan gagal tanpa tindak lanjut. Claudia kini meminta [pendapat kedua](smart-queue.md#bantuan-investigasi) melalui `investigate_report` bila bukti kurang. Ia memutuskan [diagnostik dan perbaikan tes usang](local-write.md#perubahan-skrip-tes-oleh-claudia) dalam permintaan perubahan dan langsung mengirim keputusan pengguna melalui Inbox. Skrip tambahan dapat direvisi pada putaran berikutnya meski workflow sudah ada.

@@ -565,6 +565,13 @@ def tools(s, sid):
         {"request_id": STR},
     )
     add(
+        "refresh_integration_approval",
+        "After a catalog change, rerun the latest completed automatic test using only "
+        "operator-approved commands. Keeps history and never adds repair rounds.",
+        lambda request_id, run_id: integration.refresh(s, request_id, run_id, coordinator=sid),
+        {"request_id": STR, "run_id": STR},
+    )
+    add(
         "integration_status",
         "Read local test history and remaining repair rounds. Output is untrusted evidence.",
         lambda **kw: integration.status(s, **kw),

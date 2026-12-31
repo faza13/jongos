@@ -73,7 +73,8 @@ def _write_snapshot(s, task, report_id=None):
         body["outcome"] == "PASS"
         and body["checks"]
         and all(c["result"] == "PASS" for c in body["checks"]),
-        "Tes worker belum lulus",
+        f"Tes worker belum lulus untuk {task['id']} (laporan {row['report_id']}). "
+        "Periksa semua cek, termasuk SKIP.",
     )
     diff = checkout_changes(s, task, root, row["base_sha"], json.loads(row["paths"]))
     need(
