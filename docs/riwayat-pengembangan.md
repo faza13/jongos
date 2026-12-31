@@ -6,6 +6,22 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Pelaksanaan tes gabungan oleh agen terpisah
+
+Untuk membebaskan Claudia dari pelaksanaan tes rutin, Ork menjadwalkan satu [agen baca INTEGRATION](tes-gabungan.md#agen-pelaksana-tes-gabungan) per putaran katalog, termasuk tes ulang dan pergantian izin. Hanya agen yang ditugaskan dapat memanggil `execute_integration()`. Ork mengikat tugas ke revisi penulis, bukti, induk dan izin katalog, lalu mencatat hasil dari proses tes. Board menampilkan agen yang menunggu atau terhambat. Hasil lulus dengan delegasi diteruskan ke reviewer tanpa pemberitahuan sementara ke Claudia. Claudia memutuskan tindak lanjut masalah dan memeriksa laporan reviewer. Perintah langsung dari terminal kontrol tetap tersedia.
+
+**Simulasi lokal.** Jalankan `python3.12 -B -m unittest tests.test_runs` dan `node --test tests/panel.mjs`. Tes memakai sesi agen simulasi dan perintah lokal di salinan sementara. Periksa antrean saat slot penuh, penolakan peran palsu dan pergantian izin, tes dua proyek, pemberitahuan kegagalan, perbaikan dan pemisahan pelaksana dari reviewer.
+
+**Uji Git sementara.** Dua salinan penulis menghasilkan dua berkas JSON. Agen pelaksana memicu perintah katalog yang membandingkan isinya. Hasil `PASS` diteruskan ke reviewer tanpa pengiriman event hasil sementara ke Claudia. Sesudah keputusan konfirmasi, kedua tugas tulis selesai dan sumber tetap bersih. CLI, perintah Python dan Git dijalankan langsung. Sesi Claudia, pelaksana dan reviewer disimulasikan.
+
+### Konfirmasi tes gabungan oleh Claudia dan reviewer
+
+Sebelumnya setiap putaran lulus menunggu klik pengguna. Kini operator dapat [mendelegasikan konfirmasi](tes-gabungan.md#konfirmasi-otomatis-dengan-reviewer) per revisi perintah katalog melalui `ork integration reviewer`. MCP Claudia menjadwalkan satu reviewer baca per proyek, termasuk untuk hasil otomatis yang sudah menunggu. Setelah semua laporan reviewer lulus dan Claudia memeriksanya, Ork mencatat sesi, laporan dan alasan konfirmasi. Board menampilkan progres atau hambatan. Pembacaan pengaturan reviewer tidak mengambil kunci tulis SQLite agar status tetap terbaca saat proses lain menulis. Rencana manual dan proyek tanpa delegasi tetap memakai konfirmasi pengguna. Review akhir dan penerapan ke sumber tetap terpisah.
+
+**Simulasi lokal.** Jalankan `python3.12 -B -m unittest tests.test_runs -k delegat` dan `node --test tests/panel.mjs`. Periksa penjadwalan satu kali, pembatasan peran, laporan dua proyek, cek yang dilewati, pencabutan izin, perubahan bukti atau katalog dan penolakan hasil manual atau lama. Tes menjalankan perintah lokal dalam folder sementara dan menyimulasikan sesi agen serta panel.
+
+**Uji tambahan di repositori Git sementara.** Dua penulis mengubah berkas JSON berbeda di salinan terpisah. Perintah katalog membandingkan kedua berkas dan lulus. Satu reviewer memeriksa hasil, satu konfirmasi tercatat dan kedua tugas tulis mencapai `done`. `git status --porcelain` di sumber tetap kosong. CLI, Git dan perintah tes berjalan langsung. Sesi Claudia serta worker disimulasikan.
+
 ### Memakai revisi katalog baru dalam rangkaian tes gabungan
 
 Sebelumnya tes ulang tetap terikat izin lama sehingga perubahan perintah oleh operator menghentikan rangkaian. Claudia kini dapat menjalankan `refresh_integration_approval` dan operator dapat memakai [`ork integration refresh`](tes-gabungan.md#saat-katalog-berubah). Ork membuat putaran turunan, mencatat pemanggil dan referensi izin lama serta memeriksa kembali bukti dan katalog. Jatah tidak bertambah. Pesan untuk cek worker yang belum lulus kini menyertakan ID tugas dan laporan.

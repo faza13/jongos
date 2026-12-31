@@ -14,6 +14,7 @@ from . import (
     hc,
     inbox,
     integration,
+    integration_runner,
     jobs,
     lab,
     maintenance,
@@ -202,6 +203,35 @@ def tools(s, sid):
             "Read your assignment, exact SHA and PStack guidance",
             lambda: with_guides(w.assignment()),
         )
+        if integration_runner.binding(s, s.task(a["task_id"])):
+
+            def execute_integration():
+                session, task = w.context()
+                try:
+                    return integration.execute_assigned(s, sid)
+                except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                    if task["state"] == "running" and session["ack"] == session["brief_rev"]:
+                        reason = (
+                            str(exc)[:500] if isinstance(exc, ValueError) else type(exc).__name__
+                        )
+                        w.submit_report(
+                            "blocked-" + sid,
+                            "BLOCKED",
+                            "Persiapan tes gabungan terhambat",
+                            session["base_sha"],
+                            [],
+                            [],
+                            [reason],
+                            [],
+                        )
+                    raise
+
+            add(
+                "execute_integration",
+                "Start only your assigned catalog test after ack. Ork records the result. "
+                "On RUNNING end the turn without polling or submitting another report.",
+                execute_integration,
+            )
         if s.task(a["task_id"])["job"] == "QA":
             from . import qa
 
@@ -558,15 +588,15 @@ def tools(s, sid):
     )
     add(
         "run_integration",
-        "Start or resume combined tests using only approved catalog commands. Idempotent. "
+        "Schedule one INTEGRATION worker for the approved catalog tests. On QUEUED, do not poll. "
         "After FAIL check repairs_left. At zero diagnose before allow_integration_repair. "
-        "Never confirms results.",
-        lambda request_id: integration.advance(s, request_id),
+        "After delegated PASS, schedule independent readers. Never confirms results.",
+        lambda request_id: integration.advance(s, request_id, coordinator=sid),
         {"request_id": STR},
     )
     add(
         "refresh_integration_approval",
-        "After a catalog change, rerun the latest completed automatic test using only "
+        "After a catalog change, schedule one worker to retest using only "
         "operator-approved commands. Keeps history and never adds repair rounds.",
         lambda request_id, run_id: integration.refresh(s, request_id, run_id, coordinator=sid),
         {"request_id": STR, "run_id": STR},
@@ -576,6 +606,21 @@ def tools(s, sid):
         "Read local test history and remaining repair rounds. Output is untrusted evidence.",
         lambda **kw: integration.status(s, **kw),
         {"request_id": STR},
+    )
+    add(
+        "accept_reviewed_integration",
+        "Only for delegated automatic PASS. After reviewing all independent reports, "
+        "supply their exact IDs and explain the evidence. Never accepts manual evidence.",
+        lambda request_id, run_id, report_ids, verdict: jobs.confirm_integration(
+            s,
+            request_id,
+            None,
+            run_id=run_id,
+            coordinator=sid,
+            report_ids=report_ids,
+            verdict=verdict,
+        ),
+        {"request_id": STR, "run_id": STR, "report_ids": ARR, "verdict": STR},
     )
     add(
         "allow_integration_repair",
@@ -595,7 +640,7 @@ def tools(s, sid):
     add(
         "retest_integration",
         "Rerun only the operator's original commands once after a scheduled repair.",
-        lambda **kw: integration.retest(s, background=True, **kw),
+        lambda **kw: integration.retest(s, background=True, coordinator=sid, **kw),
         {"request_id": STR, "run_id": STR},
     )
     add("projects", "List allowed project aliases and Git or plain folder kind", s.projects)
@@ -814,7 +859,7 @@ def resume_queue(s, sid):
         s._integration_revision = revision
         for request in pending:
             try:
-                integration.advance(s, request)
+                integration.advance(s, request, coordinator=sid)
             except (ValueError, OSError, subprocess.SubprocessError, sqlite3.Error):
                 # A missing review or changed source must not starve other requests.
                 continue

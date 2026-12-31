@@ -79,6 +79,8 @@ Contoh untuk alias `aplikasi` yang memiliki tes Node.js di `tests/integration.mj
 
 Periksa `ork catalog list aplikasi`. Jika sudah ada alat, pertahankan entri yang diperlukan dari berkas persetujuan dan gunakan revisi saat ini. Jalankan `ork catalog approve aplikasi alat.json --preview`, periksa seluruh daftar, lalu `ork catalog approve aplikasi alat.json`. Persetujuan mengganti daftar dan dapat langsung memulai [tes gabungan](tes-gabungan.md) untuk permintaan yang siap. Untuk mencabut izin, setujui daftar baru tanpa entri gabungan. Mengganti katalog membuat hasil otomatis lama tidak berlaku untuk konfirmasi dan tes ulang biasa. Claudia dapat [memulai putaran dengan izin terbaru](tes-gabungan.md#saat-katalog-berubah) tanpa mengubah katalog.
 
+Untuk mengizinkan Claudia mengonfirmasi hasil bersama agen reviewer, gunakan [delegasi per revisi](tes-gabungan.md#konfirmasi-otomatis-dengan-reviewer) dari terminal kontrol. Persetujuan perintah tes saja tetap menggunakan konfirmasi pengguna.
+
 ## Mengulang tes
 
 Setelah penulis membaca `assignment` dan melakukan `ack`, ia memanggil MCP `run_scenario` dengan `scenario_id` dari rencana. Dari terminal kontrol, reviewer dapat menjalankan ulang tes pada tugas yang sama.

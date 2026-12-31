@@ -15,6 +15,8 @@ from . import (
     diff_publish,
     evidence,
     folders,
+    integration_review,
+    integration_runner,
     scheduler,
     workflow,
     worktrees,
@@ -47,11 +49,20 @@ def add_commands(commands):
         if action == "heal":
             parser.add_argument("stage")
             parser.add_argument("diagnosis")
+    policy = actions.add_parser(
+        "reviewer", help="Delegasikan konfirmasi kepada Claudia dan reviewer"
+    )
+    policy.add_argument("project")
+    options = policy.add_mutually_exclusive_group()
+    options.add_argument("--enable", metavar="TOOL_REF", help="Ikat izin ke tool_ref katalog aktif")
+    options.add_argument("--disable", action="store_true", help="Kembali ke konfirmasi pengguna")
     actions.add_parser("auto", help="Lanjutkan tes gabungan dari katalog").add_argument("request")
     actions.add_parser("status", help="Lihat riwayat tes").add_argument("request")
 
 
 def handle(s, a):
+    if a.action == "reviewer":
+        return integration_review.policy(s, a.project, enable=a.enable, disable=a.disable)
     if a.action == "auto":
         return advance(s, a.request, background=False)
     if a.action == "status":
@@ -72,7 +83,14 @@ def status(s, request_id):
     rows = s.rows(
         "SELECT body FROM integration_runs WHERE request_id=? ORDER BY rowid", slug(request_id)
     )
-    return {"request_id": request_id, "runs": [json.loads(r["body"]) for r in rows]}
+    runs = [json.loads(r["body"]) for r in rows]
+    result = {"request_id": request_id, "runs": runs, "confirmed": confirmed(s, request_id)}
+    if runner := integration_runner.pending(s, request_id, runs[-1] if runs else None):
+        result["runner"] = runner
+    if runs and runs[-1]["state"] == "PASS":
+        result["reviewers"] = integration_review.reviewers(s, runs[-1])
+        result["delegated"] = integration_review.delegated(s, runs[-1])
+    return result
 
 
 def latest(s, request_id):
@@ -98,12 +116,27 @@ def approved(s, group):
     return commands
 
 
-def advance(s, request_id, *, background=True):
+def advance(s, request_id, *, background=True, coordinator=None):
     """A retry (including after MCP restart) must never grant a fresh repair budget."""
     previous = latest(s, slug(request_id))
     if previous:
+        if coordinator and needs_review(s, previous):
+            with s.tx():
+                current = latest(s, request_id)
+                if current != previous or not needs_review(s, current):
+                    return current
+                group = evidence.write_group(s, request_id)
+                integration_review.validate(s, current, group, coordinator)
+                check_approval(s, current)
+                verify_sources(s, current["tasks"])
+                need(evidence.group_digest(s, group) == current["digest"], "Bukti berubah.")
+                integration_review.enqueue(s, current, coordinator)
+            scheduler.drain(s)
+            return current
         if previous.get("automatic") and (previous.get("repair") or extended(s, previous)):
-            return retest(s, request_id, previous["id"], background=background)
+            return retest(
+                s, request_id, previous["id"], background=background, coordinator=coordinator
+            )
         return previous
     group = evidence.write_group(s, request_id)
     need(
@@ -117,6 +150,7 @@ def advance(s, request_id, *, background=True):
         request_id,
         {alias: c["argv"] for alias, c in commands.items()},
         max_repairs=2,
+        coordinator=coordinator,
         background=background,
         automatic=commands,
     )
@@ -154,6 +188,14 @@ def refresh(s, request_id, run_id, *, coordinator=None, background=True):
     )
 
 
+def needs_review(s, run):
+    return (
+        not run.get("reviewers")
+        and integration_review.delegated(s, run)
+        and not confirmed(s, run["request_id"])
+    )
+
+
 def pending(s):
     rows = s.rows("""SELECT request_id FROM tasks t
         WHERE mode='write' AND state!='cancelled'
@@ -165,7 +207,13 @@ def pending(s):
     for row in rows:
         request = row["request_id"]
         last = latest(s, request)
-        if not last or (last.get("automatic") and (last.get("repair") or extended(s, last))):
+        if integration_runner.pending(s, request, last):
+            continue
+        if (
+            not last
+            or needs_review(s, last)
+            or (last.get("automatic") and (last.get("repair") or extended(s, last)))
+        ):
             yield request
 
 
@@ -273,6 +321,7 @@ def run(
     automatic=None,
     refresh_from=None,
     coordinator=None,
+    runner=None,
 ):
     need(
         type(max_repairs) is int and 0 <= max_repairs <= 5, "Gunakan 0 sampai 5 putaran perbaikan."
@@ -294,6 +343,10 @@ def run(
             "Gunakan larik argumen per proyek.",
         )
         clean(" ".join(argv), 8000)
+    if automatic and coordinator is not None:
+        return _schedule_run(
+            s, request_id, coordinator, group, automatic, parent, refresh_from, max_repairs
+        )
     digest = evidence.group_digest(s, group)
     folder = tempfile.TemporaryDirectory(prefix="integration-", dir=s.home)
     try:
@@ -330,6 +383,19 @@ def run(
             )
             verify_sources(s, tasks)
             previous = latest(s, request_id)
+            if runner:
+                sid, tid, spec = runner
+                need(
+                    not s.one(
+                        "SELECT 1 FROM metadata WHERE key=?", "worker_refresh:" + sid, optional=True
+                    ),
+                    "Pembaruan worker sedang berlangsung.",
+                )
+                integration_runner.validate(s, sid, s.task(tid), spec, current, previous, digest)
+                result.update(runner_task_id=tid, runner_attempt_id=sid)
+            else:
+                queued = integration_runner.pending(s, request_id, previous)
+                need(not queued or queued["state"] == "BLOCKED", "Tunggu agen tes gabungan.")
             if automatic:
                 check_approval(s, result)
                 need(
@@ -340,14 +406,11 @@ def run(
                 if not parent:
                     need(not previous, "Tes sudah dimulai. Periksa riwayat tes.")
             if refresh_from:
-                if coordinator is not None:
-                    lead = s.lead()
-                    need(lead and lead["id"] == coordinator, "Sesi Claudia berubah.")
                 need(previous == refresh_from, "Putaran tes sudah berubah.")
                 result["refreshed_from"] = {
                     alias: rule["ref"] for alias, rule in previous["automatic"].items()
                 }
-                result["refreshed_by"] = coordinator or "operator"
+                result["refreshed_by"] = spec["coordinator"] if runner else "operator"
             if refresh_from and not previous.get("repair") and not extended(s, previous):
                 need(previous["digest"] == digest, "Hasil atau kelompok tugas berubah.")
             elif parent:
@@ -427,6 +490,8 @@ def _finish(s, folder, result, plan):
                 result["state"] = "STALE"
         except (ValueError, OSError, subprocess.SubprocessError):
             result["state"] = "STALE"
+        if result.get("runner_task_id"):
+            integration_runner.finish(s, result)
         result["finished"] = now()
         s.sql("UPDATE integration_runs SET body=? WHERE id=?", (encode(result), result["id"]))
         summary = f"{request_id} · {result['id']} · {result['state']}"
@@ -441,7 +506,7 @@ def _finish(s, folder, result, plan):
             None,
             "integration_result",
             summary,
-            "lead",
+            None if integration_review.delegated(s, result) else "lead",
             request_id=request_id,
             detail={"checks": [f"{c['project']} · {c['state']}" for c in result["checks"]]},
         )
@@ -587,7 +652,7 @@ def heal(s, request_id, run_id, stage, diagnosis):
     return repair
 
 
-def retest(s, request_id, run_id, *, background=False):
+def retest(s, request_id, run_id, *, background=False, coordinator=None):
     previous = latest(s, slug(request_id))
     if previous and previous["parent"] == slug(run_id):
         return previous
@@ -605,6 +670,7 @@ def retest(s, request_id, run_id, *, background=False):
         max_repairs=previous["repairs_left"] - 1,
         parent=run_id,
         automatic=previous.get("automatic"),
+        coordinator=coordinator,
         background=background,
     )
 
@@ -635,4 +701,66 @@ def matches_tasks(s, run, *, require_addition):
             for t in rows
             if t["id"] not in old
         )
+    )
+
+
+def _schedule_run(s, request, coordinator, group, commands, parent, refresh_from, repairs):
+    previous = latest(s, request)
+    refs = {alias: c["ref"] for alias, c in commands.items()}
+    pending_runner = integration_runner.pending(s, request, previous)
+    if pending_runner and pending_runner["refs"] == refs:
+        return pending_runner
+    digest = evidence.group_digest(s, group)
+    with s.tx():
+        current = latest(s, request)
+        need(
+            (current and current["id"]) == parent and not confirmed(s, request),
+            "Putaran berubah atau sudah dikonfirmasi.",
+        )
+        need(
+            group == evidence.write_group(s, request)
+            and all(t["state"] == "review" for t in group),
+            "Tunggu semua laporan tulis sebelum tes gabungan.",
+        )
+        need(commands == approved(s, group), "Izin katalog berubah.")
+        existing = integration_runner.pending(s, request, current)
+        if existing and existing["refs"] == refs:
+            return existing
+        if existing and existing["task_state"] == "queued":
+            s.change(existing["task_id"], "cancelled", "Izin tes gabungan diganti.")
+        integration_runner.enqueue(
+            s, request, coordinator, group, digest, commands, parent, bool(refresh_from), repairs
+        )
+        queued = integration_runner.pending(s, request, current)
+    scheduler.drain(s)
+    return integration_runner.pending(s, request, current) or queued
+
+
+def execute_assigned(s, sid):
+    """Resolve the entire plan from a server-issued assignment, never worker arguments."""
+    session = s.binding(sid)
+    task = s.task(session["task_id"])
+    spec = integration_runner.binding(s, task)
+    need(spec and task["attempt_id"] == sid, "Bukan pelaksana tes gabungan.")
+    request = task["request_id"]
+    previous = latest(s, request)
+    if previous and previous.get("runner_attempt_id") == sid:
+        return {
+            k: previous[k]
+            for k in ("request_id", "id", "state", "runner_task_id", "runner_attempt_id")
+        }
+    group = evidence.write_group(s, request)
+    integration_runner.validate(s, sid, task, spec, group, previous)
+    commands = approved(s, group)
+    need({a: c["ref"] for a, c in commands.items()} == spec["refs"], "Izin katalog berubah.")
+    return run(
+        s,
+        request,
+        {alias: rule["argv"] for alias, rule in commands.items()},
+        background=True,
+        automatic=commands,
+        parent=spec["parent"],
+        max_repairs=spec["repairs"],
+        refresh_from=previous if spec["refresh"] else None,
+        runner=(sid, task["id"], spec),
     )

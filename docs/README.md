@@ -23,7 +23,7 @@ Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koo
 | Menjadwalkan audit dan laporan rutin | [Jadwal berkala](jadwal-berkala.md) |
 | Mengatur provider, model dan tingkat penalaran per peran atau per tugas | [Model agen](model.md) |
 | Meninjau draf Claudia, memeriksa konflik file atau mengedit tahapan dan templat | [Workflow dari Board dan CLI](workflow.md) |
-| Menguji hasil gabungan dan meminta perbaikan terbatas | [Tes gabungan dan perbaikan](tes-gabungan.md) |
+| Menguji hasil gabungan dan meminta perbaikan terbatas | [Agen pelaksana tes gabungan](tes-gabungan.md#agen-pelaksana-tes-gabungan) · [Konfirmasi otomatis dengan reviewer](tes-gabungan.md#konfirmasi-otomatis-dengan-reviewer) |
 | Menguji halaman dari perubahan DEV dan QA atau melanjutkan tugas QA terhambat | [Server uji sementara](qa-browser.md#menjalankan-server-untuk-salinan-gabungan) · [Lanjutkan sesi QA](recovery.md#melanjutkan-laporan-blocked-pada-sesi-qa-yang-sama) |
 | Mengirim pertanyaan teknis dan menyimpan keputusan yang disetujui | [Pesan antar-worker dan memori proyek](kolaborasi.md) |
 | Meminta reviewer independen dan menangani temuan | [Review kode otomatis](review.md) |

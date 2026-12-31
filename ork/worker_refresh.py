@@ -44,6 +44,15 @@ def _target(s, a, d, *, current=None):
     if current is not False:
         return None
     task = s.task(a["task_id"])
+    if task["job"] == "INTEGRATION" and s.one(
+        """SELECT 1 FROM integration_runs WHERE request_id=?
+           AND json_extract(body,'$.runner_attempt_id')=?
+           AND json_extract(body,'$.state')='RUNNING'""",
+        task["request_id"],
+        a["id"],
+        optional=True,
+    ):
+        return None
     if task["attempt_id"] != a["id"] or s.one(
         """SELECT 1 FROM deliveries d JOIN events e ON e.id=d.event_id
             WHERE d.target=? AND d.state NOT IN ('acked','cancelled')

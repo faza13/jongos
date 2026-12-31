@@ -2,7 +2,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import inbox, reviews
+from . import inbox, integration_review, integration_runner, reviews
 from .common import clean, encode, need, now, slug
 from .dependencies import dependency_results
 from .evidence import _dependency_chain, _write_result, group_digest, require, write_group
@@ -93,6 +93,8 @@ class Agent:
             "paths": json.loads(grant["paths"]) if grant else [],
             "dependency_results": dependency_results(self.s, t),
             **reviews.assignment(self.s, t),
+            **integration_review.assignment(self.s, t),
+            **integration_runner.assignment(self.s, t),
             **handoff_assignment(self.s, self.sid),
         }
 
@@ -187,6 +189,18 @@ class Agent:
         body = clean(encode(report), 128000)
         with self.s.tx():
             a, t = self.context()
+            if integration_runner.binding(self.s, t):
+                need(outcome == "BLOCKED", "Hasil tes dicatat otomatis oleh execute_integration.")
+                need(
+                    not self.s.one(
+                        """SELECT 1 FROM integration_runs WHERE request_id=?
+                       AND json_extract(body,'$.runner_attempt_id')=?""",
+                        t["request_id"],
+                        self.sid,
+                        optional=True,
+                    ),
+                    "Tes gabungan sudah dimulai.",
+                )
             old = self.s.one(
                 "SELECT attempt_id,body FROM reports WHERE attempt_id=? OR id=?",
                 self.sid,
@@ -363,7 +377,7 @@ def review(s, task_id, report_id, verdict):
                 )
                 need(
                     entry and entry["digest"] == group_digest(s, group, task_id, report_id),
-                    "Tunggu konfirmasi tes gabungan dari pengguna",
+                    "Tunggu konfirmasi tes gabungan",
                 )
             else:
                 dependency_results(s, t)
@@ -389,9 +403,21 @@ def follow_up(s, task_id, attempt_id, decision_id):
     return inbox.follow_up(s, task_id, attempt_id, decision_id)
 
 
-def confirm_integration(s, request_id, checks, revision=None, *, run_id=None):
+def confirm_integration(
+    s,
+    request_id,
+    checks,
+    revision=None,
+    *,
+    run_id=None,
+    coordinator=None,
+    report_ids=None,
+    verdict=None,
+):
     from .integration import check_approval, latest, verify_sources
 
+    if coordinator is not None:
+        need(run_id is not None, "Pilih hasil PASS otomatis terbaru.")
     need((checks is None) != (run_id is None), "Pilih bukti manual atau ID tes.")
     with s.tx():
         need(revision is None or s.revision() == revision, "Data berubah. Muat ulang panel.")
@@ -400,6 +426,7 @@ def confirm_integration(s, request_id, checks, revision=None, *, run_id=None):
         digest = group_digest(s, group)
         run = latest(s, request_id)
         need(not run or run["state"] != "RUNNING", "Tunggu tes yang sedang berjalan.")
+        old = s.one("SELECT digest FROM integrations WHERE request_id=?", request_id, optional=True)
         if run_id is not None:
             need(
                 run and run["id"] == run_id and run["digest"] == digest and run["state"] == "PASS",
@@ -408,8 +435,17 @@ def confirm_integration(s, request_id, checks, revision=None, *, run_id=None):
             check_approval(s, run)
             verify_sources(s, run["tasks"])
             checks = f"Tes gabungan PASS · {run_id}"
+            if coordinator is not None:
+                lead = s.lead()
+                need(lead and lead["id"] == coordinator, "Sesi Claudia berubah.")
+                if run.get("confirmed_by") and old and old["digest"] == digest:
+                    return {"request_id": request_id, "digest": digest}
+                need(run.get("automatic"), "Pilih hasil PASS otomatis terbaru.")
+                need(not old, "Tes gabungan sudah dikonfirmasi.")
+                integration_review.validate(s, run, group, coordinator)
+                integration_review.record(s, run, coordinator, report_ids, verdict)
+                checks += " · Claudia dan reviewer · " + run["review_verdict"]
         checks = clean(checks, 1500)
-        old = s.one("SELECT digest FROM integrations WHERE request_id=?", request_id, optional=True)
         if not old or old["digest"] != digest:
             s.sql(
                 "INSERT OR REPLACE INTO integrations VALUES (?,?,?,?)",

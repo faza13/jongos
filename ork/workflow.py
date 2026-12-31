@@ -282,6 +282,7 @@ def from_tasks(s, request, flow=None):
             LEFT JOIN verification_qa qa ON qa.qa_id=t.id
             WHERE t.request_id=? AND t.state!='cancelled'
             AND NOT EXISTS (SELECT 1 FROM code_review_rounds r WHERE r.review_task_id=t.id)
+            AND NOT EXISTS (SELECT 1 FROM metadata m WHERE m.key='integration-runner:' || t.id)
             ORDER BY t.rowid""",
         request,
     )
@@ -452,7 +453,7 @@ def _integration_blocker(s, request):
             return None
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         return f"Periksa kembali tes gabungan. {exc}"
-    return "Review akhir menunggu konfirmasi tes gabungan dari pengguna."
+    return "Review akhir menunggu konfirmasi tes gabungan."
 
 
 def _blockers(s, task, parents, available, integration):

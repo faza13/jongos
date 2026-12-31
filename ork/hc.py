@@ -514,6 +514,9 @@ def _release_candidates(s, sid, *, automatic):
            WHERE a.active AND a.registered AND a.terminal IS NOT NULL
              AND (? IS NULL OR a.id=?) {condition}
              AND NOT EXISTS (SELECT 1 FROM metadata WHERE key='worker_refresh:'||a.id)
+             AND NOT EXISTS (SELECT 1 FROM integration_runs i WHERE i.request_id=t.request_id
+                             AND json_extract(i.body,'$.runner_attempt_id')=a.id
+                             AND json_extract(i.body,'$.state')='RUNNING')
              AND NOT EXISTS (SELECT 1 FROM decisions WHERE attempt_id=a.id
                              AND status IN ('open','answered'))
              AND NOT EXISTS (SELECT 1 FROM deliveries WHERE target=a.id
@@ -738,7 +741,8 @@ def retire(s, session, *, missing=False, automatic=False, reason=None):
             )
             if reason:
                 summary = f"Sesi dilepas Claudia · {reason}"
-            s.change(tid, "blocked", summary)
+            target = "lead" if s.task(tid)["job"] == "INTEGRATION" else None
+            s.change(tid, "blocked", summary, target)
         return True
 
 

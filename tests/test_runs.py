@@ -370,7 +370,10 @@ class Runs(unittest.TestCase):
         self.assertEqual(set(schema["inputSchema"]["properties"]), {"request_id", "run_id"})
         with self.assertRaisesRegex(ValueError, "Sesi Claudia"):
             integration.refresh(self.s, "R", failed["id"], coordinator="old")
-        started = refresh("R", failed["id"])
+        with patch("ork.scheduler.hc.launch_worker", side_effect=lambda s, a: a):
+            queued = refresh("R", failed["id"])
+        self.assertTrue(queued["refresh"])
+        started = self.execute_runner(queued)
         self.assertEqual(started["refreshed_by"], sid)
         self.assertEqual(started["additional_tasks"], [task["id"]])
         self.assertEqual(started["repairs_left"], 0)
@@ -424,10 +427,18 @@ class Runs(unittest.TestCase):
         ):
             mcp.resume_queue(self.s, sid)
         self.assertIsNone(integration.latest(self.s, "R"))
-        with patch("ork.mcp.authorize"):
+        with (
+            patch("ork.mcp.authorize"),
+            patch("ork.scheduler.hc.launch_worker", side_effect=lambda s, a: a) as launch,
+        ):
             mcp.resume_queue(self.s, sid)
             mcp.resume_queue(self.s, sid)
-        first = integration.latest(self.s, "R")
+            queued = actions["run_integration"][1]("R")
+            launch.assert_called_once()
+        self.assertNotIn("execute_integration", actions)
+        self.assertIsNone(integration.latest(self.s, "R"))
+        self.assertEqual(integration.status(self.s, "R")["runner"], queued)
+        first = self.execute_runner(queued)
         self.assertEqual(actions["run_integration"][1]("R")["id"], first["id"])
         end = time.monotonic() + 10
         while integration.latest(self.s, "R")["state"] == "RUNNING" and time.monotonic() < end:
@@ -791,3 +802,397 @@ class Runs(unittest.TestCase):
             self.s.one("SELECT paths FROM grants WHERE task_id=?", target["task_id"]),
         )
         self.assertFalse(integration.confirmed(self.s, "R"))
+
+    def delegated_run(self, *, same=True):
+        from unittest.mock import patch
+
+        from ork import hc, integration_review, mcp
+
+        self.pair(same=same)
+        self.approve_combined("api", "print('ok')")
+        if not same:
+            self.approve_combined("ui", "print('ui')")
+        run = integration.advance(self.s, "R", background=False)
+        with patch("ork.hc.launch", side_effect=lambda s, a: a):
+            sid = hc.start(self.s, self.s.home, "test")["id"]
+        self.s.sql("UPDATE sessions SET registered=1,terminal='t1' WHERE id=?", (sid,))
+        self.assertFalse(list(integration.pending(self.s)))
+        self.assertFalse(integration_review.policy(self.s, "api")["enabled"])
+        with self.assertRaisesRegex(ValueError, "tool_ref"):
+            integration_review.policy(self.s, "api", enable="api:combined@2")
+        integration_review.policy(self.s, "api", enable="api:combined@1")
+        if not same:
+            self.assertFalse(list(integration.pending(self.s)))
+            integration_review.policy(self.s, "ui", enable="ui:combined@1")
+        self.assertEqual(list(integration.pending(self.s)), ["R"])
+        actions = mcp.tools(self.s, sid)
+        with (
+            patch("ork.mcp.authorize"),
+            patch("ork.scheduler.hc.launch_worker", side_effect=lambda s, a: a) as launch,
+        ):
+            mcp.resume_queue(self.s, sid)
+            mcp.resume_queue(self.s, sid)
+            reviewed = actions["run_integration"][1]("R")
+            self.assertEqual(launch.call_count, len(run["automatic"]))
+        self.assertEqual(reviewed["id"], run["id"])
+        self.assertFalse(list(integration.pending(self.s)))
+        self.assertFalse(integration.confirmed(self.s, "R"))
+        return reviewed, actions["accept_reviewed_integration"][1]
+
+    def reviewer_report(self, run, alias="api", *, gaps=None, result="PASS"):
+        from ork import mcp
+
+        tid = run["reviewers"][alias]
+        task = self.s.task(tid)
+        sid = task["attempt_id"]
+        self.assertNotIn("accept_reviewed_integration", mcp.tools(self.s, sid))
+        agent = jobs.Agent(self.s, sid)
+        data = agent.assignment()
+        self.assertEqual((data["mode"], data["job"], data["paths"]), ("read", "REVIEW", []))
+        proof = data["integration_review"]
+        self.assertEqual(proof["run_id"], run["id"])
+        self.assertEqual(proof["expected"], "Combined checks pass")
+        self.assertEqual({t["project"] for t in proof["tasks"]}, {alias})
+        self.assertEqual(proof["check"]["project"], alias)
+        agent.ack(data["revision"])
+        rid = "review-" + alias
+        agent.submit_report(
+            rid,
+            "PASS",
+            "hasil cocok",
+            data["base_sha"],
+            [],
+            [{"name": "log", "result": "PASS"}, {"name": "tes", "result": result}],
+            gaps or [],
+            [],
+        )
+        return rid
+
+    def test_delegated_pass_requires_each_review_and_claudia_once(self):
+        from ork import dashboard
+
+        run, accept = self.delegated_run(same=False)
+        self.assertEqual(dashboard.panel(self.s)["integrations"]["R"]["state"], "REVIEWING")
+        ids = [self.reviewer_report(run, alias) for alias in ("api", "ui")]
+        args = ("R", run["id"], ids, "Dua laporan cocok dengan hasil gabungan")
+        for alias, rid in zip(("api", "ui"), ids):
+            with self.assertRaisesRegex(ValueError, "independen"):
+                accept(*args)
+            jobs.review(self.s, run["reviewers"][alias], rid, "Lulus")
+        with self.assertRaisesRegex(ValueError, "ID laporan"):
+            accept("R", run["id"], ids[:1], args[-1])
+        with self.assertRaisesRegex(ValueError, "Sesi Claudia"):
+            jobs.confirm_integration(
+                self.s,
+                "R",
+                None,
+                run_id=run["id"],
+                coordinator="old",
+                report_ids=ids,
+                verdict=args[-1],
+            )
+        self.assertFalse(integration.confirmed(self.s, "R"))
+        self.assertEqual(accept(*args), accept(*args))
+        status = integration.status(self.s, "R")
+        self.assertTrue(status["confirmed"])
+        latest = status["runs"][-1]
+        self.assertEqual(latest["confirmed_by"], self.s.lead()["id"])
+        self.assertEqual(latest["review_reports"], dict(zip(("api", "ui"), ids)))
+        self.assertEqual(len(self.s.rows("SELECT * FROM events WHERE kind='integration'")), 1)
+        for t in run["tasks"]:
+            self.assertEqual(self.s.task(t["task_id"])["state"], "review")
+            jobs.review(self.s, t["task_id"], t["report_id"], "Uji dan review lulus")
+        self.assertEqual((Path(self.s.project("api")["root"]) / "states").read_text(), "awal")
+
+    def test_delegation_stops_on_reviewer_gaps_or_skips(self):
+        from ork import dashboard
+
+        run, accept = self.delegated_run(same=False)
+        ids = [
+            self.reviewer_report(run, gaps=["Cakupan masih kurang"]),
+            self.reviewer_report(run, "ui", result="SKIP"),
+        ]
+        for alias, rid in zip(("api", "ui"), ids):
+            jobs.review(self.s, run["reviewers"][alias], rid, "Temuan dicatat")
+        self.assertEqual(dashboard.panel(self.s)["integrations"]["R"]["state"], "REVIEW_BLOCKED")
+        self.assertTrue(all(not t["passed"] for t in integration.status(self.s, "R")["reviewers"]))
+        with self.assertRaisesRegex(ValueError, "independen"):
+            accept("R", run["id"], ids, "Ada catatan tersisa")
+        self.assertFalse(integration.confirmed(self.s, "R"))
+
+    def test_delegation_checks_revocation_evidence_and_catalog_again(self):
+        from ork import integration_review
+
+        run, accept = self.delegated_run()
+        rid = self.reviewer_report(run)
+        jobs.review(self.s, run["reviewers"]["api"], rid, "Lulus")
+        args = ("R", run["id"], [rid], "Bukti telah cocok")
+        integration_review.policy(self.s, "api", disable=True)
+        with self.assertRaisesRegex(ValueError, "Aktifkan reviewer"):
+            accept(*args)
+        integration_review.policy(self.s, "api", enable="api:combined@1")
+        writer = next(t["task_id"] for t in run["tasks"] if "states" in t["files"])
+        path = (
+            Path(self.s.one("SELECT checkout FROM grants WHERE task_id=?", writer)["checkout"])
+            / "states"
+        )
+        path.write_text("drift")
+        with self.assertRaises(ValueError):
+            accept(*args)
+        path.write_text("baru")
+        self.approve_combined("api", "pass", revision=1)
+        self.assertFalse(integration_review.policy(self.s, "api")["enabled"])
+        self.assertFalse(integration.status(self.s, "R")["delegated"])
+        with self.assertRaisesRegex(ValueError, "Izin tes"):
+            accept(*args)
+        self.assertFalse(integration.confirmed(self.s, "R"))
+
+    def test_delegation_cannot_accept_manual_or_superseded_run(self):
+        run, accept = self.delegated_run()
+        rid = self.reviewer_report(run)
+        jobs.review(self.s, run["reviewers"]["api"], rid, "Lulus")
+        manual = integration.run(self.s, "R", {"api": [sys.executable, "-c", "pass"]})
+        for result in (run, manual):
+            with self.assertRaises(ValueError):
+                accept("R", result["id"], [rid], "Hasil tes lulus")
+        self.assertFalse(integration.confirmed(self.s, "R"))
+        self.assertFalse(list(integration.pending(self.s)))
+
+    def test_delegated_review_rejects_incomplete_run_and_changed_revision(self):
+        import json
+
+        run, accept = self.delegated_run()
+        rid = self.reviewer_report(run)
+        jobs.review(self.s, run["reviewers"]["api"], rid, "Lulus")
+        args = ("R", run["id"], [rid], "Bukti telah cocok")
+        self.s.sql("UPDATE integration_runs SET body=?", (json.dumps({**run, "checks": []}),))
+        with self.assertRaisesRegex(ValueError, "tidak lengkap"):
+            accept(*args)
+        self.s.sql("UPDATE integration_runs SET body=?", (json.dumps(run),))
+        self.s.sql("UPDATE tasks SET revision=revision+1 WHERE mode='write'")
+        with self.assertRaisesRegex(ValueError, "revisi tugas"):
+            accept(*args)
+        self.assertFalse(integration.confirmed(self.s, "R"))
+
+    def test_review_policy_does_not_grant_confirmation_of_failed_test(self):
+        from ork import integration_review
+
+        self.pair(same=True)
+        self.approve_combined("api", "raise SystemExit(1)")
+        integration_review.policy(self.s, "api", enable="api:combined@1")
+        run = integration.advance(self.s, "R", background=False)
+        self.assertEqual(run["state"], "FAIL")
+        self.assertFalse(list(integration.pending(self.s)))
+        self.assertFalse(integration.confirmed(self.s, "R"))
+
+    def test_delegation_cli_pins_project_tool_and_can_be_disabled(self):
+        import json
+        import subprocess
+
+        self.approve_combined("api", "pass")
+        cmd = [
+            sys.executable,
+            "-B",
+            str(Path(__file__).parents[1] / "bin/ork.py"),
+            "--home",
+            str(self.s.home),
+            "integration",
+            "reviewer",
+            "api",
+        ]
+
+        def policy(*args):
+            return json.loads(subprocess.check_output([*cmd, *args]))
+
+        before = policy()
+        self.assertEqual(before, {"project": "api", "enabled": False, "tool_ref": "api:combined@1"})
+        self.assertTrue(policy("--enable", before["tool_ref"])["enabled"])
+        self.assertTrue(policy()["enabled"])
+        self.assertEqual(policy("--disable"), before)
+        self.assertEqual(policy(), before)
+
+    def test_delegation_status_can_read_while_another_writer_is_active(self):
+        from contextlib import closing
+
+        from ork import integration_review
+
+        self.approve_combined("api", "pass")
+        with closing(Store(self.s.home)) as reader, self.s.tx():
+            reader.sql("PRAGMA busy_timeout=100")
+            self.assertFalse(integration_review.policy(reader, "api")["enabled"])
+
+    def execute_runner(self, queued):
+        from ork import mcp
+
+        self.assertEqual(queued["state"], "QUEUED")
+        tid = queued["task_id"]
+        task = self.s.task(tid)
+        self.assertEqual(task["job"], "INTEGRATION")
+        sid = task["attempt_id"]
+        tools = mcp.tools(self.s, sid)
+        for action in (
+            "run_integration",
+            "allow_integration_repair",
+            "accept_reviewed_integration",
+        ):
+            self.assertNotIn(action, tools)
+        schema, execute = tools["execute_integration"]
+        self.assertEqual(schema["inputSchema"]["properties"], {})
+        with self.assertRaises(ValueError):
+            execute()
+        agent = jobs.Agent(self.s, sid)
+        data = agent.assignment()
+        self.assertEqual((data["mode"], data["paths"]), ("read", []))
+        self.assertEqual(data["integration_runner"]["refs"], queued["refs"])
+        agent.ack(data["revision"])
+        with self.assertRaisesRegex(ValueError, "dicatat otomatis"):
+            agent.submit_report(
+                "fake",
+                "PASS",
+                "ok",
+                data["base_sha"],
+                [],
+                [{"name": "ok", "result": "PASS"}],
+                [],
+                [],
+            )
+        result = execute()
+        self.assertEqual(result["runner_task_id"], tid)
+        self.assertEqual(result["runner_attempt_id"], sid)
+        self.assertEqual(execute()["id"], result["id"])
+        return result
+
+    def runner_lead(self):
+        from unittest.mock import patch
+
+        from ork import hc, mcp
+
+        with patch("ork.hc.launch", side_effect=lambda s, a: a):
+            sid = hc.start(self.s, self.s.home, "test")["id"]
+        self.s.sql("UPDATE sessions SET registered=1,terminal='t1' WHERE id=?", (sid,))
+        self.enterContext(patch("ork.scheduler.hc.launch_worker", side_effect=lambda s, a: a))
+        self.enterContext(patch("ork.mcp.authorize"))
+        return sid, {name: tool[1] for name, tool in mcp.tools(self.s, sid).items()}
+
+    def wait_for_runner(self):
+        import time
+
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            run = integration.latest(self.s, "R")
+            if run["state"] != "RUNNING":
+                return run
+            time.sleep(0.02)
+        self.fail("Agen tidak menyelesaikan tes gabungan")
+
+    def test_runner_pass_goes_to_independent_review_before_lead_decision(self):
+        from ork import dashboard, integration_review, limits, mcp
+
+        limits.configure(self.s, {"max_workers": 5})
+        self.pair()
+        for alias in ("api", "ui"):
+            self.approve_combined(alias, "assert Path('../ui/states').read_text()=='baru'")
+            integration_review.policy(self.s, alias, enable=f"{alias}:combined@1")
+        sid, lead = self.runner_lead()
+        before = self.s.revision()
+        queued = lead["run_integration"]("R")
+        self.assertEqual(dashboard.panel(self.s)["integrations"]["R"]["state"], "RUNNER")
+        self.assertEqual(lead["run_integration"]("R"), queued)
+        self.execute_runner(queued)
+        passed = self.wait_for_runner()
+        self.assertEqual([c["project"] for c in passed["checks"]], ["api", "ui"])
+        self.assertEqual(passed["state"], "PASS")
+        self.assertEqual(self.s.task(queued["task_id"])["state"], "done")
+        mcp.resume_queue(self.s, sid)
+        run = integration.latest(self.s, "R")
+        self.assertEqual(set(run["reviewers"]), {"api", "ui"})
+        self.assertNotIn(queued["task_id"], run["reviewers"].values())
+        self.assertFalse(
+            self.s.rows("SELECT * FROM deliveries WHERE target=? AND event_id>?", sid, before)
+        )
+        reports = []
+        for alias, tid in run["reviewers"].items():
+            report = self.reviewer_report(run, alias)
+            reports.append(report)
+            jobs.review(self.s, tid, report, "Bukti sesuai")
+        self.assertFalse(integration.confirmed(self.s, "R"))
+        lead["accept_reviewed_integration"]("R", run["id"], reports, "Bukti dua proyek sesuai")
+        self.assertTrue(integration.confirmed(self.s, "R"))
+
+    def test_runner_failure_alerts_lead_then_retests_with_one_new_agent(self):
+        from ork import limits, workflow
+
+        limits.configure(self.s, {"max_workers": 6})
+        self.pair(same=True)
+        self.approve_combined("api", "assert Path('final').is_file()")
+        sid, lead = self.runner_lead()
+        queued = lead["run_integration"]("R")
+        self.execute_runner(queued)
+        failed = self.wait_for_runner()
+        self.assertEqual(failed["state"], "FAIL")
+        self.assertEqual(
+            len(
+                self.s.rows(
+                    """SELECT d.* FROM deliveries d JOIN events e ON e.id=d.event_id
+               WHERE d.target=? AND e.kind='integration_result'""",
+                    sid,
+                )
+            ),
+            1,
+        )
+        self.assertEqual(lead["run_integration"]("R"), failed)
+        with self.s.tx():
+            flow = workflow.from_tasks(self.s, "R")
+        self.assertNotIn(queued["task_id"], flow["tasks"].values())
+        extra = self.s.create("R", "api", "last", "fix", "write", paths=["final"])
+        self.report(extra, name="final")
+        retry = lead["retest_integration"](request_id="R", run_id=failed["id"])
+        self.assertNotEqual(retry["task_id"], queued["task_id"])
+        self.assertEqual(retry, lead["run_integration"]("R"))
+        self.execute_runner(retry)
+        run = self.wait_for_runner()
+        self.assertEqual(
+            (run["parent"], run["state"], run["repairs_left"]), (failed["id"], "PASS", 1)
+        )
+        self.assertEqual(run["automatic"], failed["automatic"])
+
+    def test_runner_refuses_swapped_catalog_and_unbound_worker(self):
+        from ork import dashboard, mcp
+
+        self.pair(same=True)
+        self.approve_combined("api", "pass")
+        fake = self.s.create("R", "api", "fake", "Test", job="INTEGRATION")
+        sid = self.s.reserve(fake["id"], 1)["id"]
+        self.assertNotIn("execute_integration", mcp.tools(self.s, sid))
+        lead_id, lead = self.runner_lead()
+        queued = lead["run_integration"]("R")
+        attempt = self.s.task(queued["task_id"])["attempt_id"]
+        jobs.Agent(self.s, attempt).ack(1)
+        self.approve_combined("api", "print('changed')", revision=1)
+        with self.assertRaisesRegex(ValueError, "Izin katalog"):
+            mcp.tools(self.s, attempt)["execute_integration"][1]()
+        self.assertIsNone(integration.latest(self.s, "R"))
+        self.assertEqual(dashboard.panel(self.s)["integrations"]["R"]["state"], "RUNNER_BLOCKED")
+        self.assertTrue(
+            self.s.one(
+                """SELECT e.id FROM events e JOIN deliveries d ON d.event_id=e.id
+               WHERE e.kind='blocked' AND d.target=? AND e.task_id=?""",
+                lead_id,
+                queued["task_id"],
+            )
+        )
+
+    def test_runner_waits_for_capacity_without_using_lead_or_duplicate(self):
+        from ork import limits, mcp
+
+        self.pair(same=True)
+        self.approve_combined("api", "pass")
+        limits.configure(self.s, {"max_workers": 2})
+        sid, lead = self.runner_lead()
+        queued = lead["run_integration"]("R")
+        self.assertEqual(queued["task_state"], "queued")
+        mcp.resume_queue(self.s, sid)
+        self.assertEqual(lead["run_integration"]("R"), queued)
+        self.assertIsNone(integration.latest(self.s, "R"))
+        self.assertEqual(len(self.s.rows("SELECT id FROM tasks WHERE job='INTEGRATION'")), 1)
+        self.assertIsNone(self.s.task(queued["task_id"])["attempt_id"])

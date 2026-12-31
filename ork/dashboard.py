@@ -4,7 +4,18 @@ import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import conflicts, hc, integration, limits, models, runtime, scheduler, worker_refresh
+from . import (
+    conflicts,
+    hc,
+    integration,
+    integration_review,
+    integration_runner,
+    limits,
+    models,
+    runtime,
+    scheduler,
+    worker_refresh,
+)
 from .inbox import decisions, idea
 
 __all__ = ["explorer", "idea", "lead_view", "panel", "status"]
@@ -223,21 +234,34 @@ def _integrations(s, tasks):
             states[request] = {"state": "CONFIRMED"}
             continue
         run = integration.latest(s, request)
+        if runner := integration_runner.pending(s, request, run):
+            states[request] = {
+                "state": "RUNNER_BLOCKED" if runner["state"] == "BLOCKED" else "RUNNER",
+                "runner": runner,
+            }
+            continue
         if run:
             state = run["state"]
             if run.get("repair") or integration.extended(s, run):
                 state = "REPAIRING"
-            elif (
-                {t["task_id"]: t["report_id"] for t in run["tasks"]}
-                != {t["task_id"]: t["report_id"] for t in group}
-                and not integration.matches_tasks(s, run, require_addition=True)
-            ):
+            elif {t["task_id"]: t["report_id"] for t in run["tasks"]} != {
+                t["task_id"]: t["report_id"] for t in group
+            } and not integration.matches_tasks(s, run, require_addition=True):
                 state = "STALE"
             try:
                 integration.check_approval(s, run)
             except (ValueError, OSError):
                 state = "STALE"
-            states[request] = {"state": state, "run": dict(run, state=state)}
+            info = states[request] = {"state": state, "run": dict(run, state=state)}
+            if state == "PASS" and integration_review.delegated(s, run):
+                readers = integration_review.reviewers(s, run)
+                stopped = any(
+                    r["queue_error"]
+                    or r["state"] in ("blocked", "failed", "cancelled")
+                    or (r["report_id"] and not r["passed"])
+                    for r in readers
+                )
+                info.update(state="REVIEW_BLOCKED" if stopped else "REVIEWING", reviewers=readers)
             continue
         try:
             integration.approved(s, group)

@@ -2860,12 +2860,27 @@ test('Board follows automatic tests and only offers the latest PASS once', async
     show(state)
     assert.ok(!clicks.has('accept-run') && !texts.includes('Catat tes lulus'))
   }
+  for (const state of ['RUNNER','RUNNER_BLOCKED']) {
+    view.data.integrations.both = {state,runner:{task_id:'runner-1',task_state:'queued'}}
+    render()
+    assert.ok(texts.some(s => s.includes('INTEGRATION · runner-1')))
+    assert.ok(!clicks.has('accept-run') && !texts.includes('Catat tes lulus'))
+  }
   show('REPAIRING')
   delete view.data.integrations.both.run.repair
   render()
   assert.ok(texts.some(t => t.includes('tugas tulis tambahan')))
   show('PASS')
   const stale = clicks.get('accept-run')
+  view.data.integrations.both.state = 'REVIEWING'
+  view.data.integrations.both.reviewers = [{project:'ui',task_id:'review1',state:'running'}]
+  render()
+  assert.ok(texts.some(s => s.includes('Reviewer ui · review1')))
+  assert.ok(!clicks.has('accept-run') && !texts.includes('Catat tes lulus'))
+  view.data.integrations.both.state = 'REVIEW_BLOCKED'
+  render()
+  assert.ok(texts.some(s => s.includes('Periksa tugas reviewer')))
+  assert.ok(!clicks.has('accept-run'))
   show('RUNNING')
   stale(null,cx)
   assert.deepEqual(calls,[])

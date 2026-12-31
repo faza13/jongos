@@ -18,7 +18,9 @@ import { explorerSnapshot, explorerView } from "./explorer.js";
 import { hostState, monitorView, pollHost, pollUsage, tokens, warnings } from "./monitor.js";
 
 const integrationLabels = {
+  RUNNER: "Agen tes gabungan dijadwalkan", RUNNER_BLOCKED: "Agen tes gabungan terhambat",
   WAITING: "Menunggu Claudia memulai tes", RUNNING: "Tes gabungan sedang berjalan",
+  REVIEWING: "Review tes gabungan oleh Claudia", REVIEW_BLOCKED: "Review tes gabungan terhambat",
   REPAIRING: "Perbaikan tes gabungan", PASS: "Tes gabungan siap dikonfirmasi",
   FAIL: "Tes gabungan gagal", ERROR: "Tes gabungan terhenti", STALE: "Hasil tes sudah usang",
   UNCONFIGURED: "Tes gabungan belum diatur", CONFIRMED: "Tes gabungan sudah dikonfirmasi",
@@ -28,10 +30,16 @@ function integrationHint(info) {
   if (!info) return "Periksa hasil tes untuk seluruh salinan.";
   const left = info.run?.repairs_left || 0;
   switch (info.state) {
-    case "WAITING": return "Claudia akan menjalankan tes dari katalog setelah laporan dan review wajib lulus.";
-    case "RUNNING": return "Tunggu hasil tes. Board akan memuat hasil terbaru.";
+    case "RUNNER":
+    case "RUNNER_BLOCKED": return "INTEGRATION · " + info.runner.task_id + " · " +
+      (info.runner.queue_error || label(info.runner.task_state));
+    case "WAITING": return "Claudia akan menugaskan agen tes setelah laporan dan review wajib lulus.";
+    case "RUNNING": return info.run?.runner_task_id ? "INTEGRATION · " + info.run.runner_task_id +
+      " sedang menjalankan tes gabungan." : "Tunggu hasil tes. Board akan memuat hasil terbaru.";
     case "REPAIRING": return "Claudia menunggu laporan perbaikan untuk menguji ulang. " +
       (info.run.repair?.diagnosis || "Tes ulang akan mencakup tugas tulis tambahan.");
+    case "REVIEWING": return "Claudia akan mengonfirmasi hasil setelah memeriksa laporan reviewer tiap proyek.";
+    case "REVIEW_BLOCKED": return "Periksa tugas reviewer dan kendala di Inbox bersama Claudia.";
     case "PASS": return "Periksa hasil di bawah. Satu konfirmasi berlaku untuk seluruh salinan.";
     case "FAIL": return left ? "Jika perbaikan perlu izin tambahan, periksa Inbox. Sisa perbaikan · " + left
       : info.run?.automatic ? "Jatah habis. Claudia bisa menambah satu perbaikan setelah memeriksa penyebabnya."
@@ -1118,7 +1126,7 @@ export default class OrkCodex extends View {
             tint(run ? (run.state === "PASS" ? t.done : t.blocked) : t.blocked, "1e"),
             !!run)))
         .child(body(integrationHint(info), t.muted).text_size(12)));
-      if (info?.state === "CONFIRMED") return;
+      if (info?.state === "CONFIRMED" || info?.runner) return;
 
       // 2. Structured list of checkouts in the integration group
       const list = col(0).rounded(7).bg(t.surface).border_1().border_color(t.border).overflow_hidden();
@@ -1213,7 +1221,11 @@ export default class OrkCodex extends View {
                   result:() => { this.message = "Satu perbaikan tambahan diizinkan. Claudia akan memeriksa hasilnya."; }});
             })));
         }
-        if (pass) {
+        for (const reader of info?.reviewers || []) {
+          autoBox.child(body("Reviewer " + reader.project + " · " + reader.task_id + " · " +
+            (reader.queue_error || (reader.report_id && !reader.passed ? "Periksa laporan" : label(reader.state))), t.muted).text_size(11.5));
+        }
+        if (pass && !info?.reviewers) {
           autoBox.child(button(t, "accept-run", "Konfirmasi hasil ini", ready && (cx => {
             if (this.detail?.id === id && this.data.revision === revision &&
                 (info ? this.data.integrations?.[task.request_id]?.run : this.runEvidence) === run)
