@@ -27,6 +27,8 @@ Ork memakai `--model` untuk memilih model. Jika tingkat penalaran sudah diketahu
 
 Saat pertama kali memerlukan `medium`, Ork membuat `$CODEX_HOME/ork-effort-medium.config.toml` dengan satu pengaturan, `model_reasoning_effort = "medium"`. Lokasi bawaan adalah `~/.codex`. Sesi dengan tingkat yang sama memakai ulang berkas tersebut. Tiap tingkat memiliki berkas sendiri sehingga peluncuran bersamaan tidak saling mengubah pilihan. Ork tidak menulis ulang `config.toml`.
 
+Codex dapat menyimpan pilihan kepercayaan folder dalam profil yang aktif, misalnya `[projects."/lokasi/repo"]` dengan `trust_level = "trusted"`. Ork menerima jalur absolut dengan hanya `trust_level` bernilai `trusted` atau `untrusted`. Ork tidak menetapkan pilihan tersebut atau menulis ulang profil lama. Entri tambahan seperti `model`, pengaturan MCP, nilai selain dua pilihan itu, atau tingkat penalaran yang tidak cocok tetap menahan peluncuran.
+
 Saat melanjutkan percakapan, Ork memakai model dan tingkat yang tersimpan untuk sesi itu. Jika [profil bermasalah](recovery.md#mengganti-provider-atau-model), Ork menghentikan pembaruan sebelum menutup terminal lama.
 
 ## Mengatur peran

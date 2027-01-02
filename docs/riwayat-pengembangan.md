@@ -6,6 +6,12 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Kesiapan operasional fase 1–10
+
+Pada 2 Januari 2027, uji di worktree proyek Git menemukan kegagalan reviewer setelah pengguna mempercayai folder baru. Codex mencatat pilihan itu di profil penalaran. Pemeriksaan Ork sebelumnya mengharuskan profil berisi tepat satu kunci. Kini Ork juga menerima [entri kepercayaan proyek terbatas](model.md#profil-penalaran-saat-peluncuran) tanpa menulis ulang berkas atau mengubah pilihan operator. Smart Queue mencatat penyebab kegagalan provider yang sudah pasti di `queue_error`. Balasan peluncuran yang hilang tetap memerlukan pemeriksaan terminal sebelum pemulihan.
+
+Lihat [pemeriksaan operasional dan uji langsung](kesiapan-operasional.md) untuk prosedur Git, backup, instalasi, katalog dan hasil pengembangan di Herdr. Jalankan `python3.12 -B -m unittest tests.test_providers tests.test_scheduler tests.test_startup tests.test_handoff` untuk memeriksa regresi.
+
 ### Fase sepuluh otonomi Claudia
 
 Pada 2 Januari 2027, Ork menambahkan [deteksi konfigurasi E2E](e2e.md#mendeteksi-konfigurasi), navigasi hingga empat halaman dan regresi otomatis. Penyiapan satu halaman sebelumnya memerlukan pemetaan manual dan belum memeriksa apakah aplikasi membawa hasil API ke langkah berikutnya. `ork catalog e2e api web` menyiapkan draf dari sumber asli tanpa menjalankan aplikasi. Operator tetap meninjau perintah dan rumus. Mode `schema_only` menandai halaman tanpa rumus.

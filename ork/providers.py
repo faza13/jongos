@@ -235,7 +235,19 @@ def _effort_profile(effort):
                     pass
         except OSError as exc:
             raise Unavailable(f"Gagal membuat profil Codex {path}. Periksa izin folder.") from exc
-    if _read(path.name, tomllib.load, home) != {"model_reasoning_effort": effort}:
+    # Codex persists the operator's workspace trust choices in the active profile.
+    # Never create or edit these entries, or accept arbitrary profile overrides.
+    profile = _read(path.name, tomllib.load, home)
+    projects = profile.pop("projects", {})
+    if (
+        profile != {"model_reasoning_effort": effort}
+        or not isinstance(projects, dict)
+        or not all(
+            Path(root).is_absolute()
+            and entry in ({"trust_level": "trusted"}, {"trust_level": "untrusted"})
+            for root, entry in projects.items()
+        )
+    ):
         raise Unavailable(f"Profil Codex {path} tidak sesuai. Periksa berkas sebelum melanjutkan.")
     return name
 

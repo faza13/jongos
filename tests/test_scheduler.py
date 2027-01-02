@@ -467,3 +467,13 @@ class SmartQueue(Base):
         self.assertEqual(self.s.task(writer["id"]), before)
         self.assertEqual(before["state"], "blocked")
         self.assertEqual(self.s.rows("SELECT task_id FROM grants"), [{"task_id": writer["id"]}])
+
+    def test_provider_preflight_error_is_visible_in_queue(self):
+        from ork import providers
+
+        self.launch.side_effect = providers.Unavailable("Profil Codex tidak sesuai.")
+        task = self.schedule(self.task("profile"))
+        error = self.s.one(
+            "SELECT summary FROM events WHERE task_id=? AND kind='queue_error'", task["id"]
+        )
+        self.assertIn("Profil Codex tidak sesuai.", error["summary"])

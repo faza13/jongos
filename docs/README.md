@@ -4,6 +4,7 @@ Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koo
 
 | Saya ingin… | Buka |
 |---|---|
+| Menyiapkan development, memeriksa versi sesi dan menguji cadangan | [Kesiapan operasional](kesiapan-operasional.md) |
 | Mengetahui perubahan terbaru dan rilis sebelumnya | [Riwayat pengembangan dan batas pengujian](riwayat-pengembangan.md) |
 | Menilai otonomi Claudia saat memperbaiki backend dan widget | [Uji tiga fase](evaluasi-otonomi.md) · [Konflik literal](evaluasi-otonomi.md#fase-empat-dua-paket-dengan-kontrak-berbeda) · [Konflik semantik](evaluasi-otonomi.md#fase-lima-konflik-semantik-tanpa-kunci) · [Perilaku aktual](evaluasi-otonomi.md#fase-enam-verifikasi-perilaku-lintas-worker) · [Skenario otomatis](evaluasi-otonomi.md#fase-tujuh-skenario-otomatis) · [Backend dan frontend lintas bahasa](evaluasi-otonomi.md#fase-delapan-backend-dan-frontend-lintas-bahasa) |
 | Meninjau usulan satu Claudia per proyek di T3 Code | [Rangkuman dan mockup](t3-code.md) · [Backlog ORK-048 sampai ORK-059](backlog.md#claudia-per-proyek-di-t3-code) |

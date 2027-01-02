@@ -12,6 +12,8 @@ Panduan ini memakai satu file contoh. Di akhir latihan, kamu bisa melihat lapora
 
 > **Sebelum mulai**, pilih proyek tepercaya. Ork meluncurkan Claudia dan worker baru dengan **Full Access**. Setiap agen bisa mengakses file dan jaringan sesuai hak akun sistem, termasuk pada tugas baca. Jangan masukkan kredensial ke pesan, bukti tes atau laporan.
 
+Untuk repo yang sudah aktif, ikuti [pemeriksaan sebelum tiket pertama](kesiapan-operasional.md). Panduan itu mencakup versi sesi, pemilihan tes, pencadangan SQLite dan percobaan pemulihan Git.
+
 ## 1. Periksa instalasi
 
 Jika `ork` sudah tersedia, jalankan `ork doctor`. Setelah memperbarui kode panel, jalankan ulang `python3 install.py` dari folder sumber untuk menyamakan mod Herdr dengan CLI. Jika memakai [QA browser](qa-browser.md), gunakan Python dari lingkungan Playwright yang sama setiap kali menjalankan `install.py`. Jika **Board** menandai Claudia versi lama, [perbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan). Untuk instalasi pertama, siapkan Python 3.12+, Git, Herdr Core (`hc`), Herdr App dan CLI provider tujuan yang sudah login. Contoh awal memakai Codex. Buka Herdr App sekali agar konfigurasi awal terbentuk.

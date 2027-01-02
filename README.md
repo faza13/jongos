@@ -4,7 +4,7 @@
 
 [Indeks dokumentasi](docs/README.md) · [Yang sudah dikerjakan](docs/riwayat-pengembangan.md) · [Backlog pengembangan](docs/backlog.md) · [Panduan penggunaan](docs/panduan-penggunaan.md)
 
-[Hasil dan batas pengujian](docs/verification.md) · [Claudia dan dua worker di Herdr](docs/team-checks.json) · [Panduan pemulihan](docs/recovery.md) · [Sumber pekerjaan](docs/connectors.md)
+[Kesiapan operasional sebelum development](docs/kesiapan-operasional.md) · [Hasil dan batas pengujian](docs/verification.md) · [Claudia dan dua worker di Herdr](docs/team-checks.json) · [Panduan pemulihan](docs/recovery.md) · [Sumber pekerjaan](docs/connectors.md)
 
 **Usulan T3 Code.** [Rangkuman dan mockup Claudia per proyek](docs/t3-code.md) memperlihatkan percakapan langsung dengan agen dan konflik instruksi pada dua tugas paralel. [ORK-048 sampai ORK-059](docs/backlog.md#claudia-per-proyek-di-t3-code) masih dalam tahap perencanaan.
 

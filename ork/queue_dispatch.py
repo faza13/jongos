@@ -3,7 +3,7 @@
 import sqlite3
 import subprocess
 
-from . import worker_limits
+from . import providers, worker_limits
 from .common import CapacityFull
 
 # Cheap readiness filter. Store.reserve still checks the actual grant, current dependency
@@ -67,6 +67,10 @@ def drain(s, launch_worker):
             continue
         try:
             started.append(launch_worker(s, attempt))
+        except providers.Unavailable as exc:
+            # hc.launch already retired this reservation before calling Core.
+            with s.tx():
+                s.event(task["id"], "queue_error", str(exc), "lead")
         except (
             OSError,
             ValueError,

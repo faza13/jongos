@@ -113,6 +113,28 @@ class Providers(Base):
             providers.codex_options(providers.choice("codex", "alpha")), ["--model", "alpha"]
         )
 
+    def test_codex_project_trust_survives_reviewer_launch(self):
+        config = providers.choice("codex", "alpha", "medium")
+        args = providers.codex_options(config)
+        profile = self.home / "ork-effort-medium.config.toml"
+        initial = profile.read_text()
+        trust = '[projects."/tmp/new repo"]\ntrust_level = "trusted"\n'
+        trust += '[projects."/tmp/other"]\ntrust_level = "untrusted"\n'
+        profile.write_text(initial + trust)
+        self.assertEqual(providers.codex_options(config), args)
+        self.assertEqual(profile.read_text(), initial + trust)
+        for extra in (
+            "projects = 1",
+            '[projects]\npath = "trusted"',
+            '[projects."relative"]\ntrust_level = "trusted"',
+            '[projects."/tmp/repo"]\ntrust_level = "unknown"',
+            trust + 'command = "extra"',
+            trust + '[mcp_servers.other]\ncommand = "extra"',
+        ):
+            with self.subTest(extra=extra), self.assertRaises(providers.Unavailable):
+                profile.write_text(initial + extra)
+                providers.codex_options(config)
+
     def test_codex_rejects_conflicting_or_unsafe_profiles(self):
         profile = self.home / "ork-effort-low.config.toml"
         profile.write_text('model_reasoning_effort = "low"\nmodel = "beta"\n')
