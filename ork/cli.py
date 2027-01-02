@@ -172,9 +172,11 @@ def handle(s, a):
             return result["sources"][0]
     if cmd in ("sync", "import", "metrics", "approve-write"):
         from .grants import approve_scope
-        from .operations import metrics, sync_items
+        from .operations import metrics, request_metrics, sync_items
 
         if cmd == "metrics":
+            if getattr(a, "request", None) is not None:
+                return request_metrics(s, a.request)
             return metrics(s)
         if cmd == "approve-write":
             return approve_scope(s, a.id, a.revision, a.base, a.path)
@@ -427,7 +429,7 @@ def main():
         help="Gunakan gh, glab atau CLICKUP_TOKEN untuk cakupan eksplisit",
     )
     add("import", "source", "scope")
-    add("metrics")
+    add("metrics").add_argument("--request", help="Interupsi Inbox dan review kode satu permintaan")
     p = add("approve-write", "id", "revision")
     p.add_argument("--base", required=True)
     p.add_argument("--path", action="append", required=True)

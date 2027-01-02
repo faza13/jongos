@@ -78,7 +78,14 @@ class WriteDependencies(Base):
             with self.subTest(outcome=outcome, check=check):
                 task = self.task(f"be{i}", mode="write", paths=["states.json"])
                 child = self.task(f"child{i}", depends_on=[task["id"]])
-                self.report(task, self.start(task), outcome, check)
+                agent = self.start(task)
+                if outcome == "PASS":
+                    with self.assertRaisesRegex(ValueError, "belum lulus"):
+                        self.report(task, agent, outcome, check)
+                    self.assertEqual(self.s.task(task["id"])["state"], "running")
+                    self.report(task, agent, "ISSUES", check)
+                else:
+                    self.report(task, agent, outcome, check)
                 with self.assertRaises(ValueError):
                     self.approve(task)
                 with self.assertRaisesRegex(ValueError, "Tunggu dependensi"):

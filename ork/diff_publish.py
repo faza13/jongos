@@ -141,6 +141,27 @@ def inspect_edits(s, task, grant, project, view):
     return edits
 
 
+def report_changes(s, task, rid):
+    row = s.one(
+        """SELECT r.body, m.value FROM reports r
+        JOIN metadata m ON m.key='submitted:'||r.id
+        WHERE r.id=? AND r.attempt_id=?""",
+        rid,
+        task["attempt_id"],
+    )
+    grant = s.one("SELECT * FROM grants WHERE task_id=?", task["id"])
+    view = {"files": [], "violations": []}
+    inspect_edits(s, task, grant, s.project(task["project"]), view)
+    need(
+        not view["violations"]
+        and folders.snapshot(Path(grant["checkout"])) == row["value"]
+        and sorted(f["path"] for f in view["files"])
+        == sorted(json.loads(row["body"])["changed_files"]),
+        "Diff atau isi salinan berubah sejak laporan.",
+    )
+    return view["files"]
+
+
 def preview(s, tid):
     task = s.task(tid)
     need(task["mode"] == "write", "Pilih tugas tulis untuk melihat diff.")

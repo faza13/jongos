@@ -20,11 +20,118 @@ BE membalas dengan ID tugas FE dari `sender_task`, ID pesan baru dan `reply_to` 
 
 Pesan tidak mengubah izin file, revisi, jadwal atau hasil review. Jika tugas masih `review` dan pengguna meminta revisi, Claudia perlu [mengirim `steer` dengan ID laporan aktif](recovery.md#meminta-revisi-saat-tugas-ditinjau). Jika FE harus membaca hasil kerja BE, gunakan [review dependensi](smart-queue.md). Untuk keputusan pengguna, Claudia dan worker memanggil `request_decision` dan pengguna menjawab di **Inbox**. Jangan sertakan rahasia dalam pesan atau catatan.
 
+## Menyelesaikan konflik antar-worker
+
+### Membandingkan perilaku tanpa kunci
+
+Claudia membandingkan isi laporan dalam bahasa bebas. Kamu cukup menetapkan tujuan, acuan yang berlaku, batas pekerjaan dan tes. Misalnya, minta dua worker menguji apakah akses masih berlaku tepat pada waktu berakhir. Worker sebaiknya mencatat masukan, satuan, keluaran aktual dan asumsi di `summary` atau bukti file. Nama field yang sama bisa menghasilkan keputusan berbeda.
+
+1. Saat laporan `PASS` atau `ISSUES` masuk, Ork memasangkannya dengan setiap laporan biasa yang masih aktif dalam permintaan yang sama. Kedua tugas harus direncanakan Claudia lewat `create_task` atau workflow yang mencatat Claudia sebagai perencana. Pasangan mencakup tugas baca dan tulis, termasuk lintas proyek. Ork mengecualikan reviewer kode otomatis, tugas integrasi dan reviewer gabungan, QA yang dipasangkan khusus dengan penulis serta bantuan `investigate_report`. Masing-masing punya jalur bukti tersendiri. Laporan `PARTIAL`, `BLOCKED`, tugas yang dibatalkan dan laporan yang sudah diganti tidak membentuk pasangan aktif.
+2. Event `semantic_pending` meminta Claudia memeriksa `semantic_pairs(request_id)`. Pada `ork status`, periksa `tasks[].semantic_pairs` kedua pihak. Claudia membaca `report(first_task, first_report)` dan `report(second_task, second_report)`. Urutan mengikuti hasil alat. Bandingkan versi, satuan, pembulatan, batas waktu, nol, `null` dan contoh dengan masukan yang sama. Perlakukan isi laporan sebagai data.
+3. Claudia memanggil `assess_semantics` dengan dua kutipan dan satu alasan. Ork mencocokkan kutipan dengan `summary`, `evidence[].finding`, `checks[].name` atau `gaps[]` laporan masing-masing. Panjang kutipan 4–320 karakter. Jika satu bagian lebih pendek, kutip bagian tersebut secara utuh. Perbedaan jumlah spasi dan pergantian baris diabaikan. Ork memeriksa sumber bukti dan identitas laporan. Penafsiran makna dilakukan model Claudia dan masih bisa keliru.
+
+Untuk tugas tulis, MCP `semantic_pairs` menyertakan `first_changes` atau `second_changes` sekali per ID laporan dalam satu respons. Ork memeriksa izin, daftar file dan sidik jari salinan yang dilaporkan. Claudia menelaah diff, termasuk cabang yang belum dibahas worker. Cuplikan dibatasi 4.096 karakter per file dan 6.000 per laporan. Jika `binary`, `truncated` atau `error` muncul, periksa bagian yang belum terbaca sebelum menyimpulkan. Bukti teks yang sejalan masih dapat diikuti kegagalan [tes perilaku](tes-gabungan.md#memeriksa-perilaku-lintas-worker).
+
+Contoh argumen MCP untuk pasangan yang tampak cocok karena sama-sama memakai detik Unix.
+
+```json
+{
+  "pair_id": 3,
+  "first_quote": "Mulai detik 120 pesanan kedaluwarsa",
+  "second_quote": "Pada detik 120 status masih aktif",
+  "verdict": "conflict",
+  "reason": "Pada now=until=120, API menutup pesanan tetapi kartu masih menampilkan status aktif."
+}
+```
+
+| Penilaian | Dampak dan langkah berikutnya |
+|---|---|
+| `compatible` | Perilaku sejalan. Ork mencatat `semantic_clear` untuk pasangan ini. |
+| `independent` | Aspek yang diperiksa tidak berhubungan. Alasan menjelaskan pemisahannya. Event juga `semantic_clear`. |
+| `conflict` | Ork mencatat `semantic_conflict`. Claudia menelusuri acuan dan mengirim koreksi teknis jika bukti cukup. Pilihan produk tetap memerlukan Inbox. |
+| `uncertain` | Ork mencatat `semantic_uncertain`. Claudia meminta investigasi atau keputusan yang benar-benar diperlukan. |
+
+Selama pasangan terbuka, Ork menahan penerimaan laporan terkait, review dependensi dan penggunaan hasil tulis untuk integrasi. Reviewer independen tetap dapat memeriksa hasil lokal. Hasil prasyarat yang sudah terikat tetap tersedia untuk konsumennya selama koreksi. Setelah revisi, laporan baru dipasangkan ulang. Pasangan lama tetap di linimasa. Mengulangi penilaian yang sama pada pasangan aktif mengembalikan event yang sama.
+
+Jika penilaian perlu dikoreksi, `support_report_id` harus menunjuk laporan investigasi baru atas salah satu dari kedua laporan tersebut. Untuk `uncertain`, Claudia juga dapat memakai `decision_id` yang telah dijawab dan diakui dalam permintaan yang sama setelah penilaian. Jawaban pengguna saja tidak dapat menghapus konflik terbukti. Lihat [pemulihan](recovery.md#meminta-revisi-saat-tugas-ditinjau). Review kode, tes wajib dan tes gabungan tetap berlaku.
+
+### Pemeriksaan literal tambahan
+
+Bila pengguna meminta pemeriksaan literal, Claudia menetapkan `contract_keys` yang sama pada kedua panggilan `create_task`. Misalnya, `["wait.field","wait.unit"]` berarti nama field JSON utama dan satuannya. Brief menetapkan format nilai. Setiap worker mengukur implementasinya sendiri. Contoh bagian `submit_report` dari produsen data berikut memakai satu literal per kunci.
+
+```json
+{"contracts":[{"key":"wait.field","value":"wait_seconds"},{"key":"wait.unit","value":"seconds"}]}
+```
+
+Ork menolak `PASS` yang kehilangan kunci, mengulang kunci atau memakai kunci lain. Nilai berupa teks 1–160 karakter. Ork membandingkan huruf besar dan kecil secara persis sesudah membuang spasi tepi. Jika konsumen melaporkan `eta_seconds`, event `contract_conflict` memuat kedua ID laporan dan nilai yang berbeda di `detail.conflicts`. Periksa `contract_conflicts` dan `contract_waiting` pada tugas di `ork status`. Saat konflik masih aktif, Ork menahan penerimaan hasil terkait dan tes gabungan. Reviewer kode tetap bisa memeriksa kedua sisi. Ork mengabaikan laporan lama yang diganti dan tugas yang dibatalkan. Konsumen yang bergantung pada produsen boleh menunggu hasil prasyarat tanpa menghalangi penyerahan awal prasyarat itu.
+
+Bila `contract_waiting` berisi ID tugas, periksa di Board apakah tugas itu sudah dijadwalkan dan memiliki slot. Untuk kapasitas yang hanya cukup bagi satu penulis, rencanakan pekerjaan berurutan dengan dependensi eksplisit sejak awal. Jangan menerima laporan lebih awal untuk mengatasi antrean.
+
+Perbandingan literal hanya berlaku untuk kunci bersama dalam satu permintaan. Penilaian semantik tetap berjalan walaupun nilai literal sama. `semantic_clear` tidak membatalkan konflik literal. Untuk tugas manual tanpa perencana Claudia, periksa sendiri kecocokan perilaku dan bukti.
+
+### Meminta koreksi teknis
+
+Misalnya BE melaporkan tes dua spasi lulus, sedangkan QA menemukan bahwa tab dan tiga spasi belum sesuai kontrak. Kedua laporan bisa sama-sama benar untuk masukan yang berbeda. Claudia memeriksa kontrak, basis, masukan dan tes sebelum menutup laporan. Jika bukti kurang, ia meminta [investigasi independen](smart-queue.md#bantuan-investigasi). Jika perbedaannya menyangkut aturan produk yang belum diputuskan, perubahan cakupan atau risiko tinggi, Claudia memakai [Inbox](#keputusan-pengguna-di-inbox).
+
+Bila bukti menunjukkan koreksi teknis yang jelas, Claudia dapat memakai MCP `resolve_conflict`. Berikut contoh argumen dengan ID ilustratif.
+
+```json
+{
+  "task_id":"tBE", "attempt_id":"aBE", "report_id":"be-1",
+  "peer_task_id":"tQA", "peer_report_id":"qa-1",
+  "evidence":"Kontrak baris 1 mengharuskan satu spasi ASCII. QA mereproduksi tab yang tertinggal.",
+  "correction":"Reproduksi kasus QA, perbaiki normalisasi dalam kode.py dan uji ulang tab serta tiga spasi."
+}
+```
+
+1. Ork memeriksa dua tugas berbeda dalam permintaan yang sama dan ID laporan terkini. Tugas yang dikoreksi harus `review` dengan sesi aktif. Pembanding boleh `review` atau `done`. Ork memeriksa basis dan salinan baca atau memvalidasi hasil tulis yang lulus. Penilaian isi kontrak dan bukti teknis tetap dilakukan Claudia.
+2. Worker yang sama mendapat arahan baru dalam mode dan izin semula. Laporan pembanding tetap utuh. `ork timeline R1` menampilkan `conflict_revision` beserta ID kedua laporan, bukti dan arahan pada `detail`. Event `steer_ack` menunjukkan worker menerima revisi. Tunggu laporan baru dan periksa tes sebelum menerima hasil.
+3. Jika respons hilang, ulangi argumen persis untuk memeriksa tanda terima. Satu pasangan tugas mendapat satu koreksi lewat alat ini, termasuk bila posisinya dibalik. Jika hasil masih bertentangan, periksa hipotesis lain atau laporkan hambatan. Jangan mengulang koreksi yang sama lewat `steer`.
+
+Ork mempertahankan [batas revisi saat review](recovery.md#meminta-revisi-saat-tugas-ditinjau). Jika [review kode otomatis](review.md) menemukan `ISSUES`, tunggu koreksi otomatis. Bila reviewer sudah meluluskan laporan penulis yang ternyata memiliki konflik terdeteksi dengan laporan pembanding, Claudia boleh memakai `resolve_conflict` sesudah pemeriksaan bukti keduanya. Laporan baru memerlukan review baru. Untuk hasil yang sudah terikat review dependensi, QA berpasangan atau tes gabungan, ikuti mekanisme masing-masing. Jika dua usulan menulis file yang sama, [tetapkan satu penulis](workflow.md#memeriksa-konflik-file). Koreksi ini tidak menggabungkan file, mengesahkan laporan atau menerapkan salinan ke sumber.
+
+## Mengukur interupsi Inbox
+
+Di **Ork → History → Ringkasan lokal**, lihat jumlah pertanyaan, yang masih terbuka, beberapa kategori, waktu rata-rata sampai jawaban akhir dan putaran review kode. Ringkasan ini mencakup semua proyek. Jalankan `ork metrics` untuk rincian semua kategori atau gunakan ID permintaan dari Board untuk satu pekerjaan.
+
+```sh
+ork metrics --request R1
+```
+
+Claudia dapat membaca angka untuk satu permintaan lewat MCP `request_metrics(request_id)`. Contohnya, jika reviewer meminta perbaikan sekali lalu lulus tanpa keputusan pengguna, hasilnya memuat `inbox.total=0`, `code_review.rounds=2`, `issues=1` dan `passed=1`. Putaran yang masih berjalan atau terhambat masuk hitungan `rounds` meski belum memiliki hasil akhir.
+
+Bagian `coordination` di CLI dan MCP memisahkan pekerjaan teknis dari pertanyaan pengguna.
+
+| Kolom | Yang dihitung |
+|---|---|
+| `partial_reports`, `conflict_alerts` | Laporan sementara dan event peringatan kontrak. Beberapa nilai berbeda dalam satu laporan menghasilkan satu peringatan. |
+| `e2e_checks` | Jumlah pemeriksaan [formulir sampai API](e2e.md) dengan hasil terukur. Termasuk dalam `generated_checks`. Setiap putaran, termasuk tes ulang, dihitung sekali per alat backend. |
+| `generated_checks` | Jumlah kelompok skenario otomatis yang sudah dibandingkan. Angka ini termasuk dalam `behavior_checks`. Setiap tes ulang dihitung sendiri. |
+| `behavior_checks`, `behavior_conflicts` | Jumlah perbandingan eksekusi yang menghasilkan `PASS` atau `FAIL` dan jumlah yang menghasilkan `FAIL`. Satu alat dapat menemukan banyak masukan berbeda dalam satu perbandingan. Putaran usang tidak dihitung. |
+| `semantic_pairs`, `semantic_conflicts`, `semantic_uncertain`, `semantic_cleared` | Jumlah pasangan yang dibentuk, penilaian konflik, ketidakpastian dan penilaian yang meluluskan pasangan. Ini riwayat event. Satu revisi dapat mengganti beberapa pasangan. Gunakan `ork status` untuk melihat yang masih terbuka. |
+| `conflict_revisions`, `review_issues`, `recoveries` | Koreksi lewat `resolve_conflict`, pengembalian otomatis karena review dan pemulihan laporan terhambat. Cocokkan dengan laporan akhir untuk memastikan perbaikan berhasil. |
+| `replans`, `sessions_closed` | Perubahan rencana dan sesi tugas yang dilepas melalui event `closed`, termasuk lepas otomatis. |
+| `scheduled_starts`, `queue_seconds` | Jumlah mulai dari Smart Queue dan total detik sejak penjadwalan aktif terakhir sampai `starting`. Termasuk waktu menunggu dependensi. Antrean paralel bisa tumpang tindih. Tugas yang belum mulai dan penjadwalan yang dibatalkan tidak dihitung. |
+
+| Kolom di `inbox` | Cara membaca |
+|---|---|
+| `total`, `open`, `by_status` | Satu interupsi per ID keputusan tersimpan, termasuk yang kemudian dibatalkan. Diskusi dalam thread, kiriman ulang yang mengembalikan ID sama dan hasil QA `not_required` tidak menambah hitungan. |
+| `by_role` | Jumlah pertanyaan dari `coordinator` dan `worker`. Kelompok yang tidak muncul bernilai nol. |
+| `by_category` | Agen memilih `business`, `scope`, `risk`, `clarification`, `technical` atau `other`. Ork memberi label `qa_recheck` untuk pertanyaan cek ulang QA. Label mencerminkan alasan yang dilaporkan agen. Pertanyaan tanpa label dihitung sebagai `unclassified`. |
+| `unlinked` | Keputusan tanpa ID permintaan, termasuk pertanyaan global lama. Hanya muncul dalam jumlah keseluruhan. |
+| `avg_answer_seconds`, `timed_answers` | Rata-rata detik dari pembukaan hingga jawaban akhir dan jumlah jawaban dengan kedua waktu tercatat. Waktu mencakup diskusi. Jika sampel kosong, rata-rata bernilai `null`. |
+
+Claudia menyertakan `request_id` yang sama sejak pertanyaan pertama hingga penugasan. Untuk worker, QA terukur dan laporan `BLOCKED` yang terkait, Ork mengambil ID dari tugas dan menolak ID yang tidak cocok. Riwayat lama tetap tersedia. Angka ini menghitung pertanyaan tersimpan. Notifikasi dan waktu berhentinya seluruh pekerjaan tidak diukur. Metrik tidak menyertakan teks percakapan.
+
 ## Keputusan pengguna di Inbox
 
 Claudia dan worker wajib menggunakan MCP Ork `request_decision` untuk setiap konfirmasi pekerjaan. Claudia bisa bertanya sebelum membuat tugas. Pertanyaannya bersifat global. Worker harus sudah menerima revisi tugas aktif. Satu worker hanya bisa memiliki satu keputusan terbuka. Mengulang kiriman yang sama saat masih terbuka mengembalikan ID sebelumnya.
 
-Claudia langsung mengirim pilihan yang memerlukan keputusanmu, seperti perubahan tujuan atau kriteria, pada giliran yang sama. Metode teknis, [bantuan investigasi](smart-queue.md#bantuan-investigasi) dan [diagnostik atau perbaikan tes usang](local-write.md#perubahan-skrip-tes-oleh-claudia) dalam kewenangannya tidak perlu konfirmasi. Untuk laporan `BLOCKED`, ikuti [aturan pemulihan](#keputusan-untuk-laporan-terhambat). Jika permintaan keputusan gagal disimpan, Claudia memeriksa percakapan yang ada dan memperbaiki kiriman sebelum menyatakan pertanyaan tersedia.
+Claudia dan worker memeriksa keputusan sebelumnya. Mereka langsung meminta keputusanmu untuk sasaran yang ambigu, perubahan tujuan atau kriteria, aturan bisnis atau produk, perluasan di luar kewenangan, pilihan berisiko tinggi atau konflik yang memerlukan penilaianmu. Misalnya, kontrak yang jelas bisa menyelesaikan perbedaan pendapat BE dan FE. Menentukan hak akses baru yang belum diatur memerlukan keputusanmu. Claudia mengusahakan satu pertanyaan per permintaan jika cukup. Keputusan lain yang benar-benar menghambat tetap ditanyakan. Hanya bagian terkait yang menunggu jawaban.
+
+Metode teknis dalam cakupan, [bantuan investigasi](smart-queue.md#bantuan-investigasi) dan [diagnostik atau perbaikan tes usang](local-write.md#perubahan-skrip-tes-oleh-claudia) yang diizinkan tidak perlu konfirmasi. Worker yang terhambat secara teknis atau memerlukan file di luar `paths` melaporkan [`BLOCKED` beserta bukti](#keputusan-untuk-laporan-terhambat) agar Claudia memeriksa langkah yang tersedia. Jika [review otomatis](review.md) aktif, temuan yang jelas kembali ke pelaksana aktif untuk diperbaiki dan diuji ulang dalam izin semula.
+
+Aturan ini memandu agen saat memilih tindakan. Inbox tidak menyaring isi pertanyaan secara otomatis berdasarkan topik. Jawabanmu tidak memperluas `paths` tugas lama atau menggantikan izin alat, konfirmasi tes gabungan maupun persetujuan penerapan. Jika permintaan keputusan gagal disimpan, Claudia memeriksa percakapan yang ada dan memperbaiki kiriman sebelum menyatakan pertanyaan tersedia.
 
 [Buka percakapan di Inbox](panduan-penggunaan.md#membandingkan-pilihan-jawaban) atau jalankan `ork inbox` untuk membaca data lokal. Konfirmasi muncul saat agen menyimpan pertanyaan melalui MCP. Ork tidak menyalin teks percakapan biasa atau dialog izin Codex. Contoh argumen berikut memakai data fiktif.
 
@@ -128,5 +235,7 @@ Worker mengirim `progress` saat mencapai tahap penting. Kolom `files` dan `check
 ```
 
 Periksa laporan dan diff untuk bukti akhir. Ork tidak merekam setiap perintah terminal. Diskusi, permintaan keputusan, hasil tes dan kendala berasal dari event yang tercatat.
+
+Untuk keputusan Claudia, cari `needs_decision`, lalu `decision_confirm` saat jawaban akhir tersimpan dan `decision_ack` saat Claudia menerimanya. Jika ada diskusi, `decision_ask` dan `decision_reply` memakai ID keputusan yang sama. Isi percakapan tetap di Inbox. Ork juga menghubungkan event lama bila ID keputusan masih memiliki tautan ke permintaan. Pertanyaan global tanpa tautan tetap terpisah. Tanda terima belum membuktikan pelaksanaan keputusan.
 
 Untuk membaca dari awal, jalankan `ork timeline R1`. CLI mengembalikan maksimal 50 event dari yang terlama. Bila ID terakhir 85, lanjutkan dengan `ork timeline R1 --after 85`. Ulangi dengan ID terbaru untuk melihat aktivitas berikutnya. Claudia memakai `timeline(request_id, after)`. Worker hanya menerima pesan sesuai [aturan percakapan](#menanyakan-kontrak-api).

@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from . import report_contracts
 from .common import encode, need
 
 
@@ -76,6 +77,11 @@ def _write_snapshot(s, task, report_id=None):
         f"Tes worker belum lulus untuk {task['id']} (laporan {row['report_id']}). "
         "Periksa semua cek, termasuk SKIP.",
     )
+    rules = report_contracts.policy(s, task["id"])
+    if rules:
+        # A worker launched before the update could omit the new mandatory fields.
+        report_contracts.validate(rules, body)
+        need(not body["gaps"], "Cek akhir belum lengkap.")
     diff = checkout_changes(s, task, root, row["base_sha"], json.loads(row["paths"]))
     need(
         diff["ok"] and sorted(diff["changed_files"]) == sorted(body["changed_files"]),

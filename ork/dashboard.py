@@ -12,8 +12,10 @@ from . import (
     integration_runner,
     limits,
     models,
+    report_contracts,
     runtime,
     scheduler,
+    semantics,
     worker_refresh,
 )
 from .inbox import decisions, idea
@@ -274,13 +276,15 @@ def _integrations(s, tasks):
 def _tasks(s, include_reports, detail=None):
     report = ",r.body AS report" if include_reports else ""
     tasks = s.rows(
-        f"""SELECT t.*,a.terminal,a.display_name,r.id report_id{report},
+        f"""SELECT t.*,a.terminal,a.display_name,r.id report_id{report},rp.value report_policy,json_extract(r.body,'$.outcome') report_outcome,
         q.priority,q.error queue_error,dr.verdict dependency_verdict,
         h.previous_id handoff_from,json_extract(h.body,'$.next_steps') handoff_next,
         g.checkout,g.approval,g.paths,g.base_sha,tp.ref profile,
-        cr.task_id review_enabled,rr.round review_round,rr.review_task_id,rt.state reviewer_state
+        cr.task_id review_enabled,rr.round review_round,rr.review_task_id,rt.state reviewer_state,
+        pause.value review_paused,rr.review_report_id
         FROM tasks t
         LEFT JOIN sessions a ON t.attempt_id=a.id LEFT JOIN reports r ON a.id=r.attempt_id
+        LEFT JOIN metadata rp ON rp.key='report_policy:'||t.id
         LEFT JOIN handoffs h ON h.session_id=t.attempt_id
         LEFT JOIN schedules q ON t.id=q.task_id AND t.revision=q.revision
         LEFT JOIN dependency_reviews dr ON dr.task_id=t.id AND dr.report_id=r.id
@@ -290,6 +294,7 @@ def _tasks(s, include_reports, detail=None):
         LEFT JOIN code_review_rounds rr ON rr.task_id=cr.task_id
             AND rr.round=(SELECT max(round) FROM code_review_rounds WHERE task_id=cr.task_id)
         LEFT JOIN tasks rt ON rt.id=rr.review_task_id
+        LEFT JOIN metadata pause ON pause.key='review_pause:'||t.id AND t.state='review'
         WHERE t.id IN (SELECT id FROM tasks ORDER BY updated_at DESC,rowid DESC LIMIT 250)
            OR t.id=?
         ORDER BY t.updated_at DESC,t.rowid DESC""",
@@ -322,12 +327,32 @@ def _tasks(s, include_reports, detail=None):
         if request in repairing
         or all(t["state"] in ("review", "done") and t["checkout"] for t in group)
     }
+    by_task = {}
+    for request in {t["request_id"] for t in tasks if t["state"] == "review"}:
+        for pair in semantics.pending(s, request):
+            for tid in (pair["first_task"], pair["second_task"]):
+                by_task.setdefault(tid, []).append(pair)
+    for task in tasks:
+        if task["id"] in by_task:
+            task["semantic_pairs"] = by_task[task["id"]]
+            if task["mode"] == "write":
+                groups.pop(task["request_id"], None)
+        if rules := task.pop("report_policy"):
+            task.update(json.loads(rules))
+            if task["state"] == "review":
+                conflicts, waiting = report_contracts.comparisons(s, task)
+                task.update(contract_conflicts=conflicts, contract_waiting=waiting)
+                if conflicts or waiting:
+                    groups.pop(task["request_id"], None)
     for task in tasks:
         review = {
             "round": task.pop("review_round"),
             "review_task_id": task.pop("review_task_id"),
             "state": task.pop("reviewer_state"),
         }
+        paused, report_id = task.pop("review_paused"), task.pop("review_report_id")
+        if paused:
+            review.update(paused=paused, review_report_id=report_id)
         if task.pop("review_enabled"):
             task["code_review"] = review
         task["auto_dispatch"] = scheduler.auto_dispatch(task)

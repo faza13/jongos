@@ -81,6 +81,93 @@ Periksa `ork catalog list aplikasi`. Jika sudah ada alat, pertahankan entri yang
 
 Untuk mengizinkan Claudia mengonfirmasi hasil bersama agen reviewer, gunakan [delegasi per revisi](tes-gabungan.md#konfirmasi-otomatis-dengan-reviewer) dari terminal kontrol. Untuk perubahan Git, [seluruh tes katalog yang lulus](tes-gabungan.md#dari-tes-gabungan-ke-pr) tanpa reviewer aktif langsung dikonfirmasi Ork. Pastikan perintah menandai tes yang dilewati dengan kode keluar bukan nol jika Ork tidak mengenali format hasilnya.
 
+### Izin server dan formulir
+
+Untuk menguji formulir yang memanggil API, tambahkan `e2e` pada alat `integration` backend. Ikuti [contoh dua katalog, server, selector dan aturan bisnis](e2e.md#menyetujui-perintah-dan-rumus). Perintah `argv` tetap menjalankan suite proyek. `e2e.server` memberi izin tambahan untuk menjalankan aplikasi lokal pada salinan kedua alias. Pasangan ini harus ikut dalam permintaan yang sama. Tinjau ulang setiap perubahan izin. Ork tidak membuat izin server dari kode worker.
+
+Gunakan [`ork catalog e2e api web > api.json`](e2e.md#mendeteksi-konfigurasi) untuk mengusulkan konfigurasi dari server, HTML dan OpenAPI sebelum persetujuan. Pastikan setiap halaman memeriksa aturan yang diperlukan. Mode `schema_only` tidak memeriksa tarif. Gunakan [`ork catalog regressions api`](e2e.md#menyimpan-dan-mengulang-regresi) untuk melihat contoh yang pernah gagal dan sudah dikonfirmasi setelah perbaikan.
+
+### Penemuan tes lintas bahasa
+
+Jalankan `ork catalog list api` dan periksa alat `integration`. Bila perintah aktif sudah menjalankan penemuan umum di tabel berikut, Ork dapat [membangun skenario lintas-worker](tes-gabungan.md#skenario-otomatis-lintas-bahasa) tanpa revisi katalog. Contoh berikut untuk katalog kosong yang proyeknya sudah menjalankan tes lewat `python3 -B -m unittest discover`.
+
+```json
+{
+  "project": "api",
+  "revision": 0,
+  "tools": [{
+    "id": "release",
+    "integration": true,
+    "required": true,
+    "expected": "Seluruh tes paket lulus",
+    "argv": ["python3", "-B", "-m", "unittest", "discover"]
+  }]
+}
+```
+
+Ikuti langkah pratinjau dan persetujuan di atas untuk setiap alias yang belum memiliki izin. Sesuaikan `argv` dengan perintah proyek. Nama program dapat berupa jalur absolut. Gunakan runtime dan dependensi yang sudah tersedia pada lingkungan tes.
+
+| Runner | Contoh `argv` |
+|---|---|
+| unittest | `["python3","-B","-m","unittest","discover"]` atau `["python3","-m","unittest"]`, juga mendukung `-q` dan `-v` |
+| pytest | `["python3","-B","-m","pytest","-q"]` atau `["pytest","-q"]`. Opsi akhir boleh kosong, `-q` atau `-v` |
+| JavaScript dan TypeScript | `["node","--test"]` atau `["node","--test","--test-reporter=tap"]`. Untuk `.ts` gunakan Node yang bisa menjalankan file tersebut secara langsung, misalnya Node 24 |
+| PHPUnit | `["vendor/bin/phpunit","tests"]` atau `["php","vendor/bin/phpunit","--no-configuration","--do-not-cache-result","tests"]`. Opsi `--no-progress` juga didukung |
+
+Perintah tersebut mengizinkan penemuan tes di salinan gabungan, termasuk satu modul sementara buatan Ork. Hanya aktifkan pada proyek tepercaya. Perintah dengan filter, pilihan file, skrip pembungkus seperti `python3 suite.py` atau direktori selain bentuk di atas tidak memicu generator. Alat berisi `behavior` tetap memakai masukan yang disetujui operator.
+
+### Menyiapkan masukan lintas-worker
+
+Gunakan opsi `behavior` pada satu alat `integration` yang dapat memanggil kedua implementasi di salinan gabungan. Proyek lain tetap memerlukan izin tes gabungan sendiri. Contoh berikut memakai proyek `api` dengan `quote.py` dan proyek `web` dengan `estimate.py`. Keduanya menerima zona, berat dalam gram, status anggota dan penanda barang rapuh. Hasil yang dibandingkan adalah bilangan bulat dalam sen.
+
+```json
+{
+  "project": "api",
+  "revision": 0,
+  "tools": [{
+    "id": "release",
+    "integration": true,
+    "required": true,
+    "expected": "Suite lulus dan biaya kiriman sama dalam sen",
+    "argv": ["python3", "-B", "release.py"],
+    "timeout": 60,
+    "behavior": {
+      "targets": ["api/quote.py", "web/estimate.py"],
+      "inputs": [["Z01", 500, false, false], ["Z29", 1501, true, true]]
+    }
+  }]
+}
+```
+
+Contoh `release.py` milik proyek `api` berikut menjalankan suite lokal terlebih dahulu. Dalam contoh ini nama fungsi sama dengan nama modul. Sesuaikan pemanggilan dengan antarmuka nyata proyek. Bila keluaran berbeda bentuk, baca besaran yang sama dari setiap keluaran. Pertahankan satuan dan aturan produk.
+
+```python
+import copy
+import json
+import os
+import runpy
+from pathlib import Path
+
+runpy.run_path("suite.py", run_name="__main__")
+if "ORK_BEHAVIOR_INPUTS" in os.environ:
+    root = Path(os.environ["ORK_INTEGRATION_ROOT"])
+    cases = json.loads(os.environ["ORK_BEHAVIOR_INPUTS"])
+    outputs = {}
+    for target in json.loads(os.environ["ORK_BEHAVIOR_TARGETS"]):
+        source = root / target
+        calculate = runpy.run_path(str(source))[source.stem]
+        outputs[target] = [calculate(*copy.deepcopy(case)) for case in cases]
+    print("ORK_BEHAVIOR " + json.dumps(outputs))
+```
+
+Simpan konfigurasi di luar proyek sebagai `alat-api.json`. Periksa `ork catalog list api`. Untuk katalog yang telah berisi alat, gunakan revisi aktif dan pertahankan alat lain. Tinjau kode penguji dan jalankan `ork catalog approve api alat-api.json --preview` lalu `ork catalog approve api alat-api.json`. Periksa izin reviewer sesudah revisi berubah. Jangan memasukkan rahasia atau data pengguna ke masukan dan keluaran. Gunakan proyek dan penguji tepercaya. Ork tidak dapat memastikan bahwa sebuah skrip benar-benar memanggil setiap fungsi yang diklaim.
+
+- `targets` memuat 2–12 file unik berbentuk `alias/path` tanpa glob. Perbarui daftar saat mengganti nama alias atau file.
+- `inputs` memuat 1–128 contoh JSON, maksimal 16 KiB setelah serialisasi. Gunakan hanya nilai JSON berhingga. Urutan contoh menentukan indeks keluaran.
+- Saat aktif, cetak tepat satu baris UTF-8 berawalan `ORK_BEHAVIOR `, diikuti objek JSON. Kunci harus persis semua target aktif. Setiap nilai berupa larik satu keluaran per contoh sesuai urutan. Batas baris 65.536 karakter, batas objek terserialisasi 64 KiB dan batas keluaran gabungan proses 1 MiB. Jangan mengandalkan pemotongan log untuk menyaring rahasia.
+
+Lihat [cara memeriksa bukti dan kegagalan](tes-gabungan.md#memeriksa-perilaku-lintas-worker).
+
 ## Mengulang tes
 
 Setelah penulis membaca `assignment` dan melakukan `ack`, ia memanggil MCP `run_scenario` dengan `scenario_id` dari rencana. Dari terminal kontrol, reviewer dapat menjalankan ulang tes pada tugas yang sama.

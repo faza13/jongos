@@ -6,7 +6,17 @@ import sqlite3
 import subprocess
 from pathlib import Path
 
-from . import conflicts, dependencies, folders, hc, snapshots, testplan, worktrees
+from . import (
+    conflicts,
+    dependencies,
+    folders,
+    hc,
+    report_contracts,
+    semantics,
+    snapshots,
+    testplan,
+    worktrees,
+)
 from .common import clean, need, slug
 
 
@@ -66,7 +76,7 @@ def _check_checkout(s, task, a, report_id):
     return diff["changed_files"]
 
 
-def _reopen(s, task, a, report_id, *, blocked=False, decision_id=None):
+def _reopen(s, task, a, report_id, *, blocked=False, decision_id=None, reviewed_conflict=False):
     """Detach only the exact current report. The steer event keeps its audit link."""
     tid = task["id"]
     row = s.one(
@@ -119,7 +129,8 @@ def _reopen(s, task, a, report_id, *, blocked=False, decision_id=None):
         "Hasil sudah terikat review dependensi.",
     )
     need(
-        not s.one(
+        reviewed_conflict
+        or not s.one(
             "SELECT 1 FROM code_review_rounds WHERE report_id=? OR review_task_id=?",
             report_id,
             tid,
@@ -165,6 +176,92 @@ def _reopen(s, task, a, report_id, *, blocked=False, decision_id=None):
 def steer(s, sid, task_id, attempt_id, message_id, message, report_id=None):
     need(not s.binding(sid)["task_id"], "Hanya koordinator boleh meneruskan pesan.")
     return _send(s, sid, task_id, attempt_id, message_id, message, report_id)
+
+
+def resolve_conflict(
+    s, sid, task_id, attempt_id, report_id, peer_task_id, peer_report_id, evidence, correction
+):
+    """Request a correction from one author. Neither report is approved by this action."""
+    need(not s.binding(sid)["task_id"], "Hanya Claudia dapat menangani konflik.")
+    peer = {
+        "peer_task_id": slug(peer_task_id),
+        "peer_report_id": slug(peer_report_id),
+        "evidence": clean(evidence, 600),
+        "correction": clean(correction, 900),
+    }
+    key = "conflict-" + hashlib.sha256(slug(report_id).encode()).hexdigest()[:24]
+    message = (
+        f"Pembanding {peer_task_id} / {peer_report_id}. Bukti: {peer['evidence']}\n"
+        f"Koreksi teknis: {peer['correction']}"
+    )
+    with hc.worker_lock(s):
+        return _send(s, sid, task_id, attempt_id, key, message, report_id, conflict=peer)
+
+
+def _check_conflict(s, task, conflict):
+    from . import evidence, handoff
+
+    peer = s.task(conflict["peer_task_id"])
+    rid = conflict["peer_report_id"]
+    tid = task["id"]
+    need(
+        peer["id"] != tid
+        and peer["request_id"] == task["request_id"]
+        and peer["state"] in ("review", "done")
+        and task["state"] == "review"
+        and s.one(
+            "SELECT 1 FROM reports WHERE id=? AND attempt_id=?",
+            rid,
+            peer["attempt_id"],
+            optional=True,
+        ),
+        "Periksa dua laporan aktif dari tugas berbeda dalam permintaan yang sama.",
+    )
+    for item in (task, peer):
+        need(
+            item["job"] != "INTEGRATION"
+            and not item["slice_id"].startswith("review-integration-")
+            and not testplan.qa_owner(s, item["id"])
+            and not s.one(
+                "SELECT 1 FROM code_review_rounds WHERE review_task_id=?", item["id"], optional=True
+            ),
+            "Gunakan alur QA, review atau tes gabungan terkait.",
+        )
+    need(
+        not s.one(
+            """SELECT 1 FROM events e JOIN event_context c ON c.event_id=e.id
+            WHERE e.kind='conflict_revision' AND e.task_id IN (?,?)
+            AND json_extract(c.detail,'$.peer_task_id') IN (?,?)""",
+            tid,
+            peer["id"],
+            tid,
+            peer["id"],
+            optional=True,
+        ),
+        "Pasangan sudah dikoreksi. Periksa bukti baru atau lakukan investigasi independen.",
+    )
+    dependencies.dependency_results(s, peer)
+    if peer["mode"] == "read":
+        session = s.one(
+            "SELECT * FROM sessions WHERE id=? AND task_id=?", peer["attempt_id"], peer["id"]
+        )
+        handoff._workspace(s, peer, session)
+    else:
+        evidence.verified_report(s, peer, rid)
+    conflicts, _ = report_contracts.comparisons(s, task)
+    matched = next(
+        (p for p in semantics.for_task(s, task) if rid in (p["first_report"], p["second_report"])),
+        None,
+    )
+    semantic = matched and matched["verdict"] == "conflict"
+    need(
+        not matched or semantic or any(c["peer_report_id"] == rid for c in conflicts),
+        "Nilai kedua laporan lewat assess_semantics dan pastikan bukti konflik cukup.",
+    )
+    if task["mode"] == "write" and (semantic or any(c["peer_report_id"] == rid for c in conflicts)):
+        evidence.verified_report(s, task)
+        return True
+    return False
 
 
 def resume_blocked(s, sid, task_id, attempt_id, report_id, diagnosis, *, decision_id=None):
@@ -221,6 +318,7 @@ def _send(
     report_id,
     *,
     expected_turn=None,
+    conflict=None,
     recovery=False,
     decision_id=None,
 ):
@@ -262,7 +360,7 @@ def _send(
         old = s.one(
             """SELECT st.message, json_extract(c.detail,'$.resume_qa') AS resume_qa,
                       json_extract(c.detail,'$.recovery') AS recovery,
-                      json_extract(c.detail,'$.decision_id') AS decision_id
+                      json_extract(c.detail,'$.decision_id') AS decision_id, json_extract(c.detail,'$.conflict') AS conflict
                FROM steering st LEFT JOIN event_context c ON c.event_id=st.event_id
                WHERE st.attempt_id=? AND st.message_id=?""",
             attempt_id,
@@ -277,7 +375,8 @@ def _send(
                 and row["report_id"] == report_id
                 and bool(old["resume_qa"]) == operator
                 and bool(old["recovery"]) == recovery
-                and old["decision_id"] == decision_id,
+                and old["decision_id"] == decision_id
+                and json.loads(old["conflict"] or "null") == conflict,
                 "ID pesan sudah digunakan untuk instruksi lain.",
             )
             return row
@@ -304,12 +403,23 @@ def _send(
                     ),
                     "Diagnosis sudah dicoba. Periksa bukti terbaru dan tentukan langkah berbeda.",
                 )
-            _reopen(s, task, a, report_id, blocked=operator or recovery, decision_id=decision_id)
+            reviewed_conflict = conflict and _check_conflict(s, task, conflict)
+            _reopen(
+                s,
+                task,
+                a,
+                report_id,
+                blocked=operator or recovery,
+                decision_id=decision_id,
+                reviewed_conflict=reviewed_conflict,
+            )
         else:
             need(task["state"] != "review", "Untuk revisi saat review, sertakan report_id terbaru.")
             need(task["state"] == "running", "Worker tidak sedang mengerjakan tugas.")
         revision = a["brief_rev"] + 1
         source = "operator QA" if operator else "pengguna melalui Claudia"
+        if conflict:
+            source = "koreksi teknis Claudia"
         if recovery:
             source = f"keputusan Inbox {decision_id}" if decision_id else "pemulihan Claudia"
         brief = a["brief"] + f"\n\nArahan {source} (revisi {revision}, {message_id})\n" + message
@@ -333,6 +443,14 @@ def _send(
                         "UPDATE decision_outcomes SET brief_rev=? WHERE decision_id=?",
                         (revision, decision_id),
                     )
+            if conflict:
+                detail["conflict"] = conflict
+                s.event(
+                    task_id,
+                    "conflict_revision",
+                    f"{report_id} ↔ {conflict['peer_report_id']} · {conflict['evidence']}",
+                    detail={"report_id": report_id, "revision": revision, **conflict},
+                )
             if operator:
                 detail["resume_qa"] = True
             eid = s.change(

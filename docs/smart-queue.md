@@ -22,6 +22,21 @@ Untuk alur bercabang, buka **Board → Alur kerja dan templat**. [Workflow](work
 
 Jika hanya ada satu slot, FE perlu menunggu sampai slot BE bebas. Setelah **Review dependensi** tercatat dan terminal BE siaga, kamu dapat menjalankan `ork release ID_SESI_BE` dari terminal kontrol. Ambil `workers[].session_id` dari `ork status`. Salinan dan laporan tetap tersedia. Untuk beberapa tugas tulis independen yang menunggu slot dalam satu permintaan, hasil yang sudah diperiksa juga dapat dilepas dengan cara ini. Worker independen tidak menerima salinan satu sama lain.
 
+## Menyesuaikan rencana saat tugas masih antre
+
+Misalnya QA sudah dibuat untuk menguji normalisasi teks. DOCS kemudian menemukan bahwa kontrak mewajibkan pemeriksaan tab. Claudia bisa menambahkan pemeriksaan BE sebagai prasyarat QA tanpa mengganti ID tugas QA. Contoh argumen MCP `replan_task` untuk tugas manual dengan ID contoh berikut memakai revisi terakhir dari `status`.
+
+```json
+{"task_id":"tQA","revision":1,"reason":"Kontrak baris 1 mencakup tab. Periksa kasus itu sebelum audit.","add_dependencies":["tBE"]}
+```
+
+Di **Board → Detail tugas → Dependensi**, periksa ID BE. Tugas QA tetap manual dengan revisi 2. Jika pelaksanaan sudah diminta, Claudia memanggil `schedule` dengan revisi baru. Walaupun QA dijadwalkan lebih dulu, QA menunggu BE memenuhi [syarat dependensi](#urutan-dan-izin). Laporan baca tidak otomatis disalin ke brief QA.
+
+- Hanya Claudia bisa menyesuaikan tugas biasa berstatus `queued` yang belum diambil. `add_dependencies` menambah ID dari permintaan yang sama. Ork menolak ID berulang, tugas gagal atau dibatalkan, siklus langsung maupun tidak langsung dan revisi usang. Prasyarat lama, tujuan, peran, file, salinan dan pemeriksaan wajib tetap berlaku.
+- Jika sudah terjadwal, tugas tetap terjadwal. Claudia bisa memberikan `priority` dari 0 sampai 100, sendiri atau bersama prasyarat baru. Tugas manual atau dijeda tetap menunggu penjadwalan tersendiri. Ada pemeriksaan ulang kapasitas dan dependensi sebelum peluncuran.
+- Untuk draf dan workflow tersimpan gunakan [alur workflow](workflow.md). Pasangan QA khusus, reviewer otomatis, tugas integrasi, investigasi otomatis dan tugas berkala mengikuti alurnya sendiri. Jika `queue_error` terisi, [periksa penyebabnya](recovery.md#memulihkan-smart-queue).
+- Jalankan `ork timeline R1` dengan ID permintaan dari Board. Pada event `task_replanned`, lihat `detail.reason`, `revision`, `previous_dependencies`, `dependencies`, `previous_priority` dan `priority`. Jika respons hilang, baca linimasa dan revisi terbaru sebelum mencoba lagi. Tugas yang sudah berjalan tidak dijadwalkan ulang.
+
 ## Bantuan investigasi
 
 Jika bukti kurang, Claudia memanggil MCP `investigate_report(task_id, report_id, job, brief)`. Misalnya, setelah QA melaporkan formulir menghilang, Claudia meminta FE menguji state formulir dan BE membandingkan kegagalan sesi dengan kegagalan menu. Setiap brief menjelaskan hipotesis berbeda dan cara membuktikannya. Bila baru ada kegagalan tes gabungan tanpa laporan investigasi, Claudia dapat memulai tugas baca melalui `create_task` dan `schedule`.
@@ -39,6 +54,8 @@ Satu kombinasi laporan dan `job` menghasilkan satu tugas. Ulangi dengan argumen 
 - Satu worker yang masih hidup memakai satu slot meski tugasnya sudah `done`. Saat Herdr Core mengonfirmasi [terminal worker sudah berhenti](monitor.md#saat-terminal-worker-berhenti) (`finished`) dan identitasnya cocok, Ork otomatis membebaskan slot untuk semua provider. Ini berlaku juga saat **Lepas otomatis** nonaktif. Bila pekerjaan terputus sebelum worker melapor, tugas menjadi `blocked` dan tugas yang bergantung padanya tetap menunggu.
 
 ## Kapasitas reviewer
+
+Saat membuat tugas tulis baru lewat MCP `create_task`, Claudia mendapat [review otomatis untuk DEV, BE dan FE](review.md) jika tiga slot masih tersedia, atau dua saat **Lepas otomatis** aktif. Periksa `code_review_enabled` pada hasil. Ambang ini menentukan pemilihan awal. Saat menjadwalkan, Ork memeriksa kapasitas lagi sesuai aturan berikut.
 
 Smart Queue menghitung kebutuhan dari tugas terjadwal yang prasyaratnya siap. Reviewer independen dari review kode otomatis mendapat giliran pertama. Setelah itu, tugas baca dengan `job=REVIEW` berjalan sebelum pekerjaan biasa. Tugas berlabel itu tidak dapat memakai slot khusus reviewer independen. Selama pelaksana dengan review kode aktif masih bekerja, Ork menyisakan satu slot tambahan untuk reviewer jika tersedia. Setelah reviewer mengambil slotnya dan tidak ada lagi laporan yang ditunggu, pekerjaan lain dapat memakai sisa kapasitas. Ork memeriksa kapasitas lagi dalam transaksi reservasi, termasuk saat dispatch manual.
 

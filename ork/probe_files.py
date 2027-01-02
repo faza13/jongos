@@ -11,7 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import folders
+from . import behavior, folders, scenario_runners
 from .common import clean, need
 from .sources import git_environment
 
@@ -163,7 +163,25 @@ def command(root, item, *, store=None, run_id=None, environment=None):
             child.wait()
         size = output.seek(0, os.SEEK_END)
         output.seek(max(0, size - MAX_LOG))
-        text = output.read(MAX_LOG).decode(errors="replace").strip()
+        raw = output.read(MAX_LOG)
+        text = raw.decode(errors="replace").strip()
+    if active := item.get("behavior"):
+        # Parse before the ordinary log is truncated. Never store raw adapter data.
+        try:
+            need(
+                child.returncode == 0 and not state,
+                "Perintah tes perilaku tidak selesai dengan sukses.",
+            )
+            need(size <= MAX_LOG, "Keluaran tes perilaku terpotong.")
+            result["behavior"] = behavior.observe(active, raw.decode())
+        except ValueError as exc:
+            result["behavior"] = {
+                "state": "ERROR",
+                "error": str(exc) if not isinstance(exc, UnicodeError) else "Gunakan UTF-8.",
+            }
+        text = "\n".join(
+            line for line in text.splitlines() if not line.startswith(behavior.MARKER)
+        ).strip()
     code = child.returncode
     result.update(exit_code=code, log=safe(text), truncated=size > 4096)
     if state:
@@ -197,6 +215,8 @@ def command(root, item, *, store=None, run_id=None, environment=None):
     cases, problem = [], ""
     combined = item.get("integration")
     python_tests = (store is not None or combined) and is_unittest(argv)
+    if combined and (suite := scenario_runners.suite_size(argv, text)) is not None:
+        result["suite_size"] = suite if size <= MAX_LOG else 0
     if combined and Path(argv[0]).name == "node" and "--test" in argv:
         totals = node_test_counts(text)
         if not totals or totals["FAIL"]:
@@ -205,8 +225,11 @@ def command(root, item, *, store=None, run_id=None, environment=None):
             problem = "skipped"
         if totals:
             result["counts"] = totals
+            result["suite_size"] = sum(totals.values()) if size <= MAX_LOG else 0
     elif case or python_tests or (store and "--test-reporter=tap" in argv):
         cases, problem = (_unittest if python_tests else _tap)(text, case)
+        if combined and python_tests and not problem:
+            result["suite_size"] = int(re.search(r"^Ran (\d+) tests? in ", text, re.MULTILINE)[1])
         if not cases or size > MAX_LOG:
             problem = "missing"
         result["cases"] = cases[:100]
@@ -224,8 +247,8 @@ def command(root, item, *, store=None, run_id=None, environment=None):
         actual = "Kasus dilewati."
     else:
         actual = f"Kode keluar {code}" + (f" · {case}" if case else "")
-    behavior = any(t["state"] == "FAIL" for t in cases) or "AssertionError" in text
-    cause = problem or (("behavior" if behavior else "unknown") if state == "FAIL" else "")
+    assertion = any(t["state"] == "FAIL" for t in cases) or "AssertionError" in text
+    cause = problem or (("behavior" if assertion else "unknown") if state == "FAIL" else "")
     return dict(result, state=state, cause=cause, actual=actual)
 
 

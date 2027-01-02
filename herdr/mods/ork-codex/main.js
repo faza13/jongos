@@ -1062,7 +1062,21 @@ export default class OrkCodex extends View {
           .child(metric("Terhambat", m.tasks.blocked ?? 0))
           .child(div().h(1).my(4).bg(t.border))
           .child(metric("Rata-rata durasi tugas", seconds(m.avg_task_seconds)))
-          .child(metric("Tunggu keputusan", seconds(m.avg_decision_seconds)))
+          .when(!m.inbox, el => el.child(metric("Tunggu keputusan", seconds(m.avg_decision_seconds))))
+          .when(!!m.inbox, el => el
+            .child(div().h(1).my(4).bg(t.border))
+            .child(metric("Pertanyaan Inbox", m.inbox.total))
+            .child(metric("Masih terbuka", m.inbox.open))
+            .child(metric("Teknis", m.inbox.by_category.technical ?? 0))
+            .child(metric("Bisnis atau produk", m.inbox.by_category.business ?? 0))
+            .child(metric("Tanpa kategori", m.inbox.by_category.unclassified ?? 0))
+            .child(metric("Rata-rata tunggu jawaban", seconds(m.inbox.avg_answer_seconds))
+              .tooltip("Dari " + m.inbox.timed_answers + " pertanyaan dengan waktu tercatat")))
+          .when(!!m.code_review, el => el
+            .child(div().h(1).my(4).bg(t.border))
+            .child(metric("Putaran review kode", m.code_review.rounds))
+            .child(metric("Dengan temuan", m.code_review.issues))
+            .child(metric("Lulus review", m.code_review.passed)))
           .child(metric("Token Ork tercatat", tokens(this.usage?.total_tokens ?? m.tokens)).tooltip("Detail di Monitor"))))))
       .child(fold(this, t, "history-events", "Aktivitas terbaru", f.history.length, box => box
         .children(f.history.slice(0, this.limit).map((e, i) => this.event(t, e, i)))

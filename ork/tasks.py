@@ -1,6 +1,6 @@
 """Validate and record a new task, or replay the same request and scope."""
 
-from . import checkouts, models, profiles, testplan
+from . import checkouts, models, profiles, report_contracts, testplan, worker_limits
 from .common import clean, encode, need, now, scoped_paths, slug, uid
 from .grants import prepare_grant
 from .identity import job_for
@@ -23,10 +23,18 @@ def create(
     qa_for=None,
     previous_task=None,
     planner_id=None,
+    code_review=None,
+    auto_review=False,
+    contract_keys=None,
+    required_checks=None,
     _batch=None,
 ):
     key = (slug(request_id), slug(project), slug(slice_id))
     details = (clean(brief), mode, encode(depends_on or []), job_for(job, slice_id))
+    need(
+        code_review is None or (mode == "write" and type(code_review) is bool),
+        "code_review hanya untuk tugas tulis dan harus boolean.",
+    )
     need(mode in ("read", "write"), "Jenis tugas tidak valid")
     if paths is not None:
         need(mode == "write", "Tugas baca tidak menerima paths")
@@ -39,7 +47,12 @@ def create(
             *key,
             optional=True,
         )
+        rules = report_contracts.prepare(s, previous_task, contract_keys, required_checks)
         if existing:
+            need(
+                report_contracts.policy(s, existing["id"]) == rules,
+                "Kunci kontrak atau cek wajib berubah.",
+            )
             pinned = testplan.plan(s, existing["id"])
             link = testplan.qa_owner(s, existing["id"])
             need((link and link["owner"]) == qa_for, "Penulis QA berubah.")
@@ -71,6 +84,13 @@ def create(
                     automatic and grant["paths"] == encode(paths),
                     "Cakupan tugas berbeda. Gunakan ID bagian baru untuk perubahan cakupan.",
                 )
+                if code_review is not None:
+                    from .review_records import _enabled
+
+                    need(
+                        _enabled(s, existing["id"]) == code_review,
+                        "Pilihan review kode berbeda. Periksa tugas yang sudah ada.",
+                    )
                 return {**existing, **grant, "paths": paths}
             return existing
         need(isinstance(depends_on or [], list), "Dependensi harus daftar ID")
@@ -83,6 +103,7 @@ def create(
             "INSERT INTO tasks(id,request_id,project,slice_id,title,mode,depends,job,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
             (tid, *key, *details, now()),
         )
+        report_contracts.pin(s, tid, rules)
         if profile is not None:
             if previous_task is None:
                 profiles.selected(s, profile, project)
@@ -106,6 +127,15 @@ def create(
             grant = prepare_grant(
                 s, task, s.project_base(project), paths, batch, automatic=True, name=name
             )
+            selected = code_review
+            if selected is None and auto_review and task["job"] in ("DEV", "BE", "FE"):
+                capacity = worker_limits.current(s)
+                # With retained sessions, leave room for a second review after a fix.
+                slots = 2 if capacity["auto_release"] else 3
+                selected = capacity["available_workers"] >= slots
+            if selected:
+                s.sql("INSERT INTO code_review_requests VALUES(?)", (tid,))
+                s.event(tid, "code_review_enabled", "Review kode otomatis aktif saat penugasan")
             return {**task, **grant, "paths": paths}
         return task
 

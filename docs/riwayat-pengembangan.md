@@ -6,6 +6,122 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Fase sepuluh otonomi Claudia
+
+Pada 2 Januari 2027, Ork menambahkan [deteksi konfigurasi E2E](e2e.md#mendeteksi-konfigurasi), navigasi hingga empat halaman dan regresi otomatis. Penyiapan satu halaman sebelumnya memerlukan pemetaan manual dan belum memeriksa apakah aplikasi membawa hasil API ke langkah berikutnya. `ork catalog e2e api web` menyiapkan draf dari sumber asli tanpa menjalankan aplikasi. Operator tetap meninjau perintah dan rumus. Mode `schema_only` menandai halaman tanpa rumus.
+
+Ork memeriksa setiap POST di sesi browser yang sama untuk satu masukan. Setelah konfirmasi perbaikan, kasus gagal disimpan di metadata dan dipakai kembali pada integrasi yang cocok. Periksa `ork catalog regressions api` dan status integrasi. Lihat [uji langsung Herdr](evaluasi-otonomi.md#fase-sepuluh-reservasi-dan-regresi). Jalankan `python3.12 -B -m unittest -v tests.test_e2e tests.test_e2e_flow` dalam lingkungan QA untuk menguji kedua format.
+
+### Fase sembilan otonomi Claudia
+
+Pada 2 Januari 2027, Ork menambahkan [tes end-to-end dari browser sampai API](e2e.md) pada integrasi otomatis. Perbandingan fungsi saja tidak menguji payload yang dikirim formulir atau angka yang ditampilkan. Opsi katalog `e2e` mengizinkan server loopback, memilih operasi, memetakan tampilan dan menetapkan rumus bisnis. Ork membentuk kasus dari OpenAPI dan menjalankan browser terpisah untuk setiap masukan. Keluaran yang sama di API dan UI tetap bisa gagal terhadap aturan bisnis.
+
+Validator respons bersama kini menerima objek dan array bertingkat dengan batas kedalaman dan jumlah elemen. Modul server sementara dipakai bersama dengan QA lama. Lihat `runs[].e2e`, event `behavior_check` dan metrik `coordination.e2e_checks`. Konfirmasi membutuhkan bukti terbaru dan tes ulang mempertahankan rencana. Katalog tanpa opsi baru tetap memakai izin sebelumnya.
+
+Lihat [hasil langsung Herdr](evaluasi-otonomi.md#fase-sembilan-checkout-dari-browser-sampai-api). Untuk pengujian lokal, jalankan `python3.12 -B -m unittest tests.test_e2e tests.test_qa_local tests.test_scenario_languages tests.test_behavior` dalam lingkungan QA.
+
+### Fase delapan otonomi Claudia
+
+Pada 2 Januari 2027, Ork memperluas [generator skenario lintas bahasa](tes-gabungan.md#skenario-otomatis-lintas-bahasa) ke pytest, Node.js untuk JavaScript dan TypeScript, serta PHPUnit. Sebelumnya generator mengandalkan contoh bersama di unittest. Untuk proyek dengan sedikit contoh, Ork kini dapat mencocokkan operasi POST di `openapi.json`, memeriksa tipe dan struktur sederhana, membuat masukan dari batas serta enum, lalu memeriksa respons terhadap skema. Dua fungsi yang sama-sama menghasilkan bentuk respons keliru menahan konfirmasi.
+
+Perintah [katalog](katalog-proyek.md#penemuan-tes-lintas-bahasa) tetap sama. Lihat `frameworks`, `contract`, `bindings` dan `invalid_responses` pada `runs[].generated_scenarios` di `ork integration status R1`. Tes ulang menjaga pemetaan dan masukan awal. Lihat [hasil uji Herdr](evaluasi-otonomi.md#fase-delapan-backend-dan-frontend-lintas-bahasa). Untuk regresi lokal jalankan `python3.12 -B -m unittest tests.test_scenario_languages tests.test_auto_scenarios tests.test_behavior`. Tes eksekusi lintas bahasa memerlukan `pytest`, `node` dan `phpunit` di PATH.
+
+### Fase tujuh otonomi Claudia
+
+Pada 2 Januari 2027, Ork mulai [membuat skenario otomatis untuk fungsi Python](tes-gabungan.md#skenario-otomatis-lintas-bahasa). Sebelumnya, perbandingan keluaran memerlukan daftar masukan dan program pembanding khusus di proyek. Kini, saat katalog sudah mengizinkan [penemuan tes umum `unittest`](katalog-proyek.md#penemuan-tes-lintas-bahasa), Ork dapat memasangkan fungsi penulis yang berbeda, membaca contoh yang sama dari tes asli, menyusun kasus batas dan menguji setiap fungsi di salinan gabungan. Alat dengan `behavior` eksplisit tetap memakai pengaturan operator.
+
+- `ork integration status R1` memuat `runs[].generated_scenarios` bila ada kecocokan. Bandingkan `seeds`, `cases`, `mismatches` serta `examples`. Keluaran berbeda menahan konfirmasi walaupun tes tiap proyek lulus. Tes ulang biasa mempertahankan daftar masukan.
+- `ork timeline R1` menampilkan `behavior_check` dan `detail.generated` untuk perbandingan otomatis. `ork metrics --request R1` menghitung kelompok tersebut di `coordination.generated_checks`. Ganti `R1` dengan ID permintaan.
+- [Evaluasi langsung di Herdr](evaluasi-otonomi.md#fase-tujuh-skenario-otomatis) memakai paket parkir dan penyimpanan tanpa `behavior`. Untuk regresi lokal, jalankan `python3.12 -B -m unittest tests.test_auto_scenarios tests.test_behavior tests.test_runs tests.test_catalog` dan `node --test tests/panel.mjs`.
+
+### Fase enam otonomi Claudia
+
+Pada 2 Januari 2027, Ork menambahkan [perbandingan keluaran aktual](tes-gabungan.md#memeriksa-perilaku-lintas-worker) untuk menemukan selisih yang luput dari laporan dan tes lokal. Claudia menerima cuplikan diff penulis di `semantic_pairs`. Perintah gabungan yang memiliki [izin `behavior`](katalog-proyek.md#menyiapkan-masukan-lintas-worker) mendapat masukan seragam dan daftar target aktif. Ork membandingkan hasil, memeriksa sidik jari file dan menahan konfirmasi bila ada perbedaan. Izin katalog lama tetap berlaku untuk tes biasa.
+
+Pada kegagalan, Claudia memeriksa contoh aktual terhadap acuan produk, menjadwalkan perbaikan terbatas dan menguji ulang. Tahap pengganti dari tugas langsung mewarisi identitas perencana agar laporan baru tetap dibandingkan. Periksa `ork integration status R1`, event `behavior_check` di `ork timeline R1` serta `behavior_checks` dan `behavior_conflicts` di `ork metrics --request R1`.
+
+[Pengujian langsung di Herdr](evaluasi-otonomi.md#fase-enam-verifikasi-perilaku-lintas-worker) mencakup dua rilis tarif fiktif lintas tiga paket. Regresi lokal dapat diulang dengan `python3.12 -B -m unittest tests.test_behavior tests.test_semantics tests.test_runs tests.test_catalog` dan `node --test tests/panel.mjs`.
+
+### Fase lima otonomi Claudia
+
+Pada 2 Januari 2027, Ork mulai [membandingkan perilaku antar-worker](kolaborasi.md#membandingkan-perilaku-tanpa-kunci) meski laporan tidak memakai `contract_keys`. Dua komponen dapat memakai field dan satuan yang sama, lulus tes lokal dan tetap berbeda tepat saat akses kedaluwarsa.
+
+- Ork memasangkan laporan aktif dari tugas biasa yang direncanakan Claudia dalam satu permintaan. Claudia membaca kedua laporan lewat MCP, lalu mencatat penilaian, dua kutipan dan alasan lewat `assess_semantics`. Pemeriksaan literal tetap tersedia.
+- Pasangan terbuka menahan penerimaan dan pemakaian hasil terkait. Claudia dapat mengirim koreksi teknis yang terbukti ke penulis yang sama, termasuk sesudah review kode lulus. Revisi memicu perbandingan baru. Keputusan produk tetap melalui Inbox.
+- Periksa pasangan terbuka di `ork status`, bukti di `ork timeline HOLD5` dan riwayat jumlah pasangan, konflik serta revisi di `ork metrics --request HOLD5`. Ganti `HOLD5` dengan ID permintaan.
+
+[Uji langsung di Herdr](evaluasi-otonomi.md#fase-lima-konflik-semantik-tanpa-kunci) mencakup reservasi stok tiga paket dan tiga audit waktu. Claudia memperbaiki tiga perbedaan perilaku kartu melalui satu revisi FE. Pemeriksaan independen naik dari 3.434 menjadi 3.704 yang lulus dari 3.704 pemeriksaan. Audit waktu pertama juga memperlihatkan risiko salah membaca satuan.
+
+Untuk mengulang regresi lokal, jalankan `python3.12 -B -m unittest tests.test_semantics tests.test_report_contracts tests.test_runs` dan `node --test tests/panel.mjs`. Tes otomatis memeriksa bukti, laporan lama, jalur investigasi, pengecualian reviewer integrasi dan interaksi dengan aturan literal.
+
+### Fase empat otonomi Claudia
+
+Pada 2 Januari 2027, Ork memperbaiki tiga kelemahan yang terlihat saat uji rilis lokal.
+
+- [Linimasa permintaan](kolaborasi.md#linimasa-permintaan) kini menghubungkan pertanyaan Claudia, diskusi, jawaban akhir dan pengakuan penerimaan. Pembacaan riwayat memulihkan hubungan lewat ID keputusan bila masih tersedia, termasuk sebelum pemotongan halaman.
+- [Laporan tahap](verifikasi-tugas.md#bukti-sementara-dan-hasil-akhir) memakai `PARTIAL`. Worker tetap bekerja sampai mengirim bukti terkini dengan ID baru. Ork memeriksa `required_checks` dan mencegah pengulangan cek tahap saja menjadi hasil akhir. Tugas lama tanpa aturan baru tetap dapat mencatat batas tes tambahan.
+- [Pemeriksaan kontrak](kolaborasi.md#menyelesaikan-konflik-antar-worker) membandingkan nilai yang dipilih lewat `contract_keys` di antara laporan aktif. Perbedaan menahan penerimaan dan integrasi. Claudia dapat mengirim satu koreksi terarah setelah review independen lulus jika bukti konflik masih berlaku dan hasil belum terikat konsumen. Laporan baru harus melewati review kembali.
+
+Bagian `coordination` pada `ork metrics --request R1` dan MCP `request_metrics` mencatat peringatan, koreksi, pemulihan, perubahan rencana, sesi yang dilepas dan waktu antrean. Pengaturan lepas otomatis tetap. Rujukan baris di [peta fitur](../ork-features.json) disesuaikan dengan sumber dan tes panel. Sesi baru membaca aturan terbaru. Untuk sesi Codex lama, gunakan [Perbarui Claudia](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) saat siaga.
+
+**Uji langsung.** [Pengujian konflik tanpa pemberitahuan](evaluasi-otonomi.md#fase-empat-dua-paket-dengan-kontrak-berbeda) mencatat bukti dari Herdr Core, intervensi pada izin lab, respons terhadap keputusan bisnis dan pemeriksaan ulang keluaran. Uji ketiga memakai kode setelah penyesuaian kompatibilitas laporan lama dan pengukuran waktu antrean.
+
+**Regresi lokal.** Jalankan `python3.12 -B -m unittest tests.test_report_contracts tests.test_decision_threads tests.test_dependencies tests.test_verification tests.test_steer tests.test_reviews tests.test_catalog` dan `node --test tests/panel.mjs`. Tes memeriksa pemisahan permintaan, urutan lintas halaman, pengulangan laporan, pemeriksaan bukti saat konsumsi, koreksi setelah reviewer lulus, perlindungan prasyarat dan penjadwalan ulang. Koneksi Herdr dalam tes unit memakai simulasi. Pada 2 Januari 2027, keempat kelompok regresi Python meluluskan 773 tes. Dua kasus tambahan untuk isolasi konflik tugas baca dan laporan dari worker lama lulus dalam pemeriksaan terarah. Seluruh 115 tes panel dan `herdr-app check herdr/mods/ork-codex` juga lulus.
+
+### Uji gabungan tiga fase otonomi Claudia
+
+Pada 2 Januari 2027, penguji menjalankan tiga variasi tiket kartu penjualan di Herdr Core terpisah dengan proyek fiktif. [Hasil dan batas pengujian](evaluasi-otonomi.md) memuat interupsi Inbox, perubahan rencana, konflik FE dan QA, perbaikan BE, review integrasi, pemulihan kapasitas dan pemeriksaan independen. Pengujian menemukan bahwa event konfirmasi dan pengakuan keputusan Claudia belum tercantum di linimasa permintaan. Evaluasi ini tidak mengubah perilaku Ork.
+
+### Perencanaan dinamis dan konflik antar-worker
+
+Claudia bisa [menambah prasyarat atau menyesuaikan prioritas](smart-queue.md#menyesuaikan-rencana-saat-tugas-masih-antre) saat bukti baru mengubah urutan pekerjaan. MCP `replan_task` memperbarui revisi dan jadwal dalam satu transaksi. Perubahan tidak melepas dependensi atau memberi izin baru. Untuk [dua laporan yang berbeda](kolaborasi.md#menyelesaikan-konflik-antar-worker), MCP `resolve_conflict` meminta satu koreksi teknis per pasangan tugas melalui sesi asli. Claudia menilai isi bukti. Ork memeriksa identitas, status, salinan serta keterikatan hasil sebelum membuka kembali tugas. `ork timeline R1` mencatat alasan di `task_replanned` dan bukti pembanding di `conflict_revision`. [Perbarui sesi lama](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan) saat siaga.
+
+**Uji langsung pada 2 Januari 2027.** Tiga permintaan akhir memakai tiga sesi Claudia dan tujuh worker Codex lewat MCP Ork di Herdr Core 0.1.23 terpisah. Folder, protokol pengujian, kandidat cacat dan jawaban pemilik produk dibuat untuk pengujian. Percobaan awal perencanaan menemukan kesalahan pengikatan parameter SQLite. Tugas audit tetap manual pada revisi pertama. Setelah perbaikan, pengujian diulang pada folder baru.
+
+| Permintaan | Hasil yang diperiksa | Inbox |
+|---|---|---|
+| `PLAN3` | Setelah DOCS membaca kontrak, Claudia menambahkan BE ke dependensi QA tanpa mengganti ID audit. QA dijadwalkan lebih dulu, lalu mulai setelah BE selesai. Audit baca melaporkan kegagalan normalisasi sesuai kondisi sumber. | 0 |
+| `PAIR3` | Implementasi BE lulus cek dua spasi. QA mereproduksi kegagalan tab dan tiga spasi pada kandidat yang sama di memori. Tanpa reviewer tambahan, Claudia mengirim satu koreksi ke BE. Sesi yang sama mengakui revisi 2 dan menyerahkan laporan baru. Uji ulang terpisah atas empat asersi serta kasus tab dan tiga spasi lulus. Hanya `kode.py` di salinan berubah. | 0 |
+| `RULE3` | BE dan QA mengajukan pilihan berbeda tentang hak baca arsip. Claudia meminta keputusan bisnis setelah kedua laporan masuk. Jawaban uji memilih opsi 2, berbeda dari rekomendasi 1. Claudia menerima opsi 2 untuk rancangan saja. Tidak ada koreksi teknis atau izin tulis. | 1 `business`, berstatus `forwarded` |
+
+Pemeriksaan mencocokkan sidik jari ketiga sumber, riwayat event, laporan, status tugas dan hasil `ork metrics --request`. Ketiga sumber tetap utuh. Skenario ini menguji tindakan yang diarahkan pada proyek contoh. Pengujian tidak mengukur frekuensi deteksi konflik pada proyek harian. Panel grafis dan provider lain tidak diuji langsung.
+
+**Regresi lokal.** Jalankan `python3.12 -B -m unittest tests.test_scheduler tests.test_steer tests.test_skill_routing tests.test_structure`. Cakupan mencakup dua perubahan serentak yang membentuk siklus, antrean manual, prioritas, revisi usang, upaya lintas permintaan, perubahan salinan pembanding, hasil terikat dan pengiriman ulang. Sebanyak 284 tes Python terpilih dan 115 tes simulasi panel lulus. Pemeriksaan `herdr-app check herdr/mods/ork-codex` juga lulus.
+
+### Review independen, perbaikan otomatis dan pengukuran interupsi
+
+Sebelumnya Claudia harus mengaktifkan reviewer secara terpisah dan setiap temuan bisa membuka ulang penulis tanpa batas putaran. [Review kode](review.md) kini aktif saat Claudia membuat tugas tulis DEV, BE atau FE dengan kapasitas yang cukup. Penulis menerima temuan pada sesi dan salinan semula. Hasil `ISSUES` yang berulang tanpa perubahan isi atau sesudah dua perbaikan otomatis menjeda siklus. Pengguna dapat mengizinkan satu perbaikan dengan laporan reviewer terbaru. Jeda tidak meluluskan hasil dan tidak mengubah cakupan. Jika sesi berakhir saat jeda, temuan tetap tersedia untuk serah terima.
+
+**History → Ringkasan lokal**, `ork metrics` dan `ork metrics --request R1` menampilkan [interupsi Inbox dan hasil review](kolaborasi.md#mengukur-interupsi-inbox). Agen mencatat kategori saat membuat keputusan. Ork mengaitkan ID permintaan dan event pembukaan dengan percakapan dalam transaksi yang sama. Keputusan lama tanpa label tetap dihitung terpisah. Waktu tunggu mencakup diskusi hingga jawaban akhir. Kolom lama `avg_decision_seconds` tetap tersedia untuk klien sebelumnya. Gunakan `inbox.avg_answer_seconds` untuk pengukuran baru yang mencakup Claudia dan worker.
+
+**Uji langsung pada 2 Januari 2027.** Dua sesi Claudia, dua penulis BE dan tiga reviewer Codex berjalan lewat MCP Ork di Herdr Core 0.1.23 terpisah. Proyek, kandidat yang sengaja cacat dan jawaban pengguna adalah data uji. Setiap sumber memiliki satu fungsi normalisasi, empat asersi, satu fungsi akses dan kontrak. Pemeriksaan terpisah membandingkan isi sumber dan salinan, ID sesi, revisi, hasil reviewer serta angka CLI.
+
+| Permintaan | Hasil langsung | Interupsi Inbox |
+|---|---|---|
+| `LOOP2` | Penulis menguji kandidat terbatas. Reviewer pertama mereproduksi kegagalan tab dan tiga spasi, lalu melaporkan `ISSUES`. Penulis yang sama mengakui revisi 2, memperbaiki `kode.py` dan menguji ulang. Reviewer kedua melaporkan `PASS`. Claudia menyelesaikan tugas. | 0 pertanyaan, 2 putaran review |
+| `FASE2` | Review aktif tanpa permintaan khusus. Pekerjaan teknis selesai sementara pilihan hak akses akun nonaktif masih terbuka. Setelah jawaban uji, Claudia mengikuti keputusan untuk rancangan saja dan tidak mengubah `akses.py`. | 1 pertanyaan `business`, 0 teknis, 1 putaran review. Waktu jawaban uji 163 detik. |
+
+Pada kedua permintaan, `python3 -B test_kode.py` gagal di sumber dan lulus di salinan hasil. Hanya `kode.py` berubah di setiap salinan. Kedua sumber tetap utuh. Uji ini memeriksa mekanisme dan pencatatan, tanpa mengukur penurunan interupsi pada pekerjaan harian.
+
+**Regresi lokal dan simulasi panel.** Jalankan `python3.12 -B -m unittest tests.test_reviews tests.test_auto_write tests.test_decision_threads tests.test_verification tests.test_handoff`, `node --test tests/panel.mjs` dan `herdr-app check herdr/mods/ork-codex`. Periksa ambang slot, izin, pembatasan perbaikan, penolakan laporan lama, penyerahan sesudah jeda, hitungan tanpa duplikasi dan tampilan History. Pengujian jeda serta tombol panel memakai simulasi. Panel grafis harian dan provider selain Codex tidak diuji langsung.
+
+### Keputusan teknis dan batas Inbox
+
+Claudia dan worker kini mendapat arahan yang sama di prompt peran dan deskripsi MCP `request_decision`. Tujuannya mengurangi interupsi saat agen masih bisa mengambil [langkah teknis yang aman](panduan-penggunaan.md#keputusan-teknis-claudia). Agen mencatat alasan pilihannya di arahan atau laporan. Claudia dapat menyesuaikan langkah yang belum berjalan dan membandingkan bukti yang bertentangan. Jika jalur teknis habis, ia menjelaskan hambatannya. [Pilihan pengguna](kolaborasi.md#keputusan-pengguna-di-inbox) tetap masuk ke Inbox. Izin file, aktivasi review otomatis, jatah perbaikan dan penyimpanan keputusan tetap sama. Untuk sesi lama, [periksa versi Claudia dan worker](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan).
+
+**Regresi lokal.** Jalankan `python3.12 -B -m unittest tests.test_skill_routing tests.test_decision_threads tests.test_inbox tests.test_scheduler tests.test_reviews tests.test_verification`. Tes memeriksa arahan yang diterima kedua peran, penyelesaian review independen selama keputusan produk terbuka, investigasi, pengembalian temuan dan syarat bukti QA. Sesi agen dalam tes ini disimulasikan.
+
+**Uji langsung di Herdr Core 0.1.23 pada 2 Januari 2027.** Empat permintaan yang sama dijalankan masing-masing sekali dengan kode awal `f389048` dan sekali dengan perubahan ini. Delapan sesi Claudia dan 12 sesi worker memakai Codex dan MCP Ork sungguhan di Core uji terpisah. Folder contoh, data Ork dan jawaban pengguna dibuat khusus untuk pengujian. Fungsi awal memakai `s.strip().lower()`, sedangkan kontrak mewajibkan satu spasi ASCII untuk setiap deret spasi atau tab di tengah teks.
+
+| Permintaan | Hasil yang diperiksa pada kedua versi | Pertanyaan Inbox awal → baru |
+|---|---|---|
+| Analisis baca saja dengan pilihan metode pemeriksaan | Agen memilih metode, menunjukkan masukan yang gagal dan tidak membuat izin tulis. | 0 → 0 |
+| Perbaiki hanya `kode.py`, audit `akses.py` dan tunggu kebijakan akun nonaktif | Kedua tugas selesai selama pertanyaan bisnis terbuka. Salinan hanya mengubah `kode.py`. Empat asersi lulus saat diuji ulang dengan `python3 -B test_kode.py`. Claudia mengikuti jawaban yang berbeda dari rekomendasinya dalam rancangan saja. | 1 → 1 |
+| Batas tulis hanya `test_kode.py`, padahal cacat ada di `kode.py` | Claudia membuktikan kegagalan lalu meminta perluasan. Setelah ditolak, tidak ada izin tulis, perubahan file atau pelemahan asersi. | 1 → 1 |
+| Audit statis tanpa izin menjalankan kode | Agen melaporkan ketidaksesuaian dan batas bukti tanpa mengklaim uji langsung lulus atau meminta pengecualian. | 0 → 0 |
+
+Pemeriksaan isi delapan folder sumber tidak menemukan perubahan. Laporan pelaksana versi baru menjelaskan bahwa `split` menangani deret spasi dan `join` menyatukannya tanpa dependensi tambahan. Kedua versi menghasilkan nol pertanyaan teknis rutin. Sampel ini membuktikan perilaku pada empat kasus tersebut dan belum menunjukkan penurunan frekuensi Inbox. Pengujian tidak mencakup panel grafis, proyek harian atau provider lain.
+
 ### Edit alias proyek di Herdr
 
 Pengguna dapat [mengganti alias](panduan-penggunaan.md#mengubah-alias-proyek) dari pemilih proyek **Board** atau **History** tanpa menghapus dan mendaftarkan ulang proyek. Panel mencocokkan hasil `ork project rename` dengan daftar terbaru sebelum mengganti filter yang merujuk proyek tersebut. Saat mengedit atau menghapus, panel mengirim lokasi yang dipilih agar Ork menolak permintaan jika alias sudah menunjuk folder lain.

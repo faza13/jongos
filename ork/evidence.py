@@ -6,7 +6,7 @@ import subprocess
 from collections import deque
 from pathlib import Path
 
-from . import catalog_data, probe_files, review_records, testplan, worktrees
+from . import catalog_data, probe_files, report_contracts, review_records, testplan, worktrees
 from .common import need
 from .snapshots import _write_snapshot, checkout_changes
 from .testplan import plan
@@ -279,7 +279,14 @@ def require(s, task):
     need(not blocked, "Verifikasi wajib belum lulus atau berubah. " + " | ".join(blocked))
 
 
-def _write_result(s, task, report_id=None):
+def _write_result(s, task, report_id=None, *, consumer=None):
+    # A pinned input must remain readable by its own consumer during correction.
+    # Final acceptance and integration never exclude a consumer.
+    report_contracts.require_agreement(s, task, consumer=consumer)
+    return verified_report(s, task, report_id)
+
+
+def verified_report(s, task, report_id=None):
     result, payload = _write_snapshot(s, task, report_id)
     require(s, task)
     review_records.require_pass(s, task, result, payload)
@@ -316,7 +323,7 @@ def dependencies(s, task):
     for upstream, _ in _dependency_chain(s, task):
         if upstream["project"] != task["project"]:
             continue
-        result, payload = _write_result(s, upstream)
+        result, payload = _write_result(s, upstream, consumer=task["id"])
         group.append(upstream)
         pins.append(
             {

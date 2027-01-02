@@ -6,6 +6,7 @@ import subprocess
 
 from .common import clean, encode, need, now, slug, uid
 
+CATEGORIES = ("business", "scope", "risk", "clarification", "technical", "other")
 DECISION_TEXT = {"context": 600, "question": 500, "recommendation_reason": 400, "impact": 400}
 DECISION_OPTION = {"label": 160, "explanation": 400, "example": 400}
 
@@ -31,11 +32,16 @@ def request(
     options,
     recommendation,
     *,
+    category=None,
+    request_id=None,
     qa_recheck_task_id=None,
     blocked_report_id=None,
     resume_options=None,
     **details,
 ):
+    if request_id is not None:
+        slug(request_id)
+    need(category is None or category in CATEGORIES, "Kategori keputusan tidak valid.")
     need(isinstance(options, list) and 2 <= len(options) <= 6, "Gunakan 2 sampai 6 opsi")
     if details:
         fields = _decision_fields({"question": question, **details}, DECISION_TEXT, "Keputusan")
@@ -80,7 +86,7 @@ def request(
         if blocked_report_id:
             need(not tid, "Hanya Claudia bisa mengaitkan laporan BLOCKED.")
             target = s.one(
-                """SELECT a.id FROM reports r JOIN sessions a ON a.id=r.attempt_id
+                """SELECT a.id,t.request_id FROM reports r JOIN sessions a ON a.id=r.attempt_id
                    JOIN tasks t ON t.id=a.task_id AND t.attempt_id=a.id
                    WHERE r.id=? AND t.state='blocked' AND a.active AND a.registered
                    AND json_extract(r.body,'$.outcome')='BLOCKED'""",
@@ -100,10 +106,21 @@ def request(
             need(
                 a["ack"] == a["brief_rev"], "Baca assignment dan ack revisi terbaru terlebih dulu."
             )
+        linked = None
+        if tid:
+            linked = task["request_id"]
+        elif qa_recheck_task_id is not None:
+            linked = s.task(qa_recheck_task_id)["request_id"]
+        elif blocked_report_id:
+            linked = target["request_id"]
+        if linked:
+            need(request_id in (None, linked), "ID permintaan tidak cocok dengan tugas.")
+            request_id = linked
         pending = s.rows(
-            """SELECT d.*, x.context, x.recommendation_reason, x.impact, q.value qa_recheck_task_id,
+            """SELECT d.*, track.request_id, x.context, x.recommendation_reason, x.impact, q.value qa_recheck_task_id,
                       b.report_id AS blocked_report_id
                FROM decisions d LEFT JOIN decision_details x ON x.decision_id=d.id
+               LEFT JOIN decision_tracking track ON track.decision_id=d.id
                LEFT JOIN blocked_decisions b ON b.decision_id=d.id
                LEFT JOIN metadata q ON q.key='qa_recheck:' || d.id
                WHERE d.attempt_id=? AND d.status='open'""",
@@ -111,7 +128,8 @@ def request(
         )
         for d in pending:
             if (
-                d["blocked_report_id"] == blocked_report_id
+                (linked is not None or d["request_id"] == request_id)
+                and d["blocked_report_id"] == blocked_report_id
                 and d["qa_recheck_task_id"] == qa_recheck_task_id
                 and all(d[key] == value for key, value in fields.items())
             ):
@@ -158,9 +176,18 @@ def request(
                 (did, fields["context"], fields["recommendation_reason"], fields["impact"]),
             )
         if tid:
-            s.change(tid, "needs_decision", fields["question"], "lead")
+            event = s.change(tid, "needs_decision", fields["question"], "lead")
         else:
-            s.event(None, "needs_decision", did)
+            event = s.event(None, "needs_decision", did, request_id=request_id)
+        s.sql(
+            "INSERT INTO decision_tracking VALUES(?,?,?,?)",
+            (
+                did,
+                request_id,
+                "qa_recheck" if qa_recheck_task_id else category or "unclassified",
+                event,
+            ),
+        )
     return {"id": did, "status": "open"}
 
 
@@ -183,6 +210,8 @@ def decisions(s, *, did=None, owner=None):
     rows = s.rows(
         """SELECT d.*, x.context, x.recommendation_reason, x.impact, t.project,
             q.value qa_recheck_task_id, b.report_id blocked_report_id, b.resume_options,
+            coalesce(track.request_id,t.request_id) request_id,
+            coalesce(track.category,'unclassified') category,
             CASE WHEN b.decision_id IS NOT NULL THEN
               CASE WHEN w.ack>=o.brief_rev THEN 'acked'
                    WHEN o.brief_rev IS NOT NULL THEN 'queued'
@@ -194,6 +223,7 @@ def decisions(s, *, did=None, owner=None):
               FROM (SELECT * FROM decision_messages WHERE decision_id=d.id ORDER BY id) m) messages
            FROM decisions d JOIN sessions a ON a.id=d.attempt_id
            LEFT JOIN tasks t ON t.id=d.task_id
+           LEFT JOIN decision_tracking track ON track.decision_id=d.id
            LEFT JOIN decision_details x ON x.decision_id=d.id
            LEFT JOIN metadata q ON q.key='qa_recheck:' || d.id
            LEFT JOIN decision_outcomes o ON o.decision_id=d.id
@@ -230,7 +260,11 @@ def thread(s, sid, decision_id):
 
 
 def _open(s, did, revision):
-    d = s.one("SELECT * FROM decisions WHERE id=?", did)
+    d = s.one(
+        """SELECT d.*,track.request_id FROM decisions d
+                  LEFT JOIN decision_tracking track ON track.decision_id=d.id WHERE d.id=?""",
+        did,
+    )
     need(
         type(revision) is int and d["status"] == "open" and d["revision"] == revision,
         "Pertanyaan sudah berubah atau diputuskan. Segarkan Inbox.",
@@ -263,7 +297,11 @@ def _append(s, d, role, body):
     user = role == "user"
     owner = d["attempt_id"] if d["task_id"] else "lead"
     event = s.event(
-        d["task_id"], "decision_ask" if user else "decision_reply", d["id"], owner if user else None
+        d["task_id"],
+        "decision_ask" if user else "decision_reply",
+        d["id"],
+        owner if user else None,
+        request_id=d["request_id"],
     )
     s.sql(
         "INSERT INTO decision_messages(decision_id,role,body,at,event_id) VALUES(?,?,?,?,?)",
@@ -388,7 +426,7 @@ def answer(s, did, revision, option=None, *, text=None):
             s.event(d["task_id"], "answer", did)
             event = _forward(s, d, selected, custom)["event_id"]
         else:
-            event = s.event(None, "decision_confirm", did, "lead")
+            event = s.event(None, "decision_confirm", did, "lead", request_id=d["request_id"])
             s.sql("INSERT INTO decision_outcomes VALUES(?,?,?,NULL)", (did, custom, event))
     result = {
         "id": did,
@@ -460,7 +498,7 @@ def acknowledge(s, sid, decision_id, revision, *, custom_action=None):
                 "UPDATE deliveries SET state='acked' WHERE target=? AND event_id=?",
                 (sid, d["event_id"]),
             )
-            s.event(None, "decision_ack", decision_id)
+            s.event(None, "decision_ack", decision_id, request_id=current["request_id"])
     result = {"id": decision_id, "phase": "resumed"}
     if recovery:
         result["recovery"] = recovery

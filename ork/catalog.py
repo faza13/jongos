@@ -3,7 +3,16 @@
 import json
 from pathlib import Path
 
-from . import discovery, graph, testplan
+from . import (
+    behavior,
+    discovery,
+    e2e_discovery,
+    e2e_plan,
+    e2e_regressions,
+    graph,
+    scenario_contracts,
+    testplan,
+)
 from .catalog_assignment import _index, _root, assignment
 from .catalog_data import (
     _load,
@@ -57,7 +66,18 @@ def _validate(tool):
         isinstance(tool, dict)
         and mandatory
         <= tool.keys()
-        <= mandatory | {"feature", "paths", "jobs", "timeout", "simulation", "case", "integration"},
+        <= mandatory
+        | {
+            "feature",
+            "paths",
+            "jobs",
+            "timeout",
+            "simulation",
+            "case",
+            "integration",
+            "behavior",
+            "e2e",
+        },
         "Periksa kolom alat pada ork catalog draft.",
     )
     slug(tool["id"])
@@ -86,6 +106,12 @@ def _validate(tool):
         "required dan simulation harus boolean.",
     )
     need(type(tool.get("integration", False)) is bool, "integration harus boolean.")
+    if "e2e" in tool:
+        need(tool.get("integration"), "e2e hanya tersedia untuk tes gabungan.")
+        e2e_plan.validate(tool["e2e"])
+    if "behavior" in tool:
+        need(tool.get("integration"), "behavior hanya tersedia untuk tes gabungan.")
+        behavior.validate(tool["behavior"])
     if tool.get("integration"):
         need(
             tool["required"]
@@ -113,6 +139,7 @@ def approve(s, alias, document, *, preview=False):
     need(isinstance(tools, list) and len(tools) <= 64, "Gunakan maksimal 64 alat.")
     for tool in tools:
         _validate(tool)
+        need(tool.get("e2e", {}).get("frontend") != alias, "Gunakan alias frontend yang berbeda.")
     need(
         sum(t.get("integration", False) for t in tools) <= 1,
         "Pilih satu perintah tes gabungan per proyek.",
@@ -211,11 +238,41 @@ def draft(s, alias, root):
     }
 
 
+def e2e_draft(s, alias, frontend):
+    need(frontend and alias != frontend, "Pilih alias backend dan frontend berbeda.")
+    root = Path(s.project(alias)["root"])
+    web = Path(s.project(frontend)["root"])
+    need(root.resolve() == root and web.resolve() == web, "Lokasi proyek berubah.")
+    active = _load(s, alias)
+    tools = json.loads(active["body"])
+    tool = next((t for t in tools if t.get("integration")), None)
+    if not tool:
+        need(any(root.glob("test_*.py")), "Siapkan alat integration backend terlebih dahulu.")
+        tool = {
+            "id": "checkout",
+            "required": True,
+            "integration": True,
+            "argv": ["python3", "-B", "-m", "pytest", "-q"],
+            "expected": "Suite backend dan E2E lulus",
+        }
+        need(all(t["id"] != tool["id"] for t in tools), "ID checkout sudah dipakai.")
+        tools.append(tool)
+    need("e2e" not in tool, "Pertahankan konfigurasi e2e yang sudah ditinjau.")
+    config = e2e_discovery.detect(root, web, frontend, tool["argv"])
+    tool["e2e"] = config
+    _validate(tool)
+    operations = scenario_contracts.operations(root, set())
+    e2e_plan.scenarios(operations, config)
+    return {"project": alias, "revision": active["revision"], "tools": tools}
+
+
 def add_commands(commands):
     actions = commands.add_parser(
         "catalog", help="Periksa teknologi, fitur dan alat proyek"
     ).add_subparsers(dest="action", required=True)
     for action, desc in [
+        ("e2e", "Usulkan katalog E2E dari OpenAPI dan halaman frontend"),
+        ("regressions", "Baca kasus E2E yang tersimpan"),
         ("scan", "Baca kandidat dan sumbernya"),
         ("draft", "Pratinjau draf panduan, alat dan peta tanpa menulis berkas"),
         ("list", "Baca revisi alat yang sudah ditinjau"),
@@ -227,6 +284,8 @@ def add_commands(commands):
     ]:
         p = actions.add_parser(action, help=desc, description=desc)
         p.add_argument("project", help="Alias proyek")
+        if action == "e2e":
+            p.add_argument("frontend", help="Alias frontend")
         if action == "approve":
             p.add_argument(
                 "--preview", action="store_true", help="Bandingkan daftar sebelum menyimpan"
@@ -276,6 +335,10 @@ def _query(s, project, action, task_id=None, feature_id=None):
 def handle(s, a):
     from . import catalog_reports
 
+    if a.action == "e2e":
+        return e2e_draft(s, a.project, a.frontend)
+    if a.action == "regressions":
+        return {"project": a.project, "cases": e2e_regressions.listing(s, a.project)}
     if a.action == "approve":
         return approve(
             s,
@@ -293,7 +356,7 @@ def handle(s, a):
 def register_mcp(s, sid, add):
     binding = s.binding(sid)
 
-    def query(action, project=None, feature_id=None, task_id=None, offset=0):
+    def query(action, project=None, feature_id=None, task_id=None, offset=0, frontend=None):
         if binding["task_id"]:
             task = s.task(binding["task_id"])
             need(
@@ -304,7 +367,17 @@ def register_mcp(s, sid, add):
             )
             project, task_id = task["project"], task["id"]
         need(project, "Pilih alias proyek.")
-        if action == "impact":
+        if action in ("e2e", "regressions"):
+            need(
+                not binding["task_id"] and not task_id,
+                "Hanya Claudia dapat membaca E2E lintas proyek.",
+            )
+            result = (
+                e2e_draft(s, project, frontend)
+                if action == "e2e"
+                else {"project": project, "cases": e2e_regressions.listing(s, project)}
+            )
+        elif action == "impact":
             from . import catalog_reports
 
             result = catalog_reports.impact(s, project, task_id=task_id)
@@ -327,12 +400,23 @@ def register_mcp(s, sid, add):
         {
             "action": {
                 "type": "string",
-                "enum": ["scan", "draft", "list", "map", "skill", "impact", "audit"],
+                "enum": [
+                    "e2e",
+                    "regressions",
+                    "scan",
+                    "draft",
+                    "list",
+                    "map",
+                    "skill",
+                    "impact",
+                    "audit",
+                ],
             },
             "project": string,
+            "frontend": string,
             "task_id": string,
             "feature_id": string,
             "offset": {"type": "integer"},
         },
-        ("project", "task_id", "feature_id", "offset"),
+        ("project", "task_id", "feature_id", "offset", "frontend"),
     )

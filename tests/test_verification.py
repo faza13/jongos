@@ -730,6 +730,8 @@ verify.run(Store(sys.argv[1]), sys.argv[2], "states")
         self.assertEqual(self.writer.assignment()["state"], "running")
         self.report(gap=False)
         self.assertEqual(self.ask_recheck(lead, tid)["status"], "not_required")
+        request = self.s.task(tid)["request_id"]
+        self.assertEqual(lead["request_metrics"][1](request_id=request)["inbox"]["total"], 0)
         self.assertFalse(self.s.rows("SELECT * FROM decisions"))
         self.assertEqual(self.s.task(tid)["state"], "review")
         self.assertEqual(lead["request_decision"][1](**DECISION)["status"], "open")

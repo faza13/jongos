@@ -12,6 +12,8 @@ Untuk tugas tulis atau `qa_for`, gunakan [rencana verifikasi](verifikasi-tugas.m
 | Tugas tulis tanpa skenario QA terpilih dan aplikasi uji sudah berjalan | Jalankan `ork qa TASK PLAN.json`. Untuk rencana langsung yang baru, Ork [memeriksa kesiapan server](#memeriksa-kesiapan-server) sebelum mencatat cek wajib. |
 | Operator perlu membangun aplikasi dari tugas tulis dan hasil prasyaratnya atau mengulangi skenario yang sudah memakai `--server` | Jalankan [`ork qa TASK PLAN.json --server SERVER.json`](#menjalankan-server-untuk-salinan-gabungan). Server memakai identitas salinan gabungan. |
 
+Untuk menguji halaman dan backend dua penulis dalam satu putaran integrasi, gunakan [pemeriksaan formulir dan API](e2e.md). Jalur itu menggunakan browser lokal terpisah, domain masukan OpenAPI dan aturan katalog. Buktinya ada di `runs[].e2e`. Untuk mengambil tangkapan layar atau menguji tata letak, gunakan rencana QA di halaman ini.
+
 ## Memilih browser di Herdr
 
 | Kebutuhan | Cara menjalankan |

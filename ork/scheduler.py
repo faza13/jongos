@@ -1,9 +1,10 @@
 """Smart Queue. Only a scheduled revision can be selected for automatic dispatch."""
 
 import hashlib
+import json
 
 from . import hc, queue_dispatch, worker_limits
-from .common import CapacityFull, clean, need, slug
+from .common import CapacityFull, clean, encode, need, slug
 from .identity import job_for
 
 _CANDIDATES = queue_dispatch._CANDIDATES
@@ -61,6 +62,92 @@ def _scheduled_task(s, task_id):
     return row
 
 
+def replan_task(s, sid, task_id, revision, reason, add_dependencies=None, priority=None):
+    """Revise pending work without authorizing a launch or removing a prerequisite."""
+    reason = clean(reason, 400)
+    additions = [] if add_dependencies is None else add_dependencies
+    need(isinstance(additions, list), "Gunakan daftar ID prasyarat.")
+    additions = [slug(dep) for dep in additions]
+    need(len(set(additions)) == len(additions), "Prasyarat ganda.")
+    need(priority is None or type(priority) is int and 0 <= priority <= 100, "Prioritas 0–100.")
+    with s.tx():
+        need(not s.binding(sid)["task_id"], "Hanya Claudia dapat menyesuaikan rencana.")
+        task = _scheduled_task(s, slug(task_id))
+        need(
+            task["state"] == "queued"
+            and not task["attempt_id"]
+            and type(revision) is int
+            and revision == task["revision"],
+            "Tugas sudah diambil atau revisi usang.",
+        )
+        request = task["request_id"]
+        need(
+            not task["queue_error"]
+            and task["job"] != "INTEGRATION"
+            and not task["slice_id"].startswith(("review-integration-", "investigate-"))
+            and not s.one(
+                """SELECT 1 FROM metadata WHERE key IN (?,?)
+                   UNION ALL SELECT 1 FROM verification_qa WHERE qa_id=? OR owner=?
+                   UNION ALL SELECT 1 FROM recurring_runs WHERE task_id=?
+                   UNION ALL SELECT 1 FROM code_review_rounds WHERE review_task_id=?""",
+                "workflow:" + request,
+                "plan:" + request,
+                task_id,
+                task_id,
+                task_id,
+                task_id,
+                optional=True,
+            ),
+            "Periksa alur khusus, workflow atau kegagalan antrean sebelum mengubah rencana.",
+        )
+        before = json.loads(task["depends"])
+        need(not set(before).intersection(additions), "Prasyarat sudah ada.")
+        need(priority is None or task["auto_dispatch"], "Jadwalkan tugas manual secara terpisah.")
+        selected = task["priority"] if priority is None else priority
+        need(additions or selected != task["priority"], "Rencana tidak berubah.")
+        for dep in additions:
+            parent = s.task(dep)
+            need(
+                parent["request_id"] == request
+                and parent["state"] not in ("failed", "cancelled")
+                and parent["job"] != "INTEGRATION"
+                and not parent["slice_id"].startswith("review-integration-"),
+                "Gunakan prasyarat aktif dari permintaan yang sama.",
+            )
+        pending, seen = list(additions), set()
+        while pending:
+            dep = pending.pop()
+            need(dep != task_id, "Perubahan membentuk siklus dependensi.")
+            if dep not in seen:
+                seen.add(dep)
+                pending.extend(json.loads(s.task(dep)["depends"]))
+        after = before + additions
+        s.sql("UPDATE tasks SET depends=? WHERE id=?", (encode(after), task_id))
+        if task["auto_dispatch"]:
+            s.sql(
+                "UPDATE schedules SET priority=?,revision=revision+1 WHERE task_id=?",
+                (selected, task_id),
+            )
+        detail = {
+            "previous_dependencies": before,
+            "dependencies": after,
+            "previous_priority": task["priority"],
+            "priority": selected,
+            "revision": revision + 1,
+            "reason": reason,
+        }
+        s.change(
+            task_id,
+            "queued",
+            f"Rencana r{revision + 1} · {reason}",
+            event_kind="task_replanned",
+            detail=detail,
+        )
+    if task["auto_dispatch"]:
+        drain(s)
+    return _scheduled_task(s, task_id)
+
+
 def investigate_report(s, sid, task_id, report_id, job, brief):
     """Create and schedule one independent reader per live report and specialty."""
     job = job_for(slug(job), "")
@@ -96,6 +183,10 @@ def investigate_report(s, sid, task_id, report_id, job, brief):
         fresh = helper["state"] == "queued" and helper["revision"] == 1
         if fresh:
             enqueue(s, helper["id"], helper["revision"], 50)
+            s.sql(
+                "INSERT INTO metadata VALUES(?,?)",
+                ("investigation_source:" + helper["id"], report_id),
+            )
             s.event(task_id, "investigation", f"{report_id} · {job} · {helper['id']}")
     if fresh:
         drain(s)

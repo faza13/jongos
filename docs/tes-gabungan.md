@@ -23,6 +23,61 @@ Saat `RUNNING`, proses MCP agen menjalankan tes di latar belakang. Ork mencatat 
 
 Untuk memeriksa dari terminal kontrol, gunakan `ork integration status R1`. Jika agen belum dijadwalkan, `ork integration auto R1` menjalankan tes langsung di terminal dengan izin katalog yang sama. Tunggu agen yang sudah dijadwalkan agar tidak memulai tes ganda. Panggilan berulang mengembalikan putaran terakhir atau menguji ulang perbaikan yang siap. Panggilan itu tidak mengganti putaran manual atau menambah jatah. Hasil katalog mengikuti aturan konfirmasi yang sama dengan hasil agen.
 
+### Dari formulir sampai respons API
+
+Bila alat backend memiliki [konfigurasi `e2e`](e2e.md), Ork menjalankan server lokal yang disetujui serta browser pada salinan sementara kedua alias. Lihat `runs[].e2e` melalui `ork integration status R1`. Hasil ini wajib lulus bersama perintah per proyek dan pemeriksaan lain. Kontrak, masukan, aturan serta jalur target tetap terikat saat tes ulang biasa. Gunakan `examples[].kind` untuk membedakan masalah payload, respons, aturan bisnis dan tampilan. Bila API dan layar sama-sama salah, periksa rumus yang sudah disetujui.
+
+Pada [alur beberapa halaman](e2e.md#menguji-beberapa-halaman), setiap masukan harus menuntaskan seluruh langkah. `examples[].step` menunjukkan lokasi pertama yang gagal. Sesudah konfirmasi perbaikan, Ork [menyimpan dan mengulang masukan bermasalah](e2e.md#menyimpan-dan-mengulang-regresi) dalam integrasi otomatis yang sesuai. Periksa `regressions` dan `failed_indexes` pada alias backend.
+
+### Skenario otomatis lintas bahasa
+
+Jika dua penulis mengubah perhitungan yang harus sama, Ork bisa menguji fungsi itu pada masukan yang sama lewat [perintah penemuan tes yang disetujui](katalog-proyek.md#penemuan-tes-lintas-bahasa). Setiap proyek boleh memakai bahasa dan runner berbeda. Perintah, batas waktu dan izin tulis tetap sama. Tidak perlu `behavior`, `contract_keys`, skrip pembanding atau daftar kasus khusus. Alat dengan `behavior` eksplisit mengikuti masukan operator. Rencana CLI manual `ork integration run` tidak mengaktifkan generator.
+
+**Mencocokkan lewat API.** Misalnya, backend Python menghitung ongkir dengan `quote_shipping(parcel: Parcel) -> Quote`. Frontend TypeScript menyediakan `export function quoteShipping(parcel: Parcel): Quote`. Masing-masing proyek sudah memiliki `openapi.json` di akar proyek untuk `POST /shipping/quote` dengan `operationId` bernama `quoteShipping`. Jika berat 1–11.999 gram, zona `city` atau `outer` dan opsi `express` wajib, Ork dapat mencoba paket ekspres 5.999 gram di kedua zona meski tes lokal tidak punya satu pun contoh bersama.
+
+- Ork membaca kontrak OpenAPI 3 yang tidak diubah worker. Rute, operasi dan skema masukan serta respons yang dikenali harus sama. Nama fungsi dicocokkan tanpa membedakan kapital dan garis bawah. Hanya POST dengan `application/json` pada `requestBody` dan respons `200` yang didukung. Skema boleh ditulis langsung atau memakai satu rujukan lokal `#/components/schemas/Nama`. Ork tidak mengunduh referensi.
+- Masukan berupa objek datar dengan 1–6 properti wajib. Gunakan integer dengan `minimum` dan `maximum` dalam rentang ±1 miliar, boolean, atau string dengan `enum` berisi 1–24 nilai pendek. Masukan bertingkat dan properti opsional dilewati. Respons boleh berisi objek dan array bertingkat, termasuk referensi lokal pada `items`. Objek memerlukan 1–6 properti dan semuanya wajib. Ork memeriksa nama kolom secara tepat. Untuk array, `minItems` dan `maxItems` boleh diisi dalam 0–128, dengan bawaan 0 dan 128. Kedalaman maksimal lima langkah dari akar dan 64 simpul skema per masukan atau respons. Ork juga membandingkan tipe, rentang dan enum yang dikenali.
+- Fungsi bisa menerima satu objek atau parameter posisi dengan nama sesuai properti. Ork menyesuaikan urutan argumen tiap fungsi. Ork memeriksa anotasi skalar, `dict` Python, `array` PHP dan kolom sederhana `TypedDict`, `interface` atau `type` lokal TypeScript bila tersedia. Analisis ini tidak menjalankan pemeriksa tipe proyek.
+
+**Mencocokkan lewat contoh.** Tanpa operasi yang cocok, Ork mencari fungsi dengan nama dan urutan 1–6 parameter posisi yang sama. Nama fungsi boleh berbeda. Diperlukan dua contoh masukan dan hasil yang sama di semua target, dengan sedikitnya dua hasil berbeda antarkasus. Ork hanya membaca tes yang tidak diubah worker.
+
+| Runner | Pola contoh yang dikenali |
+|---|---|
+| unittest | `test*.py` dengan `from modul import fungsi` dan `self.assertEqual(fungsi(...), nilai)` |
+| pytest | `test_*.py` atau `*_test.py` dengan impor serupa dan `assert fungsi(...) == nilai` atau metode unittest |
+| Node.js | `*.test.js`, `*.test.mjs` atau `*.test.ts` dengan impor bernama tunggal dari `./modul.js`, `.mjs` atau `.ts` dan `assert.equal(fungsi(...), nilai)` atau `assert.strictEqual` |
+| PHPUnit | `tests/*Test.php` dengan satu `require_once dirname(__DIR__) . '/modul.php'` dan `$this->assertSame(nilai, fungsi(...))` |
+
+Gunakan literal integer nonnegatif pendek, boolean atau string 1–32 karakter berupa huruf, angka, garis bawah atau tanda hubung. Tipe setiap parameter harus konsisten. Misalnya, dua paket menguji sewa 1 jam pada hari kerja dan 48 jam pada akhir pekan. Ork mencoba juga 23, 24 dan 25 jam dengan kedua opsi.
+
+**Pelaksanaan dan bukti**
+
+1. Target berupa fungsi publik sederhana di file yang diubah langsung di akar tiap proyek. Gunakan fungsi Python biasa, deklarasi `export function` JavaScript atau TypeScript, atau fungsi global PHP. Ork memeriksa hingga 32 berkas contoh per proyek dan membaca file hingga 128 KiB. Tiap kelompok memerlukan minimal dua tugas berbeda, maksimal 12 file dan satu fungsi yang cocok per file.
+2. Ork mengambil hingga 24 contoh bersama atau batas dan pilihan dari kontrak. Untuk integer, Ork mencoba titik tengah, batas, ambang yang dikenali dalam kode dan nilai tetangga yang masih dalam rentang. Untuk boolean, kedua nilai dicoba. String memakai nilai yang sudah terlihat atau tercantum di enum. Maksimal 24 pilihan per parameter, empat kelompok per putaran dan 128 masukan per kelompok dalam 16 KiB. Jalur contoh dilewati jika tidak menghasilkan kasus baru.
+3. Ork menambahkan satu modul sementara per proyek peserta, yaitu `test_ork_*.py`, `ork*.test.mjs` atau `tests/Ork*Test.php`. Setiap modul memanggil fungsi lokal untuk seluruh masukan. Ork memeriksa ringkasan suite, sidik jari modul dan file target, serta kelengkapan keluaran. Modul dan hasil mentah dibuang bersama salinan gabungan.
+4. Buka `ork integration status R1` dan periksa `runs[].generated_scenarios`. Lihat `frameworks`, `parameters`, `functions`, `targets` dan `inputs`. Untuk jalur API, `seeds=0`, `contract` berisi operasi dan skema, serta `bindings` menjelaskan cara setiap fungsi menerima masukan. Untuk jalur contoh, `seeds` menghitung contoh awal. `cases` menghitung masukan yang dijalankan. `suite_size` menghitung tes runner, termasuk satu tes untuk seluruh kasus tambahan. Event `behavior_check` pada `ork timeline R1` memiliki `detail.generated=true`.
+
+Semua tes proyek dapat lulus dan integrasi tetap `FAIL`. Baca `examples` dan `mismatches` seperti pada [perbandingan katalog](#memeriksa-perilaku-lintas-worker). `invalid_responses` menghitung keluaran yang melanggar skema per target, termasuk ketika semua fungsi sama-sama salah. Claudia memeriksa acuan produk sebelum memilih tahap untuk `heal_workflow`. Tes ulang biasa mempertahankan fungsi, parameter, pemetaan, kontrak, runner dan masukan awal. Bukti hilang atau rusak menahan konfirmasi.
+
+**Batas cakupan.** Gunakan proyek tepercaya dan data uji. Analisis sintaks Python dan pola teks JS, TS serta PHP menyaring sejumlah efek samping tanpa menjamin kemurnian fungsi. Dekorator, metode kelas, banyak bentuk pemanggilan, parameter bawaan dan sintaks kompleks dapat menyebabkan fungsi dilewati. Kesetaraan dalam sampel tidak menjamin seluruh domain benar. Bila `generated_scenarios` tidak tersedia, periksa izin, pola tes, fungsi dan kontrak. Tes katalog biasa tetap berlaku. Gunakan `behavior` eksplisit untuk normalisasi khusus, runner lain atau kasus wajib yang ditentukan operator.
+
+### Memeriksa perilaku lintas-worker
+
+Pada tes gabungan otomatis dengan [`behavior` di katalog](katalog-proyek.md#menyiapkan-masukan-lintas-worker), Ork mencocokkan daftar target dengan file yang benar-benar berubah. Ketika sedikitnya dua tugas tulis berbeda menyumbang target, perintah menerima `ORK_BEHAVIOR_INPUTS` dan `ORK_BEHAVIOR_TARGETS` sebagai JSON. Variabel `ORK_INTEGRATION_ROOT` menunjuk folder sementara berisi semua alias. Konfigurasi eksplisit didahulukan pada alias tersebut. Proyek tanpa `behavior` tetap menjalankan tes biasa dan dapat mengikuti [pembuatan skenario otomatis](#skenario-otomatis-lintas-bahasa). Rencana CLI manual tidak mengaktifkan pemeriksaan ini.
+
+Jalankan `ork integration status R1` dengan ID permintaan. Baca `runs[].checks[].behavior` pada putaran terbaru. `targets` menghubungkan file ke ID tugas. `files_sha256` mencatat sidik jari kode yang diperiksa. Ork memeriksa ulang isi target selama putaran dan mengikat hasil pada laporan, revisi katalog dan salinan gabungan. `outputs_sha256` merangkum seluruh keluaran yang dibandingkan.
+
+| Status | Arti dan tindak lanjut |
+|---|---|
+| `PASS` | Semua target aktif memberi keluaran sama pada `cases` masukan. Kesamaan tidak membuktikan semua implementasi benar. Tes acuan dan review tetap diperlukan. |
+| `FAIL` | `mismatches` menghitung masukan dengan keluaran berbeda. `examples` menyimpan paling banyak tiga contoh berisi `index` mulai dari nol, `input` dan `actual` tiap target. Satu selisih menggagalkan integrasi walaupun kode keluar 0. |
+| `ERROR` | Bukti tidak tersedia atau tidak sah. Periksa `error`, status proses dan log. Kegagalan perintah biasa tetap mengikuti aturan tes gabungan. |
+| `INACTIVE` | Kurang dari dua tugas berbeda menyumbang target. Hanya tes biasa yang dinilai. |
+
+Objek JSON dibandingkan tanpa memperhitungkan urutan kunci. Urutan larik dan representasi nilai sesudah serialisasi JSON diperhitungkan. Misalnya `false`, `0`, `0.0` dan `"0"` berbeda. Bandingkan keluaran yang memang wajib sama.
+
+Pada selisih teknis, Claudia membaca bukti dan spesifikasi yang berlaku, memilih `tasks[].stage` lalu memanggil `heal_workflow`. Tahap pengganti tetap dibatasi izin awal. Tes ulang memakai masukan dan izin yang sama. Target yang telah dibandingkan tidak boleh hilang pada tes ulang biasa. Perubahan katalog memerlukan [penyegaran izin](#saat-katalog-berubah). Bila acuan produk belum jelas, Claudia meminta keputusan melalui Inbox. Periksa event `behavior_check` dengan `ork timeline R1` dan [metrik](kolaborasi.md#mengukur-interupsi-inbox) lewat `ork metrics --request R1`.
+
 ### Dari tes gabungan ke PR
 
 Untuk permintaan aktif dengan perubahan Git, biarkan Claudia berjalan. Tidak perlu klik **Konfirmasi hasil ini** setelah seluruh tes katalog lulus. Contohnya, jika dua penulis mengubah proyek `api` dalam permintaan `R1`, periksa hasilnya dengan perintah berikut.

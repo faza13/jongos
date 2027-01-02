@@ -63,7 +63,7 @@ def dependency_results(s, task):
         target(s, task)
     results = []
     for dep, direct in evidence._dependency_chain(s, task):
-        result, _ = evidence._write_result(s, dep)
+        result, _ = evidence._write_result(s, dep, consumer=task["id"])
         if direct:
             results.append(result)
     return results

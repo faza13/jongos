@@ -46,6 +46,10 @@ def _extensions(s):
     s.sql("""CREATE TABLE IF NOT EXISTS decision_details(
         decision_id TEXT PRIMARY KEY REFERENCES decisions, context TEXT NOT NULL,
         recommendation_reason TEXT NOT NULL, impact TEXT NOT NULL)""")
+    s.sql("""CREATE TABLE IF NOT EXISTS decision_tracking(
+        decision_id TEXT PRIMARY KEY REFERENCES decisions, request_id TEXT,
+        category TEXT NOT NULL, event_id INTEGER UNIQUE NOT NULL REFERENCES events)""")
+    s.sql("CREATE INDEX IF NOT EXISTS decision_request ON decision_tracking(request_id)")
     s.sql("""CREATE TABLE IF NOT EXISTS decision_messages(
         id INTEGER PRIMARY KEY, decision_id TEXT NOT NULL REFERENCES decisions,
         role TEXT NOT NULL CHECK(role IN ('user','agent')), body TEXT NOT NULL, at TEXT NOT NULL,
@@ -108,11 +112,12 @@ def _extensions(s):
     s.sql("""CREATE TABLE IF NOT EXISTS checkpoints(
         token TEXT NOT NULL, path TEXT NOT NULL, content BLOB, mode INTEGER,
         after_hash TEXT, after_mode INTEGER, PRIMARY KEY(token,path))""")
-    from . import catalog, models, recurring, reviews, testplan
+    from . import catalog, models, recurring, reviews, semantics, testplan
 
     catalog.install(s)
     testplan.install(s)
 
+    semantics.install(s)
     reviews.setup(s)
     recurring.install(s)
     models.install(s)

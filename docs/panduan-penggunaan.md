@@ -101,7 +101,19 @@ Jika ada pertanyaan, perhatikan tempat menjawabnya.
 
 ### Keputusan teknis Claudia
 
-Claudia memilih cara pemeriksaan dan membagi pekerjaan dalam permintaan aktif. Jika bukti satu worker belum cukup, Claudia meminta [pendapat kedua](smart-queue.md#bantuan-investigasi) tanpa menunggu jawabanmu. Misalnya, kamu bisa meminta hal berikut.
+Claudia membagi pekerjaan, menentukan urutan dan memilih cara verifikasi. Ia dapat menyesuaikan langkah yang belum dijalankan saat ada bukti baru. Jika dua cara aman, setara dan bisa dibatalkan dalam cakupan yang kamu berikan, agen memilih cara yang lebih sederhana dan mencatat alasan singkat di arahan atau laporan. Jika bukti antar-worker bertentangan, Claudia memeriksa kontrak, basis dan reproduksi atau meminta [pendapat kedua](smart-queue.md#bantuan-investigasi).
+
+Jika kontrak baru terungkap setelah QA dibuat, Claudia bisa [menambahkan prasyarat sebelum QA mulai](smart-queue.md#menyesuaikan-rencana-saat-tugas-masih-antre). Jika laporan BE dan QA berbeda, ia bisa [meminta koreksi berdasarkan bukti](kolaborasi.md#menyelesaikan-konflik-antar-worker). Jalankan `ork timeline R1` dengan ID permintaan yang sesuai untuk melihat alasan perubahan dan laporan pembanding. Keputusan bisnis yang belum ditetapkan tetap masuk ke **Inbox → Perlu dijawab**.
+
+Untuk perubahan lintas paket, minta Claudia menjalankan tes awal dan suite lengkap tiap paket. Pantau `ork timeline R1`. Event [`partial_report`](verifikasi-tugas.md#bukti-sementara-dan-hasil-akhir) berarti tes tahap lulus dan penulis masih bekerja. Untuk [membandingkan perilaku](kolaborasi.md#membandingkan-perilaku-tanpa-kunci), Claudia membaca kedua laporan saat muncul `semantic_pending`. Tidak perlu menentukan `contract_keys`. Contohnya, pada tenggat yang sama satu komponen memberi izin dan komponen lain menolak. Cari `semantic_conflict` beserta kutipan dan alasan di `detail`, lalu periksa laporan revisi dan `semantic_clear`. Jika pemeriksaan literal juga dipilih, `contract_conflict` memuat kedua nilai di `detail.conflicts`. Di `ork metrics --request R1`, bandingkan `coordination.semantic_conflicts`, `conflict_alerts`, `conflict_revisions` dan `review_issues`. Periksa `decision_confirm` dan `decision_ack` untuk jawaban produk. Pastikan integrasi terkonfirmasi dan semua penulis berstatus `done` sebelum memakai hasil.
+
+Misalnya, pada proyek yang memiliki fungsi normalisasi dan tes terkait, kirim pesan ini.
+
+> Claudia, perbaiki normalisasi spasi sesuai kontrak di proyek contoh. Hanya ubah kode.py dan jalankan `python3 -B test_kode.py`. Kerjakan lokal saja.
+
+Claudia dan worker bisa memilih antara ekspresi reguler dan `split` dengan `join` tanpa pertanyaan di Inbox. Periksa pilihan, alasan dan hasil tes di laporan. Jika perbaikan membutuhkan perubahan pada file lain di luar batas yang kamu tetapkan, Claudia menjelaskan alasannya dan meminta keputusan sebelum perluasan. Jika masalahnya murni teknis dan tidak ada lagi langkah aman, Claudia melaporkan hambatan beserta bukti.
+
+Untuk permintaan dengan pengujian yang lebih luas, kamu bisa menulis seperti ini.
 
 > Claudia, perbaiki formulir pegawai di proyek latihan dan uji simpan serta muat ulang. Kerjakan lokal saja.
 
@@ -197,7 +209,9 @@ Di **Ork → Board**, gunakan bilah pemilih di bagian atas untuk menampilkan **S
 - Di bagian **Agen**, worker dikelompokkan per proyek dengan alias, jenis proyek (`Git` atau `Folder`), nama folder (arahkan kursor untuk direktori penuh), tahap, mode (`Baca` atau `Tulis`), model dan nama salinan kerja. Saat memfokuskan **Agen**, direktori lengkap proyek, progres terbaru dan tombol cepat **Memori** tampil langsung. Klik baris agen untuk membuka **Detail agen** dengan rincian proyek lengkap dan tombol **Intip** / **Fokus**.
 - Di bagian **Tugas**, pilih **Selesai** jika tersedia untuk menyaring status. Daftar kini hanya memuat tugas yang sudah berakhir di proyek itu, termasuk yang gagal atau dibatalkan. Klik **Selesai** lagi untuk menghapus filter status tanpa mengubah pilihan proyek. Saat panel sempit, keempat filter status tersusun dua per baris.
 
-Di **Ork → History**, pencarian dan pilihan proyek hanya menyaring **Aktivitas terbaru**. **Ringkasan lokal** tetap menampilkan jumlah tugas selesai, gagal dan terhambat, durasi rata-rata, waktu tunggu keputusan serta token Ork yang tercatat untuk semua proyek.
+Untuk melihat berapa kali pekerjaan memerlukan jawabanmu, jalankan `ork metrics --request R1` dengan ID permintaan dari Board. Jika satu keputusan produk terbuka dan dua putaran review berjalan tanpa pertanyaan lain, `inbox.total` dan `inbox.open` masing-masing bernilai 1 dan `code_review.rounds` bernilai 2. [Arti kategori dan waktu tunggu](kolaborasi.md#mengukur-interupsi-inbox).
+
+Di **Ork → History**, pencarian dan pilihan proyek hanya menyaring **Aktivitas terbaru**. **Ringkasan lokal** tetap menampilkan jumlah tugas selesai, gagal dan terhambat, durasi rata-rata, pertanyaan Inbox, waktu tunggu jawaban, putaran review kode serta token Ork yang tercatat untuk semua proyek.
 
 ### Melipat bagian sidebar
 
@@ -273,7 +287,7 @@ Perintah ini menutup terminal worker dan membebaskan satu slot. Riwayat tugas da
 | Menguji beberapa hasil tulis | Setelah [izin katalog](katalog-proyek.md#izin-tes-gabungan) tersedia, Claudia menugaskan [agen tes gabungan](tes-gabungan.md#agen-pelaksana-tes-gabungan) dan dapat [menambah satu putaran](tes-gabungan.md#jika-jatah-otomatis-habis) setelah dua perbaikan awal. Untuk perubahan Git, setelah seluruh tes katalog dan reviewer aktif lulus, Claudia [menyelesaikan review dan membuat PR atau MR](tes-gabungan.md#dari-tes-gabungan-ke-pr). |
 | Mengembalikan hasil yang sudah diterapkan | Buka **Lihat diff → Tinjau pemulihan**. Periksa perubahan balik lalu pilih **Pulihkan ke sumber**. Jika isi terbaru berubah, Ork menghentikan [pemulihan](diff.md#restaurasi-setelah-penerapan). |
 | Mengatur slot | Periksa kapasitas reviewer di **Monitor**. Pilih **Lepas sesi → Ya, lepas** hanya untuk sesi siaga yang sudah tidak diperlukan. [Dampak pada antrean](smart-queue.md#kapasitas-reviewer). |
-| Memeriksa implementasi | Sebelum laporan pertama, pilih **Board → Detail tugas → Aktifkan review kode**. Siapkan slot untuk reviewer. [Cara menangani temuan](review.md). |
+| Memeriksa implementasi | Claudia mengaktifkan review otomatis untuk tugas tulis baru DEV, BE dan FE saat [kapasitas cukup](review.md). Jika belum aktif, pilih **Board → Detail tugas → Aktifkan review kode** sebelum laporan pertama. Temuan dikembalikan ke penulis untuk diperbaiki dan diuji ulang. [Periksa alasan jeda dan cara melanjutkan](review.md#saat-perbaikan-dijeda). |
 | Meninjau hasil | Pilih **Board → Detail tugas → Lihat diff**. Gunakan **Tinjau bersama** bila beberapa tugas dalam permintaan yang sama mengubah proyek itu. [Keputusan dan pemulihan](diff.md). |
 | Memeriksa kapasitas | Buka **Monitor → Penggunaan Codex → Token Ork** untuk [durasi, CPU dan RAM](monitor.md). Pilih **Pengaturan tugas → Salinan kerja → Periksa ruang** untuk [memeriksa salinan lama](cleanup.md) sebelum memilih apa yang dihapus. |
 
@@ -385,6 +399,12 @@ Untuk satu tugas tulis, Claudia bisa meninjau hasil setelah pemeriksaan lulus. J
 2. Ikuti status di **Board → Detail tugas → Tes gabungan**. Saat **Agen tes gabungan dijadwalkan**, lihat ID tugas di `ork integration status R1` pada `runner.task_id`. Saat tes mulai, putaran baru memuat `runner_task_id`. Untuk hasil yang sudah tersedia, klik nama salinan lain untuk meninjau tugas pasangannya. Jika tes gagal, periksa keluaran dan diagnosis Claudia. Jika perlu, klik **Lihat hasil otomatis** untuk menyegarkan hasil.
 3. Untuk perubahan Git, setelah seluruh tes katalog lulus, Claudia langsung melanjutkan review akhir tanpa klik Board. Jika **Review tes gabungan oleh Claudia** muncul, tunggu seluruh reviewer wajib lulus dan Claudia menyetujui bukti.
 4. Setelah semua tugas tulis aktif selesai, lihat **Siap untuk PR/MR** di linimasa. Misalnya, untuk permintaan `R1` di repo `api`, jalankan `ork delivery show R1 api` setelah draf tersedia. Saat `state=published`, buka `url` atau [tautan dari Claudia](pengiriman-git.md). Untuk hasil lokal saja, sertakan “cukup lokal, jangan push” dalam permintaan.
+
+Untuk aplikasi web dengan API lokal, ikuti [panduan end-to-end](e2e.md). Sesudah menyetujui perintah server dan aturan bisnis, minta Claudia menguji checkout kedua alias. Jalankan `ork integration status CART9` dengan ID permintaanmu. Pada `runs[].e2e.api` untuk contoh toko buku, harapkan `cases=10`, `mismatches=0` dan `state=PASS`. Jika gagal, lihat `examples` sebelum memilih tahap perbaikan.
+
+Untuk [alur reservasi](e2e.md#menguji-beberapa-halaman), jalankan `ork catalog e2e api web > api.json` di luar proyek dan tinjau `ork catalog approve api api.json --preview`. Draf tidak menjalankan aplikasi. Sesudah persetujuan dan tes, delapan masukan yang lulus di dua halaman menghasilkan `completed_steps=16`. Jalankan `ork catalog regressions api` setelah mengonfirmasi perbaikan. Cocokkan ID yang tersimpan dengan `regressions` pada tes gabungan berikutnya.
+
+Bila dua komponen Python, JavaScript, TypeScript atau PHP harus menghasilkan nilai yang sama, periksa [izin penemuan tes](katalog-proyek.md#penemuan-tes-lintas-bahasa) dan jalankan `ork integration status R1`. Pada [`runs[].generated_scenarios`](tes-gabungan.md#skenario-otomatis-lintas-bahasa) periksa `frameworks`, `inputs`, `cases` dan `mismatches`. Misalnya, API pytest dan pratinjau TypeScript lewat `node --test` yang memakai operasi `quoteShipping` di `openapi.json` dapat langsung dibandingkan. Harapkan `contract.operation` berisi `quoteShipping`, `seeds=0`, `state=PASS` dan `mismatches=0` bila bentuk respons sesuai dan seluruh hasil cocok. Kolom yang tidak tersedia berarti belum ada bukti perbandingan otomatis. Untuk penguji khusus gunakan [contoh masukan di katalog](katalog-proyek.md#menyiapkan-masukan-lintas-worker). Misalnya minta Claudia menguji perhitungan tarif API dan kalkulator offline. Pada `ork integration status R1`, periksa [`runs[].checks[].behavior`](tes-gabungan.md#memeriksa-perilaku-lintas-worker). Harapkan `PASS` dan `mismatches=0`. Hasil `INACTIVE` berarti tidak ada perbandingan lintas-worker pada alat itu.
 
 Untuk rencana manual atau folder biasa tanpa delegasi, klik **Board → Tes gabungan siap dikonfirmasi**. Periksa hasil `PASS` di **1. Hasil tes otomatis**, lalu pilih **Konfirmasi hasil ini**. Satu konfirmasi berlaku untuk seluruh salinan dalam permintaan itu. Claudia kemudian dapat menyelesaikan review.
 

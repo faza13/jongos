@@ -359,6 +359,14 @@ def _materialize(s, flow, stages, batch, replacements=None):
             _batch=batch,
         )
         if replacements:
+            # heal_workflow can materialize an ad hoc group without a saved draft.
+            # Keep the original planner and timestamp for subsequent report comparisons.
+            if not planner_id:
+                s.sql(
+                    """INSERT INTO model_planners
+                       SELECT ?,session_id,at FROM model_planners WHERE task_id=?""",
+                    (task["id"], tasks[key]),
+                )
             enrolled = s.sql(
                 """INSERT INTO code_review_requests(task_id)
                 SELECT ? FROM code_review_requests WHERE task_id=?""",

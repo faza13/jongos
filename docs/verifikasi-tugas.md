@@ -130,6 +130,26 @@ Sediakan sedikitnya dua slot. Buat kedua tahap sebelum penulis mulai. Contoh ini
 3. QA membaca `dependency_results`, mengakui arahan dan menjalankan `run_scenario`. Untuk mengulang dari CLI, pakai `ork verify run TASK_QA form.save`. Bukti mencantumkan penulis dan percobaan QA. Bila isi atau arahan penulis berubah, siapkan ulang salinan dan ulangi QA.
 4. Periksa bukti sebelum laporan `PASS` dan review. Perubahan isi salinan QA, build yang berbeda dan PNG hilang menahan kelulusan. Jika QA perlu menguji ulang dalam sesi yang sama, ikuti [alur perbaikan sebelum laporan akhir](#mengizinkan-perbaikan-satu-tugas). Untuk laporan akhir, gunakan `ISSUES` jika masih ada masalah atau `BLOCKED` jika ada hambatan.
 
+## Bukti sementara dan hasil akhir
+
+Saat membuat tugas dengan MCP `create_task`, Claudia dapat menetapkan `required_checks`, misalnya `["smoke","suite"]`. Ia menjelaskan perintah dan kriteria masing-masing di brief. Worker membaca ID dari `assignment.required_checks`. Nama pada `checks[].name` harus sama persis. Satu daftar dapat berisi hingga 16 ID unik sepanjang 1–80 karakter dengan huruf, angka, titik, garis bawah atau tanda hubung dan diawali huruf atau angka. Kunci kontrak mengikuti aturan ID yang sama. Pengulangan pembuatan tugas harus mempertahankan kedua daftar.
+
+| Hasil penulis | Perilaku Ork |
+|---|---|
+| `PARTIAL` | Setidaknya satu cek tahap lulus, seluruh cek yang dicantumkan lulus dan `gaps` menyebut pekerjaan tersisa. Tugas tetap `running`. Ork mencatat `partial_report` di linimasa dan mengembalikan `continue_work=true`. |
+| `PASS` | Semua cek yang dilaporkan lulus, minimal satu cek tersedia dan semua ID wajib tercantum. Untuk tugas dengan aturan laporan atau bukti sementara, `gaps` harus kosong. Setelah `PARTIAL`, laporkan juga cek yang belum ada di tahap terakhir. |
+| `ISSUES` atau `BLOCKED` | Laporkan kegagalan atau hambatan. Jangan menyembunyikan tes gagal dalam hasil sementara. |
+
+Contoh alur untuk `smoke` dan `suite` adalah mengirim `submit_report` dengan `outcome="PARTIAL"`, `checks=[{"name":"smoke","result":"PASS"}]` dan `gaps=["suite belum dijalankan"]`. Lanjutkan dalam sesi yang sama. Sesudah suite lulus, kirim ID laporan baru untuk `PASS`, sertakan kedua cek, `gaps=[]`, bukti file dan [nilai kontrak](kolaborasi.md#menyelesaikan-konflik-antar-worker) bila ditugaskan. Catat contoh aktual di `summary` agar Claudia dapat [membandingkan makna laporan](kolaborasi.md#membandingkan-perilaku-tanpa-kunci) walau tidak ada kunci literal. Claudia bisa membaca tahap lama lewat `report(task_id, report_id)`. Tahap itu tidak mengaktifkan reviewer, membuka dependensi atau menjadi masukan integrasi.
+
+Pada tugas tanpa aturan laporan dan tanpa tahap sementara, `gaps` masih bisa memuat batas pengujian seperti pengujian server di luar tugas lokal. Untuk pekerjaan baru, tulis batas di luar cakupan di `summary`. ID cek membuktikan kelengkapan daftar yang dilaporkan worker. Untuk memeriksa pelaksanaan perintah pada isi salinan, gunakan skenario katalog wajib dan reviewer independen.
+
+Laporan tugas dan cek lokal tidak dapat menyatakan [tes perilaku lintas-worker](tes-gabungan.md#memeriksa-perilaku-lintas-worker) lulus. Ork membandingkan keluaran perintah katalog pada salinan gabungan setelah review yang diwajibkan.
+
+Apabila konfigurasi [end-to-end](e2e.md) aktif, periksa juga hasil browser pada putaran integrasi terbaru. Cek per tugas tidak mencakup formulir lintas alias.
+
+Jika perintah menggunakan [penemuan umum yang didukung](katalog-proyek.md#penemuan-tes-lintas-bahasa), periksa juga [skenario otomatis](tes-gabungan.md#skenario-otomatis-lintas-bahasa). Ork memakai contoh tes atau kontrak OpenAPI yang tidak diubah worker, lalu menjalankan kasus tambahan di salinan gabungan.
+
 ## Bukti laporan baca
 
 Untuk semua laporan tugas baca, isi `changed_files=[]`, termasuk saat hasilnya `BLOCKED`. Jika worker mencantumkan file, Ork menolak laporan sebelum merekamnya. Tugas tetap `running`. Kosongkan daftar dan kirim ulang `submit_report` dengan ID yang sama.

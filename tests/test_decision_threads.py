@@ -25,6 +25,81 @@ class DecisionThreads(Base):
         worker.ack(1)
         return worker
 
+    def test_metrics_distinguish_scopes_and_ignore_retries_and_discussion(self):
+        from ork.operations import metrics
+
+        ask = self.tools["request_decision"]
+        first = ask(**DECISION, request_id="R1", category="business")
+        self.assertEqual(ask(**DECISION, request_id="R1"), first)
+        self.assertNotEqual(ask(**DECISION, request_id="R2", category="scope"), first)
+        inbox.ask(self.s, first["id"], 1, "Contoh?")
+        self.tools["reply_decision"](decision_id=first["id"], revision=2, message="Contoh")
+        inbox.answer(self.s, first["id"], 3, "1")
+        worker = self.worker()
+        with self.assertRaises(ValueError):
+            worker.request_decision(**DECISION, request_id="R2")
+        with self.assertRaises(ValueError):
+            ask(**DECISION, category="unknown")
+        worker.request_decision(**DECISION, category="technical")
+        counts = self.tools["request_metrics"](request_id="R1")["inbox"]
+        self.assertEqual(counts["total"], 2)
+        self.assertEqual(counts["open"], 1)
+        self.assertEqual(counts["by_role"], {"coordinator": 1, "worker": 1})
+        self.assertEqual(counts["by_category"], {"business": 1, "technical": 1})
+        self.assertEqual(counts["timed_answers"], 1)
+        self.assertEqual(metrics(self.s)["inbox"]["total"], 3)
+        self.assertNotIn(DECISION["question"], str(counts))
+
+    def test_legacy_inbox_is_unclassified_and_does_not_invent_a_duration(self):
+        from ork.operations import metrics
+
+        legacy = self.tools["request_decision"](**DECISION)
+        self.s.sql("DELETE FROM decision_tracking WHERE decision_id=?", (legacy["id"],))
+        inbox.answer(self.s, legacy["id"], 1, "1")
+        counts = metrics(self.s)["inbox"]
+        self.assertEqual(counts["by_category"], {"unclassified": 1})
+        self.assertEqual(counts["unlinked"], 1)
+        self.assertIsNone(counts["avg_answer_seconds"])
+        self.assertEqual(self.tools["request_metrics"](request_id="R1")["inbox"]["total"], 0)
+
+    def test_linked_events_across_pages_and_legacy_missing_context(self):
+        from ork.timeline import read
+
+        did = self.tools["request_decision"](**DECISION, request_id="R1")["id"]
+        self.tools["request_decision"](**DECISION, request_id="R2")
+        inbox.ask(self.s, did, 1, "Pesan privat")
+        self.tools["reply_decision"](decision_id=did, revision=2, message="Jawaban privat")
+        for _ in range(47):
+            self.s.event(None, "note", "x", request_id="R1")
+        inbox.answer(self.s, did, 3, text="Pilihan privat")
+        for _ in range(2):
+            self.tools["ack_decision"](decision_id=did, revision=4)
+        for legacy in (False, True):
+            if legacy:
+                self.s.sql(
+                    """DELETE FROM event_context WHERE event_id IN
+                      (SELECT id FROM events WHERE summary=? AND kind!='needs_decision')""",
+                    (did,),
+                )
+            first = read(self.s, "R1")
+            rest = read(self.s, "R1", after=first[-1]["id"])
+            self.assertEqual(len(first), 50)
+            self.assertEqual(
+                [x["kind"] for x in first + rest if x["summary"] == did],
+                [
+                    "needs_decision",
+                    "decision_ask",
+                    "decision_reply",
+                    "decision_confirm",
+                    "decision_ack",
+                ],
+            )
+            self.assertEqual(rest, read(self.s, "R1", latest=2))
+            self.assertNotIn("privat", str(first + rest))
+            self.assertNotIn(did, str(read(self.s, "R2")))
+        self.s.sql("DELETE FROM decision_tracking WHERE decision_id=?", (did,))
+        self.assertEqual(read(self.s, "R1", after=first[-1]["id"]), [])
+
     def test_global_questions_independent_of_projects_and_tasks(self):
         request = self.tools["request_decision"]
         did = request(**DECISION)["id"]
@@ -63,6 +138,28 @@ class DecisionThreads(Base):
         self.assertIsNone(row["answer"])
         self.assertEqual([m["role"] for m in row["messages"]], ["user", "agent"])
         self.assertEqual(self.tools["next_events"](timeout_s=0), [])
+
+    def test_independent_review_finishes_while_product_choice_remains_open(self):
+        did = self.tools["request_decision"](**DECISION)["id"]
+        worker = self.worker()
+        task = worker.assignment()
+        worker.submit_report(
+            "audit",
+            "PASS",
+            "Dua status terdaftar.",
+            task["base_sha"],
+            [{"path": "states.json", "line": 2, "finding": "Status completed terdaftar."}],
+            [{"name": "Baca daftar status", "result": "PASS"}],
+            [],
+            [],
+        )
+        self.tools["review"](
+            task_id=task["task_id"], report_id="audit", verdict="Daftar status sesuai."
+        )
+        self.assertEqual(self.s.task(task["task_id"])["state"], "done")
+        self.assertEqual(self.tools["decision_thread"](decision_id=did)["phase"], "waiting_user")
+        self.assertEqual(self.s.rows("SELECT id FROM decisions"), [{"id": did}])
+        self.assertFalse(self.s.rows("SELECT * FROM grants"))
 
     def test_worker_rounds_only_final_answer_advances_brief_and_handoff(self):
         worker = self.worker()

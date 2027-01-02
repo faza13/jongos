@@ -6,7 +6,7 @@ from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
 
-from ork import jobs, limits, reviews, scheduler
+from ork import dashboard, handoff, hc, jobs, limits, reviews, scheduler
 from ork.store import Store, git
 from tests.test_store import Base
 
@@ -144,6 +144,70 @@ class CodeReview(Base):
         self.assertEqual(rounds[1]["digest"], new["digest"])
         self.assertEqual(git(self.api, "status", "--porcelain"), "")
         self.assertFalse(self.s.rows("PRAGMA foreign_key_check"))
+
+    def test_reviewer_pass_with_open_gaps_keeps_writer_waiting(self):
+        self.implement()
+        reviewer = self.reviewer()
+        with self.assertRaisesRegex(ValueError, "gaps"):
+            reviewer.submit_report(
+                "r1",
+                "PASS",
+                "Sebagian",
+                reviewer.assignment()["base_sha"],
+                [],
+                [{"name": "JSON", "result": "PASS"}],
+                ["Kontrak belum diperiksa"],
+                [],
+            )
+        self.assertIsNone(self.cli("status", self.tid)["rounds"][0]["review_report_id"])
+        self.submit(reviewer, "r1")
+        self.assertEqual(jobs.review(self.s, self.tid, "w1", "OK")["state"], "done")
+
+    def test_repeated_output_pauses_and_only_current_review_can_resume_once(self):
+        worker = self.implement()
+        self.submit(self.reviewer(), "r1", "ISSUES", evidence=[self.finding])
+        worker.ack(2)
+        self.submit(worker, "w2")
+        self.submit(self.reviewer(), "r2", "ISSUES", evidence=[self.finding])
+        state = self.cli("status", self.tid)
+        self.assertEqual(state["paused"], "unchanged")
+        board = next(t for t in dashboard.status(self.s)["tasks"] if t["id"] == self.tid)
+        self.assertEqual(board["code_review"]["paused"], "unchanged")
+        self.assertEqual(board["code_review"]["review_report_id"], "r2")
+        self.assertEqual(state["state"], "review")
+        with self.assertRaises(ValueError):
+            jobs.review(self.s, self.tid, "w2", "OK")
+        with self.assertRaises(ValueError):
+            reviews.resume(self.s, self.tid, "r1")
+        original = self.path.read_text()
+        self.path.write_text(original + " ")
+        with self.assertRaises(ValueError):
+            reviews.resume(self.s, self.tid, "r2")
+        self.path.write_text(original)
+        self.assertEqual(self.cli("resume", self.tid, "r2")["state"], "running")
+        self.assertEqual(worker.assignment()["revision"], 3)
+        with self.assertRaises(ValueError):
+            reviews.resume(self.s, self.tid, "r2")
+        self.assertEqual(worker.assignment()["paths"], ["states.json"])
+
+    def test_two_automatic_fixes_then_stop_even_if_output_changes(self):
+        worker = self.implement()
+        for i in range(1, 4):
+            if i > 1:
+                worker.ack(i)
+                self.path.write_text(self.path.read_text() + " ")
+                self.submit(worker, f"w{i}")
+            reviewer = self.reviewer()
+            self.submit(reviewer, f"r{i}", "ISSUES", evidence=[self.finding])
+        self.assertEqual(reviews.status(self.s, self.tid)["paused"], "limit")
+        self.assertEqual(worker.assignment()["revision"], 3)
+        self.assertEqual(self.s.task(self.tid)["state"], "review")
+        self.assertFalse(self.s.rows("SELECT * FROM decisions"))
+        self.assertTrue(hc.retire(self.s, self.s.binding(worker.sid)))
+        self.assertEqual(self.s.task(self.tid)["state"], "blocked")
+        self.assertEqual(
+            handoff.preview(self.s, self.tid, "Periksa ulang")["findings"], [self.finding]
+        )
 
     def test_schedule_failure_rolls_back_the_submission_and_allows_safe_retry(self):
         worker = self.start()

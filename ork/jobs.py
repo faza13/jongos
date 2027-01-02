@@ -2,7 +2,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import inbox, integration_review, integration_runner, reviews
+from . import inbox, integration_review, integration_runner, report_contracts, reviews
 from .common import clean, encode, need, slug
 from .dependencies import dependency_results
 from .evidence import _dependency_chain, _write_result, group_digest, require, write_group
@@ -74,6 +74,7 @@ class Agent:
         return {
             "task_id": t["id"],
             "request_id": t["request_id"],
+            **report_contracts.policy(self.s, t["id"]),
             "peers": peers(self.s, t),
             "profile": assigned(self.s, t["id"]),
             "project_tools": catalog_assignment.assignment(self.s, t),
@@ -153,7 +154,16 @@ class Agent:
         return inbox.request(self.s, self.sid, question, options, recommendation, **details)
 
     def submit_report(
-        self, report_id, outcome, summary, base_sha, evidence, checks, gaps, changed_files
+        self,
+        report_id,
+        outcome,
+        summary,
+        base_sha,
+        evidence,
+        checks,
+        gaps,
+        changed_files,
+        contracts=None,
     ):
         slug(report_id)
         report = {
@@ -166,7 +176,9 @@ class Agent:
             "gaps": gaps,
             "changed_files": changed_files,
         }
-        need(outcome in ("PASS", "ISSUES", "BLOCKED"), "Hasil salah")
+        if contracts is not None:
+            report["contracts"] = contracts
+        need(outcome in ("PASS", "PARTIAL", "ISSUES", "BLOCKED"), "Hasil salah")
         need(
             all(isinstance(x, list) for x in (evidence, checks, gaps, changed_files)),
             "Daftar laporan tidak lengkap",
@@ -201,6 +213,21 @@ class Agent:
                     ),
                     "Tes gabungan sudah dimulai.",
                 )
+            if outcome == "PARTIAL":
+                prior = self.s.one(
+                    """SELECT r.body, c.attempt_id, json_extract(c.detail,'$.revision') revision
+                       FROM events e JOIN event_context c ON c.event_id=e.id JOIN reports r
+                         ON r.id=json_extract(c.detail,'$.report_id')
+                       WHERE e.kind='partial_report' AND r.id=?""",
+                    report_id,
+                    optional=True,
+                )
+                if prior:
+                    need(
+                        prior == {"attempt_id": self.sid, "revision": a["brief_rev"], "body": body},
+                        "ID laporan sudah dipakai.",
+                    )
+                    return {"checkpoint": report_id, "continue_work": True}
             old = self.s.one(
                 "SELECT attempt_id,body FROM reports WHERE attempt_id=? OR id=?",
                 self.sid,
@@ -217,7 +244,40 @@ class Agent:
                 and a["base_sha"] == base_sha,
                 "ACK atau SHA tidak cocok",
             )
+            rules = report_contracts.policy(self.s, t["id"])
+            report_contracts.validate(rules, report)
+            if outcome == "PARTIAL":
+                need(
+                    t["mode"] == "write"
+                    and gaps
+                    and checks
+                    and all(c["result"] == "PASS" for c in checks),
+                    "PARTIAL khusus penulis dengan cek tahap lulus dan gaps yang masih harus diuji.",
+                )
+                _validate_evidence(Path(a["root"]), evidence)
+                self.s.sql("INSERT INTO reports VALUES(?,NULL,?)", (report_id, body))
+                self.s.change(
+                    t["id"],
+                    "running",
+                    "PARTIAL · " + summary[:580],
+                    "lead",
+                    event_kind="partial_report",
+                    detail={
+                        "report_id": report_id,
+                        "revision": a["brief_rev"],
+                        "checks": [c["name"] for c in checks],
+                        "gaps": gaps,
+                        "files": changed_files,
+                    },
+                )
+                return {"checkpoint": report_id, "continue_work": True}
             if outcome == "PASS":
+                if t["mode"] == "write":
+                    need(
+                        checks and all(c["result"] == "PASS" for c in checks),
+                        "Tes worker belum lulus. Lengkapi semua cek termasuk SKIP.",
+                    )
+                    report_contracts.check_final(self.s, t, rules, report)
                 require(self.s, t)
             if t["mode"] == "write" and outcome in ("PASS", "BLOCKED"):
                 from .folders import snapshot
@@ -261,6 +321,7 @@ class Agent:
                 "lead",
                 detail=detail,
             )
+            report_contracts.announce(self.s, t)
             queued = reviews.enqueue(self.s, t, report)
         if queued:
             from .scheduler import drain
@@ -412,6 +473,7 @@ def review(s, task_id, report_id, verdict):
                     ("reviewed:" + task_id, hashlib.sha256(payload).hexdigest()),
                 )
         else:
+            report_contracts.require_agreement(s, t)
             dependency_results(s, t)
         s.change(task_id, "done", clean(verdict, 1000))
         if t["mode"] == "read":
@@ -479,7 +541,7 @@ def confirm_integration(
                 checks += " · Claudia dan reviewer · " + run["review_verdict"]
         checks = clean(checks, 1500)
         if not old or old["digest"] != digest:
-            save_confirmation(s, request_id, digest, checks)
+            save_confirmation(s, request_id, digest, checks, run=run if run_id else None)
     return {"request_id": request_id, "digest": digest}
 
 

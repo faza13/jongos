@@ -5,6 +5,7 @@ Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koo
 | Saya ingin… | Buka |
 |---|---|
 | Mengetahui perubahan terbaru dan rilis sebelumnya | [Riwayat pengembangan dan batas pengujian](riwayat-pengembangan.md) |
+| Menilai otonomi Claudia saat memperbaiki backend dan widget | [Uji tiga fase](evaluasi-otonomi.md) · [Konflik literal](evaluasi-otonomi.md#fase-empat-dua-paket-dengan-kontrak-berbeda) · [Konflik semantik](evaluasi-otonomi.md#fase-lima-konflik-semantik-tanpa-kunci) · [Perilaku aktual](evaluasi-otonomi.md#fase-enam-verifikasi-perilaku-lintas-worker) · [Skenario otomatis](evaluasi-otonomi.md#fase-tujuh-skenario-otomatis) · [Backend dan frontend lintas bahasa](evaluasi-otonomi.md#fase-delapan-backend-dan-frontend-lintas-bahasa) |
 | Meninjau usulan satu Claudia per proyek di T3 Code | [Rangkuman dan mockup](t3-code.md) · [Backlog ORK-048 sampai ORK-059](backlog.md#claudia-per-proyek-di-t3-code) |
 | Memeriksa kriteria selesai ORK-028 sampai ORK-047 | [Backlog PStack dan Build the Lever](backlog.md#pstack-dan-build-the-lever) |
 | Menentukan tes wajib, membandingkan bukti atau mengizinkan satu perbaikan | [Verifikasi tugas](verifikasi-tugas.md) · [Kapan QA lanjut tanpa persetujuan](verifikasi-tugas.md#kapan-agen-langsung-melanjutkan) |
@@ -26,10 +27,14 @@ Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koo
 | Menjadwalkan audit dan laporan rutin | [Jadwal berkala](jadwal-berkala.md) |
 | Mengatur provider, model dan tingkat penalaran per peran atau per tugas | [Model agen](model.md) |
 | Meninjau draf Claudia, memeriksa konflik file atau mengedit tahapan dan templat | [Workflow dari Board dan CLI](workflow.md) |
-| Menguji hasil gabungan dan meminta perbaikan terbatas | [Agen pelaksana tes gabungan](tes-gabungan.md#agen-pelaksana-tes-gabungan) · [Konfirmasi otomatis dengan reviewer](tes-gabungan.md#konfirmasi-otomatis-dengan-reviewer) |
+| Mendeteksi konfigurasi E2E, menguji beberapa halaman dan menyimpan regresi | [Panduan end-to-end](e2e.md) · [Uji dua halaman di Herdr](evaluasi-otonomi.md#fase-sepuluh-reservasi-dan-regresi) |
+| Menguji hasil gabungan dan meminta perbaikan terbatas | [Agen pelaksana tes gabungan](tes-gabungan.md#agen-pelaksana-tes-gabungan) · [Skenario lintas bahasa](tes-gabungan.md#skenario-otomatis-lintas-bahasa) · [Perilaku lintas-worker](tes-gabungan.md#memeriksa-perilaku-lintas-worker) · [Konfirmasi otomatis dengan reviewer](tes-gabungan.md#konfirmasi-otomatis-dengan-reviewer) |
 | Menguji halaman dari perubahan DEV dan QA atau melanjutkan tugas QA terhambat | [Server uji sementara](qa-browser.md#menjalankan-server-untuk-salinan-gabungan) · [Lanjutkan sesi QA](recovery.md#melanjutkan-laporan-blocked-pada-sesi-qa-yang-sama) |
 | Mengirim pertanyaan teknis dan menyimpan keputusan yang disetujui | [Pesan antar-worker dan memori proyek](kolaborasi.md) |
-| Meminta reviewer independen dan menangani temuan | [Review kode otomatis](review.md) |
+| Menyesuaikan urutan setelah mendapat bukti baru | [Perubahan rencana tugas](smart-queue.md#menyesuaikan-rencana-saat-tugas-masih-antre) |
+| Menangani dua laporan yang bertentangan | [Perbandingan tanpa kunci](kolaborasi.md#membandingkan-perilaku-tanpa-kunci) · [Koreksi teknis antar-worker](kolaborasi.md#meminta-koreksi-teknis) |
+| Memeriksa perbaikan otomatis dan menangani temuan berulang | [Review kode otomatis](review.md) · [Jeda perbaikan](review.md#saat-perbaikan-dijeda) |
+| Menghitung pertanyaan pengguna, waktu tunggu dan putaran review | [Interupsi Inbox](kolaborasi.md#mengukur-interupsi-inbox) |
 | Memeriksa perubahan, menerapkan, menolak atau memulihkan hasil | [Diff per tugas dan gabungan](diff.md) |
 | Memeriksa ruang dan menghapus salinan yang aman | [Pembersihan salinan](cleanup.md) |
 | Menjalankan BE lalu FE, mengatur prioritas atau menjeda jadwal | [Smart Queue dan review dependensi](smart-queue.md) |

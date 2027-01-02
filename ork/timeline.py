@@ -23,7 +23,7 @@ def read(s, request_id, after=0, *, latest=None):
     )
     order = "DESC" if latest else "ASC"
     rows = s.rows(
-        f"""SELECT e.id,e.at,e.kind,e.summary,coalesce(c.request_id,t.request_id) request_id,
+        f"""SELECT e.id,e.at,e.kind,e.summary,coalesce(c.request_id,t.request_id,dt.request_id) request_id,
         CASE WHEN m.sender IS NULL THEN t.id ELSE sender.task_id END task_id,
         coalesce(origin.project,t.project) project,
         coalesce(sender.display_name,worker.display_name,'Ork') worker,
@@ -35,7 +35,9 @@ def read(s, request_id, after=0, *, latest=None):
         LEFT JOIN messages m ON m.event_id=e.id
         LEFT JOIN sessions sender ON sender.id=m.sender
         LEFT JOIN tasks origin ON origin.id=sender.task_id
-        WHERE e.id>? AND coalesce(c.request_id,t.request_id)=?
+        LEFT JOIN decision_tracking dt ON e.task_id IS NULL AND dt.decision_id=e.summary
+          AND e.kind IN ('decision_ask','decision_reply','decision_confirm','decision_ack')
+        WHERE e.id>? AND coalesce(c.request_id,t.request_id,dt.request_id)=?
         ORDER BY e.id {order} LIMIT ?""",
         after,
         slug(request_id),
@@ -43,6 +45,18 @@ def read(s, request_id, after=0, *, latest=None):
     )
     for row in rows:
         detail = json.loads(row.pop("detail") or "{}")
+        if row["kind"] in (
+            "task_replanned",
+            "conflict_revision",
+            "contract_conflict",
+            "partial_report",
+            "semantic_pending",
+            "semantic_conflict",
+            "semantic_uncertain",
+            "semantic_clear",
+            "behavior_check",
+        ):
+            row["detail"] = detail
         row.update(
             files=detail.get("files", []),
             checks=detail.get("checks", []),

@@ -2,7 +2,15 @@
 
 [Indeks](README.md) · [Perubahan lokal](local-write.md) · [Smart Queue](smart-queue.md) · [Pemulihan](recovery.md)
 
-Aktifkan review independen untuk setiap tugas tulis yang ingin kamu periksa. Tugas lain mengikuti alur biasa. Siapkan dua slot untuk pelaksana dan reviewer. [Smart Queue](smart-queue.md#kapasitas-reviewer) mencadangkan satu slot selama menunggu laporan pelaksana. Dengan batas satu worker, naikkan batas agar reviewer bisa mulai. Sesi yang selesai tetap memakai slot sampai dilepas.
+Saat Claudia membuat tugas tulis baru melalui MCP `create_task` dengan peran `DEV`, `BE` atau `FE`, Ork mengaktifkan review independen jika ada setidaknya tiga slot kosong. Dengan [Lepas otomatis](monitor.md#melepas-sesi-secara-otomatis) aktif, ambangnya dua slot. Penghitungan dilakukan sekali saat membuat tugas. Slot ketiga memberi ruang bagi reviewer berikutnya ketika sesi lama dipertahankan. Ini tidak menjamin ketersediaan slot pada putaran berikutnya.
+
+Contoh pesan untuk proyek dengan alias `api` berikut mengizinkan Claudia memilih cara pemeriksaan.
+
+> Claudia, perbaiki normalisasi spasi di kode.py proyek api sesuai kontrak. Jalankan `python3 -B test_kode.py`. Kerjakan lokal saja.
+
+Untuk mewajibkan reviewer, tambahkan “Gunakan review kode independen”. Jika ingin membatasi pekerja, tambahkan “Tanpa reviewer tambahan”. Claudia dapat memilih `code_review=true` untuk meminta review atau `false` untuk menonaktifkan pemilihan otomatis saat membuat tugas. Jika argumen dihilangkan, Ork memakai aturan kapasitas. Periksa `code_review_enabled` pada hasil tugas tulis. Mengulang pembuatan tugas mempertahankan pilihan awal. Tugas baca, peran lain, tugas lama, pembuatan lewat CLI dan workflow tidak otomatis diikutkan. Kewajiban review yang sudah ada tetap berlaku.
+
+Siapkan dua slot untuk pelaksana dan reviewer. [Smart Queue](smart-queue.md#kapasitas-reviewer) mencadangkan satu slot selama menunggu laporan pelaksana. Dengan batas satu worker, naikkan batas agar reviewer bisa mulai. Sesi yang selesai tetap memakai slot sampai dilepas.
 
 Reviewer dapat membaca [riwayat verifikasi](verifikasi-tugas.md#menguji-dan-membaca-hasil) penulis dengan `verification_status` dan mengulang skenario yang diizinkan lewat `run_scenario`. Jika tes ulang gagal, reviewer tetap bisa membaca `assignment`, mencoba lagi atau melaporkan `ISSUES` dengan file, baris dan temuan. Hasil otomatis wajib tetap diperiksa saat mengirim `PASS` dan saat review akhir. Setelah temuan mengubah arahan atau isi, ulangi tes sebelum mengirim laporan lulus.
 
@@ -36,6 +44,14 @@ Untuk terminal kontrol, ikuti langkah berikut.
 
    Setelah pelaksana mengirim `PASS` dengan semua cek lulus dan daftar perubahan sesuai, Ork menjadwalkan satu tugas baca `REVIEW` dengan prioritas 50. Lihat `rounds[].review_task_id` dan `review_state`. Gunakan ID pelaksana untuk melihat seluruh riwayat.
 
+[Laporan sementara](verifikasi-tugas.md#bukti-sementara-dan-hasil-akhir) tidak memulai putaran. [Perbandingan semantik](kolaborasi.md#membandingkan-perilaku-tanpa-kunci) dapat menemukan perbedaan meskipun setiap reviewer meluluskan paketnya. Jika dua laporan penulis lulus tes paket tetapi kontraknya berbeda, Ork tetap menjalankan review independen. Bila reviewer mengirim `ISSUES`, ikuti loop otomatis. Jika keduanya lulus dan konflik tetap ada, Claudia dapat [mengembalikan satu laporan](kolaborasi.md#menyelesaikan-konflik-antar-worker) yang belum terikat konsumen. Periksa `rounds` untuk memastikan reviewer baru memeriksa ID laporan pengganti.
+
+Jika laporan dan review kode lulus tetapi [perbandingan eksekusi](tes-gabungan.md#memeriksa-perilaku-lintas-worker) gagal, gunakan perbaikan tahap tes gabungan. Periksa keluaran kasus yang sama setelah revisi sebelum mengonfirmasi.
+
+Untuk [tes end-to-end](e2e.md), reviewer memeriksa `assignment.integration_review.e2e`. Cocokkan operasi, nilai acuan, cakupan, `plan_sha256`, `build_id` dan `outputs_sha256` dengan putaran terbaru. Hasil perintah lokal saja belum cukup.
+
+Reviewer gabungan dapat membaca `assignment.integration_review.generated_scenarios` bila tersedia. Periksa kecocokan masukan dan fungsi dengan tujuan proyek. Untuk OpenAPI, cocokkan `contract` dan `bindings` dengan operasi yang diminta. Periksa `invalid_responses` walaupun `mismatches=0`. [Skenario otomatis](tes-gabungan.md#skenario-otomatis-lintas-bahasa) dapat mengungkap perbedaan setelah semua reviewer lokal lulus.
+
 ## Periksa hasil tiap putaran
 
 Reviewer bekerja di salinan pelaksana dengan `mode=read` dan `paths=[]`. Di `assignment.code_review`, periksa `checkout`, `base_sha`, `changed_files`, `report` dan `previous_findings`. Cocokkan perubahan dengan tugas dan jalankan pemeriksaan terpisah. Simpan keluaran tes di luar salinan. Mode baca adalah instruksi kerja. Codex tetap memiliki Full Access.
@@ -50,11 +66,24 @@ Untuk laporan reviewer, isi `changed_files=[]`. Masukkan nama dan hasil pemeriks
 
 | Hasil reviewer | Tindakan |
 | --- | --- |
-| `ISSUES` | Ork mengembalikan tugas tulis ke `running`. Pelaksana yang sama membaca `assignment.code_review.findings`, memanggil `ack` untuk revisi baru, memperbaiki file dalam `paths`, menguji ulang lalu mengirim laporan dengan ID baru. Setiap laporan perbaikan yang lulus memulai putaran baru dengan tugas reviewer baru. |
+| `ISSUES` | Selama [batas perbaikan](#saat-perbaikan-dijeda) belum tercapai, Ork mengembalikan tugas tulis ke `running`. Pelaksana yang sama membaca `assignment.code_review.findings`, memanggil `ack` untuk revisi baru, memperbaiki file dalam `paths`, menguji ulang lalu mengirim laporan dengan ID baru. Setiap laporan perbaikan yang lulus memulai putaran baru dengan tugas reviewer baru. |
 | `BLOCKED` | Periksa `review_report` dan ikuti [pemulihan tugas baca](recovery.md). Jika sesi sudah dilepas dan kendala teratasi, gunakan `ork retry-read ID_REVIEW REVISI`, lalu `ork schedule ID_REVIEW REVISI_BARU`. |
-| `PASS` | Reviewer harus menyertakan setidaknya satu cek dan semua cek harus lulus. Pelaksana tetap berstatus `review`. Periksa laporan terbaru dan lanjutkan review oleh Claudia. |
+| `PASS` | Reviewer harus menyertakan setidaknya satu cek, semua cek harus lulus dan `gaps` harus kosong. Pelaksana tetap berstatus `review`. Periksa laporan terbaru dan lanjutkan review oleh Claudia. |
 
 Ork menyelesaikan tugas reviewer saat menerima `PASS` atau `ISSUES` yang valid. Status reviewer `done` saja belum berarti hasil pelaksana lulus. Baca `outcome` pada putaran terakhir. Riwayat menyimpan ID percobaan, laporan pelaksana dan reviewer, temuan serta `digest` tiap putaran. Ork memakai kembali salinan yang sama untuk perbaikan. Riwayat tidak menyimpan salinan file lama.
+
+## Saat perbaikan dijeda
+
+Ork mengirim paling banyak dua perbaikan otomatis ke penulis per tugas. Jika reviewer masih melaporkan `ISSUES` pada putaran ketiga, `paused` menjadi `limit`. Jeda lebih awal terjadi dengan `unchanged` jika dua laporan berturut-turut memiliki sidik isi salinan yang sama dan reviewer kembali menemukan masalah. Mengganti ID laporan tidak mengubah sidik isi. Saat dijeda, tugas penulis tetap `review`. Linimasa mencatat `code_review_paused` dan hasil belum dapat meluluskan dependensi atau review akhir. Jeda ini tidak otomatis membuat pertanyaan Inbox.
+
+Periksa **Board → Detail tugas → Review kode otomatis → Lihat tugas reviewer**. Jika ada pendekatan baru dalam cakupan semula, kembali ke tugas penulis dan pilih **Izinkan satu perbaikan**. Dari terminal kontrol, gunakan ID laporan reviewer terbaru dari `rounds[-1].review_report_id` pada hasil `status`.
+
+```sh
+ork code-review status ID_BE
+ork code-review resume ID_BE ID_LAPORAN_REVIEWER
+```
+
+Ork memeriksa kembali sesi penulis, dependensi, basis, isi salinan dan laporan. Perintah yang berhasil mengembalikan tugas ke `running` tanpa menambah izin file. Setiap laporan perbaikan yang lulus tetap diperiksa reviewer baru. Satu izin tidak mengatur ulang jatah otomatis. Jika sesi penulis berhenti saat jeda, tugas menjadi `blocked`. Periksa temuan dan gunakan [serah terima](serah-terima.md) untuk melanjutkan. Jika data berubah, baca status terbaru sebelum mengambil tindakan. Untuk keputusan produk atau perubahan cakupan, gunakan [Inbox](kolaborasi.md#keputusan-pengguna-di-inbox).
 
 ## Selesaikan review pelaksana
 

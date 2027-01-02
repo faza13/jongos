@@ -173,6 +173,27 @@ class SkillRouting(Base):
                     self.assertTrue(config <= env)
                     self.assertEqual(servers["ork"]["tool_timeout_sec"], 1200)
 
+    def test_decision_boundaries_reach_both_roles_and_inbox_tool(self):
+        _, worker = self.worker("DEV")
+        for role, tools in (("coordinator", self.lead), ("worker", worker)):
+            with self.subTest(role=role):
+                prompt = hc.role_prompt(role)
+                policy = prompt.split("## PStack di Ork")[0]
+                for term in ("pilihan teknis", "alasan", "bisnis", "kriteria", "paths"):
+                    self.assertIn(term, policy.lower())
+                description = tools["request_decision"][0]["description"]
+                for term in ("technical", "business", "scope", "risk", "status=open"):
+                    self.assertIn(term, description.lower())
+        lead = hc.role_prompt("coordinator")
+        self.assertIn("investigate_report", lead)
+        for tool in ("replan_task", "resolve_conflict"):
+            self.assertIn(tool, lead)
+            self.assertIn(tool, self.lead)
+            self.assertNotIn(tool, worker)
+        self.assertIn("tanpa pilihan pengguna", lead)
+        self.assertIn("Jangan meminta izin untuk melewati", lead)
+        self.assertIn("BLOCKED", hc.role_prompt("worker"))
+
     def test_qa_recheck_instructions_reach_both_roles(self):
         _, worker = self.worker("QA")
         for role, tools in (("coordinator", self.lead), ("worker", worker)):

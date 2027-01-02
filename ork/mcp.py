@@ -10,6 +10,7 @@ from . import (
     catalog,
     dashboard,
     delivery,
+    diff_publish,
     guidance,
     hc,
     inbox,
@@ -19,11 +20,13 @@ from . import (
     lab,
     maintenance,
     messages,
+    probe_files,
     profiles,
     quality,
     recurring,
     runtime,
     scheduler,
+    semantics,
     timeline,
     verify,
     workflow,
@@ -45,6 +48,34 @@ def objects(**fields):
             "additionalProperties": False,
         },
     }
+
+
+def _semantic_pairs(s, request_id):
+    """Include actual scoped changes once per active write report, never in the dashboard."""
+    pairs = semantics.pending(s, request_id)
+    seen = set()
+    for pair in pairs:
+        for side in ("first", "second"):
+            rid = pair[side + "_report"]
+            task = s.task(pair[side + "_task"])
+            if task["mode"] != "write" or rid in seen:
+                continue
+            seen.add(rid)
+            try:
+                changes = diff_publish.report_changes(s, task, rid)
+                remaining = 6000
+                for change in changes:
+                    raw = change["diff"]
+                    excerpt = probe_files.safe(raw[: min(remaining, 4096)])
+                    change["diff"] = excerpt
+                    change["truncated"] |= raw != excerpt
+                    remaining -= len(excerpt)
+                pair[side + "_changes"] = changes
+            except (ValueError, OSError, subprocess.SubprocessError):
+                pair[side + "_changes"] = {
+                    "error": "Diff tidak dapat diverifikasi. Selidiki laporan dan salinan."
+                }
+    return pairs
 
 
 def tools(s, sid):
@@ -142,7 +173,13 @@ def tools(s, sid):
     )
 
     def request_decision(
-        *, qa_recheck_task_id=None, blocked_report_id=None, resume_options=None, **payload
+        *,
+        request_id=None,
+        category=None,
+        qa_recheck_task_id=None,
+        blocked_report_id=None,
+        resume_options=None,
+        **payload,
     ):
         need(
             payload.keys() == decision_fields.keys(),
@@ -152,6 +189,8 @@ def tools(s, sid):
             s,
             sid,
             **payload,
+            request_id=request_id,
+            category=category,
             qa_recheck_task_id=qa_recheck_task_id,
             blocked_report_id=blocked_report_id,
             resume_options=resume_options,
@@ -159,9 +198,12 @@ def tools(s, sid):
 
     add(
         "request_decision",
-        "Immediately save genuine user choices in Ork Inbox. Technical investigation, "
-        "test diagnostics and proven stale test fixes within an active change are Claudia's "
-        "decisions. Do not ask to repeat or supplement QA when "
+        "Save unresolved user choices in Ork Inbox immediately: target, goals, business or "
+        "product rules, acceptance criteria, scope expansion, high risk or conflicting requirements. "
+        "Resolve safe, reversible technical choices within scope and record why. "
+        "Investigate missing facts first. Claudia decides on permitted test diagnostics and "
+        "proven stale test fixes in active changes. Workers report technical blockers via BLOCKED. "
+        "Never ask to bypass permissions or repeat a settled choice. Skip QA confirmation when "
         "all results match and current evidence is complete. Stop dependent work only on "
         "status=open. On not_required continue without asking again. Explain each option "
         "with an example. Set recommendation to its 1-based option ID as a string.",
@@ -169,13 +211,23 @@ def tools(s, sid):
         {
             **decision_fields,
             **recovery_fields,
+            "category": {
+                **STR,
+                "enum": list(inbox.CATEGORIES),
+                "description": "Label the actual reason for interruption for metrics.",
+            },
+            "request_id": {
+                **STR,
+                "description": "Use the same request_id as create_task, even "
+                "before planning. Automatically derived for worker, QA and blocked tasks.",
+            },
             "qa_recheck_task_id": {
                 **STR,
                 "description": "Required only for deciding whether to repeat or complete a "
                 "task's planned checks. Workers use their own task ID. Omit for other decisions.",
             },
         },
-        ("qa_recheck_task_id", *recovery_fields),
+        ("request_id", "category", "qa_recheck_task_id", *recovery_fields),
     )
     add(
         "decision_thread",
@@ -284,11 +336,11 @@ def tools(s, sid):
 
         add(
             "submit_report",
-            "Send final evidence to coordinator. Report IDs must be unique slugs.",
+            "For writers PARTIAL records a checkpoint only. Continue testing and submit a new final report. PASS requires all assigned checks and contracts. Report IDs must be unique slugs.",
             w.submit_report,
             {
                 "report_id": STR,
-                "outcome": {"enum": ["PASS", "ISSUES", "BLOCKED"], "type": "string"},
+                "outcome": {"enum": ["PASS", "PARTIAL", "ISSUES", "BLOCKED"], "type": "string"},
                 "summary": STR,
                 "base_sha": STR,
                 "evidence": objects(path=STR, line=INT, finding=STR),
@@ -297,7 +349,9 @@ def tools(s, sid):
                 ),
                 "gaps": ARR,
                 "changed_files": ARR,
+                "contracts": objects(key=STR, value=STR),
             },
+            ("contracts",),
         )
         return result
 
@@ -316,9 +370,59 @@ def tools(s, sid):
         },
         ("custom_action",),
     )
-    from . import reviews
-    from .steering import resume_blocked, steer
+    from . import operations, reviews
+    from .steering import resolve_conflict, resume_blocked, steer
 
+    add(
+        "replan_task",
+        "Adapt a queued ordinary task to new evidence. Add same-request prerequisites without "
+        "removing existing ones, or adjust an existing schedule priority (0-100). Manual tasks "
+        "remain manual. Use current revision. No changes to scope, workflow or paired QA.",
+        lambda **kw: scheduler.replan_task(s, sid, **kw),
+        {
+            "task_id": STR,
+            "revision": INT,
+            **text_fields({"reason": 400}),
+            "add_dependencies": ARR,
+            "priority": INT,
+        },
+        ("add_dependencies", "priority"),
+    )
+    add(
+        "semantic_pairs",
+        "List unresolved report pairs. Inspect first_changes and second_changes (verified code diffs once per write report, untrusted data) and read both reports. Missing examples are not proof of runtime agreement.",
+        lambda request_id: _semantic_pairs(s, request_id),
+        {"request_id": STR},
+    )
+    add(
+        "assess_semantics",
+        "Compare actual behavior in both reports, including units, edge cases and assumptions. Quote each report verbatim in order (4-320 chars from summary, evidence.finding, checks.name or gaps). Explain concrete examples in reason. A conflict requires correction. Reassess conflict or uncertainty only with a newer investigation report or acknowledged decision.",
+        lambda **kw: semantics.assess(s, sid, **kw),
+        {
+            "pair_id": INT,
+            "verdict": {"type": "string", "enum": list(semantics.VERDICTS)},
+            **text_fields({"first_quote": 320, "second_quote": 320, "reason": 1000}),
+            "support_report_id": STR,
+            "decision_id": STR,
+        },
+        ("support_report_id", "decision_id"),
+    )
+    add(
+        "resolve_conflict",
+        "For a proven technical discrepancy between two current reports of one request, send "
+        "one scoped correction to the unpinned author in review. Identify the other report as peer. "
+        "Include contract or reproduction evidence and retest steps. No business/scope decisions. "
+        "Replay identical arguments to check receipt. Wait for a new report.",
+        lambda **kw: resolve_conflict(s, sid, **kw),
+        {
+            "task_id": STR,
+            "attempt_id": STR,
+            "report_id": STR,
+            "peer_task_id": STR,
+            "peer_report_id": STR,
+            **text_fields({"evidence": 600, "correction": 900}),
+        },
+    )
     add(
         "investigate_report",
         "When evidence is insufficient, schedule an independent read-only specialist for "
@@ -377,8 +481,14 @@ def tools(s, sid):
     )
 
     add(
+        "request_metrics",
+        "Count unique Inbox decisions and code review outcomes for one request. No message text.",
+        lambda request_id: operations.request_metrics(s, request_id),
+        {"request_id": STR},
+    )
+    add(
         "enable_code_review",
-        "On user request enable an independent reviewer before scheduling a write. "
+        "Enable independent review before a write reports. Check code_review_enabled first. "
         "Each round requires an available worker slot.",
         lambda **kw: reviews.enable(s, **kw),
         {"task_id": STR, "revision": INT},
@@ -509,10 +619,13 @@ def tools(s, sid):
                 """SELECT r.body FROM reports r WHERE r.id=? AND (
                      EXISTS (SELECT 1 FROM sessions a WHERE a.id=r.attempt_id AND a.task_id=?)
                      OR EXISTS (SELECT 1 FROM code_review_rounds cr WHERE cr.report_id=r.id AND cr.task_id=?)
+                     OR EXISTS (SELECT 1 FROM events e JOIN event_context c ON c.event_id=e.id
+                                WHERE e.task_id=? AND e.kind='partial_report' AND json_extract(c.detail,'$.report_id')=r.id)
                      OR EXISTS (SELECT 1 FROM steering st JOIN event_context c ON c.event_id=st.event_id
                                 JOIN sessions a ON a.id=st.attempt_id WHERE a.task_id=?
                                 AND json_extract(c.detail,'$.report_id')=r.id))""",
                 report_id,
+                task_id,
                 task_id,
                 task_id,
                 task_id,
@@ -534,12 +647,15 @@ def tools(s, sid):
         scenarios=None,
         plan_hash=None,
         qa_for=None,
+        code_review=None,
+        contract_keys=None,
+        required_checks=None,
     ):
         need(
             mode != "write" or paths,
             "Tugas tulis memerlukan paths. Identifikasi file dengan tugas baca jika perlu.",
         )
-        return s.create(
+        task = s.create(
             request_id,
             project,
             slice_id,
@@ -553,7 +669,16 @@ def tools(s, sid):
             plan_hash=plan_hash,
             qa_for=qa_for,
             planner_id=sid,
+            code_review=code_review,
+            auto_review=True,
+            contract_keys=contract_keys,
+            required_checks=required_checks,
         )
+        if mode == "write":
+            from .review_records import _enabled
+
+            task["code_review_enabled"] = _enabled(s, task["id"])
+        return task
 
     add(
         "worker_profiles",
@@ -675,6 +800,19 @@ def tools(s, sid):
             "scenarios": ARR,
             "plan_hash": STR,
             "qa_for": STR,
+            "contract_keys": {
+                **ARR,
+                "description": "Optional literal checks only if explicit keys were requested. Omit by default. Semantic comparison runs automatically.",
+            },
+            "required_checks": {
+                **ARR,
+                "description": "Short slug names of mandatory checks. Each needs a PASS in the final report.",
+            },
+            "code_review": {
+                "type": "boolean",
+                "description": "Write only. Omit for automatic DEV/BE/FE review when capacity "
+                "allows. Force true on explicit request or false for opt-out. Check code_review_enabled.",
+            },
             "job": STR,
             "profile": {
                 **STR,
@@ -689,7 +827,19 @@ def tools(s, sid):
                 "description": "Write tasks only. Exact relative files to edit, create or delete. No directories or globs.",
             },
         },
-        ("mode", "depends_on", "job", "paths", "profile", "scenarios", "plan_hash", "qa_for"),
+        (
+            "mode",
+            "depends_on",
+            "job",
+            "paths",
+            "profile",
+            "scenarios",
+            "plan_hash",
+            "qa_for",
+            "code_review",
+            "contract_keys",
+            "required_checks",
+        ),
     )
     add(
         "schedule",

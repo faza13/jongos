@@ -287,13 +287,18 @@ test('Inbox attributes open and answered decisions, History prefers the recorded
 })
 
 test('History keeps each local metric readable and independent of the project filter', async () => {
-  const metrics = {tasks:{done:124,failed:12,blocked:21},avg_task_seconds:263.5,avg_decision_seconds:null,tokens:1500450}
+  const metrics = {tasks:{done:124,failed:12,blocked:21},avg_task_seconds:263.5,avg_decision_seconds:null,tokens:1500450,
+    inbox:{total:45,open:2,by_category:{business:18,technical:7},avg_answer_seconds:null,timed_answers:0},
+    code_review:{rounds:61,issues:23,passed:38}}
   const {view, render} = await createPanel('History', {...named, metrics})
   view.width = 320
   view.project = 'ui'
   view.sync = assert.fail
   render()
   for (const text of ['Tugas selesai', '124', 'Gagal', '12', 'Terhambat', '21', '263,5 dtk', '—', '1.500.450']) {
+    assert.ok(texts.includes(text), text)
+  }
+  for (const text of ['Pertanyaan Inbox', '45', 'Teknis', '7', 'Bisnis atau produk', '18', 'Putaran review kode', '61']) {
     assert.ok(texts.includes(text), text)
   }
   assert.ok(texts.includes('Mulai') && !texts.includes('Siap'))
@@ -1528,6 +1533,23 @@ test('Diff Viewer binds the confirmed decision to one preview and highlights vio
   await click('confirm-diff')
   assert.deepEqual(calls[3],['diff','t1','--apply','hash1'])
   assert.ok(texts.includes('Perubahan diterapkan ke sumber.'))
+})
+
+test('Paused reviews only continue the displayed round', async () => {
+  const code_review={round:2,review_task_id:'rev',state:'done',paused:'unchanged',review_report_id:'r2'}
+  const task={id:'t1',checkout:'/tmp/edit',project:'ui',state:'review',mode:'write',revision:5,title:'Ubah',code_review}
+  const {view,render}=await createPanel('Board',{...JSON.parse(panel()),tasks:[task],workers:[],decisions:[]})
+  view.detail={id:'t1'}
+  const calls=[]
+  view.sync=(_,action)=>calls.push(action.args)
+  render()
+  assert.ok(texts.some(t=>t.includes('Isi salinan tidak berubah')))
+  const resume=clicks.get('resume-review')
+  resume(null,{notify(){}})
+  assert.deepEqual(calls,[['code-review','resume','t1','r2']])
+  view.data.byId.get('t1').code_review={...code_review,review_report_id:'r3'}
+  resume(null,{notify(){}})
+  assert.equal(calls.length,1)
 })
 
 test('Review activation and applying related tasks use the displayed revision and group',async ()=>{

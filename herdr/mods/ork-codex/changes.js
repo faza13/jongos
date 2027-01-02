@@ -208,6 +208,16 @@ export function reviewView(t, view, task) {
   const reviewer = view.data.byId.get(round.review_task_id);
   const result = reviewer?.report?.outcome || round.state;
   box.child(body("Putaran " + round.round + " · " + result, result === "PASS" ? t.done : t.blocked));
+  if (round.paused) {
+    const why = round.paused === "unchanged" ? "Isi salinan tidak berubah." : "Dua perbaikan otomatis sudah digunakan.";
+    box.child(body("Perbaikan dijeda. " + why + " Periksa temuan sebelum melanjutkan.", t.blocked));
+    box.child(button(t, "resume-review", "Izinkan satu perbaikan", ready && !!round.review_report_id && (cx => {
+      const latest = view.data.byId.get(task.id)?.code_review;
+      if (view.detail?.id !== task.id || !latest?.paused || latest.review_report_id !== round.review_report_id) return;
+      view.sync(cx, {args:["code-review", "resume", task.id, round.review_report_id],
+        result:data => {if (data.state === "running") view.message = "Perbaikan diteruskan ke pelaksana.";}});
+    })));
+  }
   if (reviewer) box.child(button(t, "open-review", "Lihat tugas reviewer", () => view.select(view.tab, {id:reviewer.id})));
   else box.child(body(round.review_task_id,t.muted));
   return box;

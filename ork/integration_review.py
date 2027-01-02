@@ -3,7 +3,7 @@
 import json
 from contextlib import nullcontext
 
-from . import catalog_data, scheduler
+from . import auto_scenarios, behavior, catalog_data, e2e_plan, scheduler
 from .common import clean, encode, need, now
 
 _KEY = "integration-review:"
@@ -63,6 +63,8 @@ def full_pass(run):
         projects
         and run["state"] == "PASS"
         and run.get("finished")
+        and auto_scenarios.passed(run)
+        and e2e_plan.passed(run)
         and sorted(c["project"] for c in run["checks"]) == sorted(projects)
         and (commands is None or set(commands) == projects)
         and all(
@@ -75,6 +77,7 @@ def full_pass(run):
                 or (
                     c["argv"] == commands[c["project"]]["argv"]
                     and c["timeout"] == commands[c["project"]]["timeout"]
+                    and behavior.passed(commands[c["project"]], run["tasks"], c)
                 )
             )
             for c in run["checks"]
@@ -164,6 +167,12 @@ def assignment(s, task):
             "expected": run["review_expected"][project],
             "check": next(c for c in run["checks"] if c["project"] == project),
             "tasks": tasks,
+            **({"e2e": run["e2e"]} if run.get("e2e") else {}),
+            **(
+                {"generated_scenarios": run["generated_scenarios"]}
+                if run.get("generated_scenarios")
+                else {}
+            ),
         }
     }
 

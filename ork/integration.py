@@ -1,6 +1,7 @@
 """Run an operator's commands against one temporary tree per project."""
 
 import json
+import shutil
 import subprocess
 import tempfile
 from contextlib import closing
@@ -9,10 +10,16 @@ from threading import Thread
 from types import SimpleNamespace
 
 from . import (
+    auto_scenarios,
+    behavior,
     catalog_data,
     checkouts,
     conflicts,
+    diff_files,
     diff_publish,
+    e2e_browser,
+    e2e_plan,
+    e2e_regressions,
     evidence,
     folders,
     integration_review,
@@ -110,6 +117,7 @@ def approved(s, group):
         need(tool, f"Belum ada izin tes gabungan untuk {alias}. Periksa katalog proyek.")
         commands[alias] = {
             "ref": tool["tool_ref"],
+            **{k: tool[k] for k in ("behavior", "e2e") if k in tool},
             "argv": tool["argv"],
             "timeout": tool.get("timeout", 300),
         }
@@ -160,13 +168,16 @@ def confirmed(s, request_id):
     return bool(s.sql("SELECT 1 FROM integrations WHERE request_id=?", (request_id,)).fetchone())
 
 
-def save_confirmation(s, request_id, digest, checks):
+def save_confirmation(s, request_id, digest, checks, run=None):
     """Called inside the transaction that validated the result and its source."""
     s.sql(
         "INSERT OR REPLACE INTO integrations VALUES (?,?,?,?)",
         (request_id, digest, checks, now()),
     )
     s.event(None, "integration", request_id + " · " + checks, "lead", request_id=request_id)
+    if run and run.get("e2e"):
+        need(integration_review.full_pass(run), "Bukti e2e tidak lengkap.")
+        e2e_regressions.promote(s, run)
 
 
 def require_delivery(s, run, digest):
@@ -309,15 +320,26 @@ def _assemble(s, group, base, *, pending_qa=None):
     return tasks
 
 
-def _execute(base, project, argv, timeout):
+def _execute(base, project, argv, timeout, active=None):
     from . import probe_files
 
     result = probe_files.command(
         base / project,
-        {"argv": argv, "timeout": timeout, "integration": True},
-        environment={"ORK_INTEGRATION_ROOT": str(base)},
+        {"argv": argv, "timeout": timeout, "integration": True, "behavior": active},
+        environment={
+            "ORK_INTEGRATION_ROOT": str(base),
+            **(behavior.environment(active) if active else {}),
+        },
     )
+    if active:
+        observation = result.setdefault(
+            "behavior", {"state": "ERROR", "error": "Tes tidak berjalan."}
+        )
+        if result["state"] == "PASS":
+            result["state"] = observation["state"]
     return {
+        **({"behavior": result["behavior"]} if active else {}),
+        **({"suite_size": result["suite_size"]} if "suite_size" in result else {}),
         "project": project,
         "argv": argv,
         "state": result["state"],
@@ -405,6 +427,15 @@ def run(
         }
         if automatic:
             result["automatic"] = automatic
+            generated = auto_scenarios.discover(base, tasks, automatic)
+            if generated:
+                result["generated_scenarios"] = generated
+            for alias, rule in automatic.items():
+                if "e2e" in rule:
+                    result.setdefault("e2e", {})[alias] = e2e_plan.prepare(
+                        base, tasks, alias, rule["e2e"]
+                    )
+                    e2e_regressions.attach(s, alias, rule["e2e"], result["e2e"][alias])
             result["timeout"] = max(command["timeout"] for command in automatic.values())
         with s.tx():
             current = evidence.write_group(s, request_id)
@@ -460,6 +491,25 @@ def run(
                     ),
                     "Hasil atau kelompok tugas berubah. Periksa riwayat tes.",
                 )
+                if automatic and not refresh_from:
+                    auto_scenarios.pin(generated, previous)
+                    for alias, old in previous.get("e2e", {}).items():
+                        current_plan = result.get("e2e", {}).get(alias)
+                        need(
+                            current_plan
+                            and current_plan["plan_sha256"] == old["plan_sha256"]
+                            and old["targets"].keys() <= current_plan["targets"].keys(),
+                            "Masukan atau target e2e berubah.",
+                        )
+                    for rule in automatic.values():
+                        if spec := rule.get("behavior"):
+                            before = behavior.plan(spec, previous["tasks"])
+                            after = behavior.plan(spec, tasks)
+                            need(
+                                not before
+                                or (after and before["targets"].keys() <= after["targets"].keys()),
+                                "Target perilaku hilang dari tes ulang. Periksa hasil revisi.",
+                            )
                 if not previous.get("repair"):
                     original = {t["task_id"] for t in previous["tasks"]}
                     need(
@@ -495,15 +545,73 @@ def _background(open_store, home, folder, result, plan):
         _finish(store, folder, result, plan)
 
 
+def _target_digests(root, targets):
+    hashes = {}
+    for target in targets:
+        file = diff_files._file(root, target)
+        need(file is not None, "Target perilaku hilang dari salinan gabungan.")
+        hashes[target] = file.digest()
+    return hashes
+
+
 def _finish(s, folder, result, plan):
     request_id = result["request_id"]
     try:
         with folder as path:
+            root = Path(path)
+            for alias, scenario in result.get("e2e", {}).items():
+                check_approval(s, result)
+                tool = result["automatic"][alias]
+                with tempfile.TemporaryDirectory(dir=s.home, prefix="e2e-") as tmp:
+                    for project in (alias, tool["e2e"]["frontend"]):
+                        shutil.copytree(root / project, Path(tmp) / project, symlinks=True)
+                    try:
+                        e2e_browser.run(Path(tmp), alias, tool, scenario)
+                    except (OSError, ValueError, subprocess.SubprocessError):
+                        scenario.update(state="ERROR")
+                        raise
+            comparisons = {
+                alias: behavior.plan(rule["behavior"], result["tasks"])
+                for alias, rule in result.get("automatic", {}).items()
+                if "behavior" in rule
+            }
+            generated = result.get("generated_scenarios", [])
+            targets = {p for test in comparisons.values() if test for p in test["targets"]}
+            targets.update(p for test in generated for p in test["targets"])
+            baseline = _target_digests(root, targets)
+            prepared = {alias: auto_scenarios.prepare(root, alias, generated) for alias in plan}
+            measurements = {}
             for alias, argv in plan.items():
                 check_approval(s, result)
-                limit = result.get("automatic", {}).get(alias, {}).get("timeout", result["timeout"])
-                result["checks"].append(_execute(Path(path), alias, argv, limit))
+                rule = result.get("automatic", {}).get(alias, {})
+                active = comparisons.get(alias)
+                need(
+                    _target_digests(root, baseline) == baseline,
+                    "Isi target perilaku berubah sebelum tes.",
+                )
+                check = _execute(
+                    Path(path), alias, argv, rule.get("timeout", result["timeout"]), active
+                )
+                need(
+                    _target_digests(root, baseline) == baseline,
+                    "Isi target perilaku berubah saat tes.",
+                )
+                if active:
+                    check["behavior"]["files_sha256"] = {p: baseline[p] for p in active["targets"]}
+                elif alias in comparisons:
+                    check["behavior"] = {"state": "INACTIVE"}
+                result["checks"].append(check)
+                if prepared[alias] and check["state"] == "PASS":
+                    need(
+                        check.get("suite_size", 0) > 1,
+                        "Tes otomatis harus berjalan bersama tes proyek.",
+                    )
+                    measurements.update(auto_scenarios.collect(prepared[alias]))
+            if generated and all(c["state"] == "PASS" for c in result["checks"]):
+                auto_scenarios.compare(generated, measurements, baseline)
         states = {check["state"] for check in result["checks"]}
+        states.update(item["state"] for item in result.get("e2e", {}).values())
+        states.update(scenario["state"] for scenario in generated if "state" in scenario)
         result["state"] = (
             "ERROR"
             if states - {"PASS", "FAIL"} or not states
@@ -541,6 +649,40 @@ def _finish(s, folder, result, plan):
                 result["git_projects"] = projects
                 result["required_reviewers"] = integration_review.enabled_projects(s, result)
         s.sql("UPDATE integration_runs SET body=? WHERE id=?", (encode(result), result["id"]))
+        if result["state"] != "STALE":
+            for alias, observation in result.get("e2e", {}).items():
+                if observation.get("state") in ("PASS", "FAIL"):
+                    s.event(
+                        None,
+                        "behavior_check",
+                        f"E2E {alias} · {observation['state']} · {observation['mismatches']}/{observation['cases']} berbeda · {result['id']}",
+                        request_id=request_id,
+                        detail={
+                            "run_id": result["id"],
+                            "project": alias,
+                            "generated": True,
+                            "e2e": True,
+                            **observation,
+                        },
+                    )
+            for scenario in result.get("generated_scenarios", []):
+                if "state" in scenario:
+                    s.event(
+                        None,
+                        "behavior_check",
+                        f"Skenario otomatis · {scenario['state']} · {scenario['mismatches']}/{scenario['cases']} berbeda · {result['id']}",
+                        request_id=request_id,
+                        detail={"run_id": result["id"], "generated": True, **scenario},
+                    )
+            for check in result["checks"]:
+                if observed := check.get("behavior"):
+                    s.event(
+                        None,
+                        "behavior_check",
+                        f"{check['project']} · {observed['state']} · {result['id']}",
+                        request_id=request_id,
+                        detail={"run_id": result["id"], "project": check["project"], **observed},
+                    )
         summary = f"{request_id} · {result['id']} · {result['state']}"
         if result["state"] == "FAIL":
             max_repairs = result["repairs_left"]
@@ -561,7 +703,11 @@ def _finish(s, folder, result, plan):
         )
         if result.get("git_projects") and not result["required_reviewers"]:
             save_confirmation(
-                s, request_id, result["digest"], f"Tes gabungan PASS · {result['id']} · otomatis"
+                s,
+                request_id,
+                result["digest"],
+                f"Tes gabungan PASS · {result['id']} · otomatis",
+                run=result,
             )
     return result
 

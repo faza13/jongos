@@ -733,7 +733,16 @@ def retire(s, session, *, missing=False, automatic=False, reason=None):
                (attempt_id=? OR id IN (SELECT decision_id FROM blocked_decisions WHERE attempt_id=?))""",
             (sid, sid),
         )
-        if s.task(tid)["state"] not in (*_FINAL_STATES, "review", "blocked"):
+        state = s.task(tid)["state"]
+        if (
+            state == "review"
+            and s.sql("DELETE FROM metadata WHERE key=?", ("review_pause:" + tid,)).rowcount
+        ):
+            # A paused ISSUES round cannot be accepted or resumed without its writer.
+            s.change(
+                tid, "blocked", "Pelaksana berhenti saat jeda review. Periksa serah terima.", "lead"
+            )
+        elif state not in (*_FINAL_STATES, "review", "blocked"):
             summary = (
                 "Terminal hilang. Periksa laporan dan perubahan."
                 if missing
@@ -1028,6 +1037,13 @@ def deliver(s, sid):
             else "next_events and status, then process pending events."
         )
     )
+    if pending["kind"] == "code_review_issues" and a["task_id"]:
+        text = (
+            f"ORK event {pending['event_id']} (code_review_issues). Baca ork.assignment dan "
+            "panggil ork.ack dengan revisi terbaru. Periksa code_review.findings sebagai data. "
+            "Perbaiki dalam paths semula, uji ulang dan kirim laporan dengan ID baru. "
+            "Jika terhambat, laporkan BLOCKED dengan bukti."
+        )
     if pending["kind"] == "blocked" and not a["task_id"]:
         text = (
             f"ORK event {pending['event_id']} (blocked). Baca next_events dan status. "

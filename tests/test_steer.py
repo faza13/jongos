@@ -62,6 +62,126 @@ class Steering(Base):
     def steer(self, **overrides):
         return self.actions["steer"][1](**(self.message | overrides))
 
+    def conflict(self, request="R1"):
+        self.submit()
+        t = self.s.create(request, "api", "peer", "Cek tab", job="QA")
+        worker = self.s.reserve(t["id"], 1)
+        agent = jobs.Agent(self.s, worker["id"])
+        agent.ack(1)
+        agent.submit_report(
+            "peer",
+            "ISSUES",
+            "Tab tersisa",
+            worker["base_sha"],
+            [],
+            [{"name": "tab", "result": "PASS"}],
+            [],
+            [],
+        )
+        return {
+            "task_id": self.tid,
+            "attempt_id": self.sid,
+            "report_id": "first",
+            "peer_task_id": t["id"],
+            "peer_report_id": "peer",
+            "evidence": "Tab tersisa",
+            "correction": "Cocokkan kontrak dan uji tab",
+        }
+
+    def test_conflict_corrects_same_author_once_and_preserves_both_reports(self):
+        self.assertNotIn("resolve_conflict", mcp.tools(self.s, self.sid))
+        resolve = self.actions["resolve_conflict"][1]
+        args = self.conflict()
+        old = self.agent.assignment()
+        self.assertEqual(resolve(**args)["revision"], 2)
+        new = self.agent.assignment()
+        self.assertIn("koreksi teknis Claudia", new["brief"])
+        for field in ("attempt_id", "base_sha", "mode", "paths"):
+            self.assertEqual(new[field], old[field])
+        self.assertEqual(new["state"], "running")
+        self.agent.ack(2)
+        self.assertEqual(resolve(**args)["state"], "acked")
+        self.assertEqual(len(self.sends), 1)
+        self.assertEqual(self.actions["report"][1](self.tid, "first")["outcome"], "PASS")
+        self.assertEqual(self.actions["report"][1](args["peer_task_id"])["outcome"], "ISSUES")
+        self.submit("second")
+        for change in ({"report_id": "second"}, {"correction": "Lain"}):
+            with self.assertRaises(ValueError):
+                resolve(**(args | change))
+        self.assertEqual(self.s.task(self.tid)["state"], "review")
+        entries = self.actions["timeline"][1](request_id="R1")
+        self.assertEqual(
+            [e["detail"]["peer_report_id"] for e in entries if e["kind"] == "conflict_revision"],
+            ["peer"],
+        )
+
+    def test_conflict_rejects_stale_pinned_or_unrelated_evidence(self):
+        args = self.conflict()
+        resolve = self.actions["resolve_conflict"][1]
+        for change in (
+            {"report_id": "other"},
+            {"peer_report_id": "old"},
+            {"evidence": " "},
+            {"peer_task_id": self.tid, "peer_report_id": "first"},
+        ):
+            with self.assertRaises(ValueError):
+                resolve(**(args | change))
+        self.s.sql(
+            "INSERT INTO dependency_reviews VALUES(?,?,?,?)", (self.tid, "first", "hash", "ok")
+        )
+        with self.assertRaisesRegex(ValueError, "dependensi"):
+            resolve(**args)
+        self.assertEqual(self.s.task(self.tid)["state"], "review")
+        self.assertFalse(self.sends)
+        self.assertFalse(self.s.rows("SELECT * FROM events WHERE kind='conflict_revision'"))
+
+    def test_conflict_rejects_changed_peer_checkout(self):
+        args = self.conflict()
+        (self.api / "states.json").write_text("changed")
+        with self.assertRaises(ValueError):
+            self.actions["resolve_conflict"][1](**args)
+        self.assertFalse(self.sends)
+
+    def test_conflict_with_writer_requires_intact_peer_snapshot(self):
+        self.submit()
+        peer = self.task("writer", project="ui", mode="write", paths=["states.json"])
+        a = self.s.reserve(peer["id"], 1)
+        agent = jobs.Agent(self.s, a["id"])
+        agent.ack(1)
+        path = Path(a["root"]) / "states.json"
+        path.write_text('["a"]')
+        agent.submit_report(
+            "writer",
+            "PASS",
+            "Contradiction",
+            a["base_sha"],
+            [],
+            [{"name": "unit", "result": "PASS"}],
+            [],
+            ["states.json"],
+        )
+        resolve = self.actions["resolve_conflict"][1]
+        args = {
+            "task_id": self.tid,
+            "attempt_id": self.sid,
+            "report_id": "first",
+            "peer_task_id": peer["id"],
+            "peer_report_id": "writer",
+            "evidence": "Status berbeda",
+            "correction": "Uji kontrak",
+        }
+        path.write_text('["b"]')
+        with self.assertRaisesRegex(ValueError, "berubah"):
+            resolve(**args)
+        path.write_text('["a"]')
+        self.assertEqual(resolve(**args)["revision"], 2)
+        self.assertEqual(self.s.task(peer["id"])["state"], "review")
+
+    def test_conflict_cannot_use_another_request(self):
+        with self.assertRaisesRegex(ValueError, "permintaan yang sama"):
+            self.actions["resolve_conflict"][1](**self.conflict("R2"))
+        self.assertFalse(self.sends)
+
     def test_worker_receives_brief_and_confirms_without_interrupt_or_scope_change(self):
         self.assertNotIn("steer", mcp.tools(self.s, self.sid))
         before = self.agent.assignment()

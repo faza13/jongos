@@ -83,6 +83,34 @@ class AutoWrite(Base):
         self.assertEqual(self.s.rows("select * from grants"), [])
         self.assertEqual(list((self.home / "checkouts").glob("*")), [])
 
+    def test_implementation_review_defaults_are_atomic_and_stable(self):
+        from ork import limits, reviews
+
+        def create(key, job="DEV", **options):
+            return self.create(
+                "R", "notes", key, "Edit", "write", job=job, paths=[key + ".py"], **options
+            )
+
+        task = create("first")
+        self.assertTrue(task["code_review_enabled"])
+        self.assertTrue(reviews.status(self.s, task["id"])["enabled"])
+        self.assertFalse(create("off", code_review=False)["code_review_enabled"])
+        self.assertFalse(create("docs", "DOCS")["code_review_enabled"])
+        limits.configure(self.s, {"max_workers": 1})
+        self.assertFalse(create("low")["code_review_enabled"])
+        limits.configure(self.s, {"max_workers": 2})
+        self.assertFalse(create("pair")["code_review_enabled"])
+        limits.configure(self.s, {"auto_release": True})
+        self.assertTrue(create("reuse", "FE")["code_review_enabled"])
+        self.assertEqual(create("first"), task)
+        self.assertTrue(create("forced", code_review=True)["code_review_enabled"])
+        with self.assertRaises(ValueError):
+            create("first", code_review=False)
+        with self.assertRaises(ValueError):
+            self.create("R", "notes", "read", "Read", code_review=True)
+        with self.assertRaises(ValueError):
+            create("bad", code_review=1)
+
     def test_no_checkout_for_read(self):
         t = self.create("R", "ui", "test", "check")
         self.assertEqual(t["mode"], "read")

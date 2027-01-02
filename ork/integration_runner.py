@@ -122,6 +122,17 @@ def finish(s, run):
         + [
             {"name": c["project"], "result": "PASS" if c["state"] == "PASS" else "FAIL"}
             for c in run["checks"]
+        ]
+        + [
+            {
+                "name": f"Skenario otomatis {i}",
+                "result": "PASS" if comparison.get("state") == "PASS" else "FAIL",
+            }
+            for i, comparison in enumerate(run.get("generated_scenarios", []), 1)
+        ]
+        + [
+            {"name": f"E2E {alias}", "result": "PASS" if item.get("state") == "PASS" else "FAIL"}
+            for alias, item in run.get("e2e", {}).items()
         ],
     }
     s.sql("INSERT INTO reports VALUES(?,?,?)", (report["report_id"], sid, encode(report)))

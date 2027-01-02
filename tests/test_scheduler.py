@@ -73,6 +73,115 @@ class SmartQueue(Base):
         self.assertEqual(investigate(*args)["state"], "starting")
         self.assertEqual(self.launch.call_count, 1)
 
+    def test_replan_preserves_manual_scope_history_and_stale_guard(self):
+        parent = self.task("parent")
+        newer = self.task("newer")
+        t = self.task("write", mode="write", paths=["states.json"], depends_on=[parent["id"]])
+        grant = self.s.one("SELECT * FROM grants WHERE task_id=?", t["id"])
+        replan = self.tools["replan_task"][1]
+        with self.assertRaises(ValueError):
+            replan(task_id=t["id"], revision=1, reason="Jangan mulai", priority=80)
+        revised = replan(
+            task_id=t["id"], revision=1, reason="Bukti tab", add_dependencies=[newer["id"]]
+        )
+        self.assertFalse(revised["auto_dispatch"])
+        self.assertEqual(revised["revision"], 2)
+        self.assertEqual(json.loads(revised["depends"]), [parent["id"], newer["id"]])
+        self.assertEqual(grant, self.s.one("SELECT * FROM grants WHERE task_id=?", t["id"]))
+        self.assertEqual(
+            self.tools["timeline"][1](request_id="R1")[-1]["detail"]["reason"], "Bukti tab"
+        )
+        for f in (
+            lambda: self.schedule(t),
+            lambda: replan(
+                task_id=t["id"], revision=1, reason="retry", add_dependencies=[newer["id"]]
+            ),
+        ):
+            with self.assertRaises(ValueError):
+                f()
+        self.assertFalse(self.launch.called)
+
+    def test_replan_changes_live_schedule_without_racing_dispatch(self):
+        held = self.hold()
+        self.assertNotIn("replan_task", mcp.tools(self.s, held["id"]))
+        t = self.schedule(self.task("audit"), priority=30)
+        parent = self.task("contract")
+        replan = self.tools["replan_task"][1]
+        updated = replan(
+            task_id=t["id"],
+            revision=t["revision"],
+            reason="Kontrak baru",
+            add_dependencies=[parent["id"]],
+            priority=90,
+        )
+        self.assertEqual((updated["priority"], updated["auto_dispatch"]), (90, True))
+        limits.configure(self.s, {"max_workers": 2})
+        self.assertFalse(self.launch.called)
+        self.schedule(parent)
+        self.assertEqual(self.launch.call_args.args[1]["task_id"], parent["id"])
+        with self.assertRaises(ValueError):
+            replan(
+                task_id=parent["id"],
+                revision=self.s.task(parent["id"])["revision"],
+                reason="Terlambat",
+                add_dependencies=[t["id"]],
+            )
+
+    def test_replan_rejects_cycles_special_tasks_and_invalid_arguments_atomically(self):
+        t = self.task("first")
+        child = self.task("next", depends_on=[t["id"]])
+        last = self.task("last", depends_on=[child["id"]])
+        other = self.s.create("R2", "api", "other", "Outside")
+        replan = self.tools["replan_task"][1]
+        for deps in ([], [t["id"]], [last["id"]], [other["id"]], ["bad id"], "text"):
+            with self.subTest(deps=deps), self.assertRaises(ValueError):
+                replan(task_id=t["id"], revision=1, reason="Jangan ubah", add_dependencies=deps)
+        self.s.sql("INSERT INTO metadata VALUES('workflow:R1','{}')")
+        independent = self.task("free")
+        with self.assertRaises(ValueError):
+            replan(
+                task_id=t["id"],
+                revision=1,
+                reason="Tidak boleh",
+                add_dependencies=[independent["id"]],
+            )
+        self.assertEqual(self.s.task(t["id"]), t)
+        self.assertFalse(self.s.rows("SELECT * FROM events WHERE kind='task_replanned'"))
+
+    def test_concurrent_replans_cannot_create_cycle(self):
+        ids = [self.task(label)["id"] for label in ("one", "two")]
+        gate = Barrier(2)
+
+        def change(index):
+            store = Store(self.home)
+            try:
+                gate.wait(timeout=5)
+                scheduler.replan_task(
+                    store, store.lead()["id"], ids[index], 1, "Perlu hasil lain", [ids[1 - index]]
+                )
+                return True
+            except ValueError as exc:
+                self.assertIn("siklus", str(exc))
+                return False
+            finally:
+                store.close()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sum(pool.map(change, range(2))), 1)
+        self.assertEqual(sorted(self.s.task(tid)["revision"] for tid in ids), [1, 2])
+
+    def test_replan_priority_does_not_unpause_failed_launch(self):
+        self.hold()
+        t = self.schedule(self.task("ready"))
+        replan = self.tools["replan_task"][1]
+        updated = replan(task_id=t["id"], revision=t["revision"], reason="Tunda", priority=0)
+        self.assertEqual(updated["priority"], 0)
+        self.assertTrue(updated["auto_dispatch"])
+        self.s.sql("UPDATE schedules SET error='check' WHERE task_id=?", (t["id"],))
+        with self.assertRaises(ValueError):
+            replan(task_id=t["id"], revision=updated["revision"], reason="Coba ulang", priority=80)
+        self.assertFalse(self.launch.called)
+
     def test_priority_then_fifo_skip_blocked_and_unapproved(self):
         hold = self.hold()
         manual = self.task("manual")
