@@ -13,7 +13,7 @@
       "scenarios": ["inbox.manual-sync"],
       "sources": [
         {"path": "herdr/mods/ork-codex/main.js", "line": 342},
-        {"path": "docs/panduan-penggunaan.md", "line": 428},
+        {"path": "docs/panduan-penggunaan.md", "line": 145},
         {"path": "tests/panel.mjs", "line": 563, "test": "Inbox sync requires a click, runs once while busy and always reloads locally"}
       ]
     },
@@ -71,7 +71,7 @@
         {"path": "tests/test_runs.py", "line": 387, "test": "test_claudia_refresh_after_addition"},
         {"path": "ork/integration.py", "line": 715},
         {"path": "ork/integration.py", "line": 766},
-        {"path": "ork/scheduler.py", "line": 151},
+        {"path": "ork/scheduler.py", "line": 227},
         {"path": "ork/jobs.py", "line": 395},
         {"path": "ork/integration_review.py", "line": 101},
         {"path": "ork/integration_review.py", "line": 207},

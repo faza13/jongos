@@ -156,6 +156,8 @@ Batas awal empat worker aktif per basis data. Ubah ke 1–32 lewat **Ork → Mon
 
 Jika worker Codex macet, [Claudia dapat melepas sesi siaga](docs/monitor.md#penilaian-claudia-saat-worker-macet) setelah menilai progres, meskipun **Lepas otomatis** nonaktif. Baca alasannya di **Board → Detail tugas → Linimasa**. Untuk laporan QA yang belum terikat keputusan, **Monitor → Worker aktif → Lanjutkan QA** tetap tersedia sebagai [cadangan manual](docs/recovery.md#melanjutkan-laporan-blocked-pada-sesi-qa-yang-sama).
 
+Jika sesi worker sudah berakhir dan tugas baca terhambat itu tidak diperlukan lagi, [minta Claudia membatalkan kartu](docs/recovery.md#membatalkan-tugas-baca-terhambat) dengan menyebut ID tugas. Kanban menampilkan **Dibatalkan** dan laporan lama tetap tersedia.
+
 **[Smart Queue](docs/smart-queue.md)** menjalankan tugas yang dijadwalkan Claudia ketika dependensi siap dan ada slot. Lihat **Ork → Board → Detail tugas** untuk prioritas dan dependensi. Tugas manual tetap menunggu instruksi. Untuk alur BE lalu FE, Claudia memeriksa hasil BE lewat `review_dependency` agar FE dapat membacanya di salinan kerja. Untuk perubahan Git, setelah seluruh tes katalog dan reviewer yang aktif lulus, Claudia langsung menyelesaikan review akhir dan [membuat PR atau MR](docs/tes-gabungan.md#dari-tes-gabungan-ke-pr).
 
 Untuk melihat pengaturan, jalankan `ork limits`. Gunakan `ork monitor` untuk membaca CPU dan disk, serta `ork usage` untuk mengukur token sesi Codex di Ork dan melihat informasi kuota terakhir dari riwayat lokal Codex. Biaya tidak dihitung. Saat layout `ork-codex` aktif, Herdr tetap memeriksa CPU dan disk meski sidebar kanan ditutup.

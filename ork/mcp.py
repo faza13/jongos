@@ -446,6 +446,22 @@ def tools(s, sid):
         {"task_id": STR, "attempt_id": STR, "report_id": STR, **text_fields({"diagnosis": 2000})},
     )
 
+    add(
+        "cancel_blocked",
+        "Only on the user's explicit request to cancel this obsolete blocked read task. "
+        "Inspect status, timeline and any report. Require a stopped worker and current revision "
+        "and attempt_id. Include the exact report_id if present. Preserve evidence, never pass QA.",
+        lambda **kw: scheduler.cancel_blocked(s, sid, **kw),
+        {
+            "task_id": STR,
+            "attempt_id": STR,
+            "revision": INT,
+            "report_id": STR,
+            **text_fields({"reason": 400}),
+        },
+        ("report_id",),
+    )
+
     def project_graph(projects, endpoint=None, offset=0):
         from .graph import inspect_projects
 

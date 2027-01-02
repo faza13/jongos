@@ -252,6 +252,32 @@ Ork mencocokkan ID tugas, sesi aktif, laporan, giliran terminal yang siaga, basi
 
 Di **Board → Detail tugas → Linimasa**, cari **pemulihan Claudia** dan tanda terima worker. Satu laporan menghasilkan paling banyak satu revisi. Memanggil alat dengan argumen identik mengembalikan tanda terima. Jika worker kembali terhambat, Claudia harus memeriksa bukti baru. Ork menolak diagnosis identik yang sudah dicoba pada sesi itu. Status `acked` berarti worker menerima arahan. Tetap tunggu hasil pengujian dan laporan baru sebelum review.
 
+### Membatalkan tugas baca terhambat
+
+Jika pemeriksaan lama sudah tidak diperlukan, minta Claudia membatalkan kartu tertentu. Contoh permintaan
+
+> Claudia, batalkan tugas baca t0123456789abcdef. Formulir versi lama sudah diganti. Simpan laporan QA dan jangan jalankan ulang.
+
+Claudia memeriksa `status`, `timeline` dan laporan bila ada. Hanya koordinator yang mendapat alat MCP `cancel_blocked`. Panduan Claudia mengharuskan permintaan eksplisit pengguna. Usia kartu, isi laporan atau PR yang sudah selesai tidak memberi izin pembatalan.
+
+```json
+{
+  "task_id": "t0123456789abcdef",
+  "attempt_id": "a0123456789abcdef",
+  "revision": 7,
+  "report_id": "formulir-qa-01",
+  "reason": "Pengguna menghentikan pemeriksaan formulir versi lama yang sudah diganti."
+}
+```
+
+Gunakan revisi tugas dan ID percobaan terakhir. Sertakan ID laporan `BLOCKED` jika ada. Hilangkan `report_id` bila worker berhenti sebelum melapor. Alasan wajib diisi, maksimal 400 karakter tanpa rahasia. Ork memeriksa semuanya dalam satu transaksi, termasuk saat ada serah terima bersamaan.
+
+- Tugas harus berstatus `blocked`, bermode `read`, dan sesi worker sudah berakhir. Pembatalan ini tidak melepas terminal atau menjalankan worker baru.
+- Ork menolak revisi atau laporan yang berubah, tugas tulis, pembaruan worker tertunda, keputusan terkait yang masih menunggu, verifikasi berjalan, hasil dependensi terikat atau tugas lain yang masih bergantung padanya. Alur khusus seperti workflow, tugas berkala, investigasi, reviewer otomatis, integrasi dan QA pasangan juga dikecualikan.
+- Di **Kanban → Selesai**, periksa label **Dibatalkan**. Status tugas menjadi `cancelled` dan revisinya naik satu. Laporan asli tetap tersedia dengan hasil semula. Pembatalan bersifat final dan tidak meluluskan QA. Lihat alasan di **Board → Detail tugas → Linimasa** atau `ork timeline ID_PERMINTAAN`. Event `cancelled` dari Claudia mencatat koordinator dan ID laporan bila ada.
+
+Jika respons hilang, baca status sebelum mengulang. Jika kamu masih memerlukan pemeriksaan itu, gunakan [serah terima](serah-terima.md) sebelum membatalkan. Untuk sesi Claudia lama yang belum mengenali alat ini, [perbarui saat siaga](#memperbarui-claudia-tanpa-kehilangan-percakapan).
+
 ### Melanjutkan laporan BLOCKED pada sesi QA yang sama
 
 Sebagai cadangan manual untuk laporan QA yang belum terikat keputusan Inbox, periksa `ork status`, laporan terakhir dan diff. Ork membandingkan daftar file dengan laporan. Laporan tulis baru juga menyimpan sidik isi salinan. Jika salinan tidak dapat dibaca saat pelaporan, pemulihan ditahan. Untuk laporan lama tanpa sidik isi, cocokkan sendiri isi berkas dengan bukti worker.

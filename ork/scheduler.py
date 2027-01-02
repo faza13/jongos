@@ -62,6 +62,97 @@ def _scheduled_task(s, task_id):
     return row
 
 
+def _ordinary(s, task):
+    request, tid = task["request_id"], task["id"]
+    return (
+        task["job"] != "INTEGRATION"
+        and not task["slice_id"].startswith(("review-integration-", "investigate-"))
+        and not s.one(
+            """SELECT 1 FROM metadata WHERE key IN (?,?)
+               UNION ALL SELECT 1 FROM verification_qa WHERE qa_id=? OR owner=?
+               UNION ALL SELECT 1 FROM recurring_runs WHERE task_id=?
+               UNION ALL SELECT 1 FROM code_review_rounds WHERE review_task_id=?""",
+            "workflow:" + request,
+            "plan:" + request,
+            tid,
+            tid,
+            tid,
+            tid,
+            optional=True,
+        )
+    )
+
+
+def cancel_blocked(s, sid, task_id, attempt_id, revision, reason, report_id=None):
+    """Cancel a retired reader without releasing a terminal or discarding its evidence."""
+    task_id, attempt_id, reason = slug(task_id), slug(attempt_id), clean(reason, 400)
+    with s.tx():
+        need(not s.binding(sid)["task_id"], "Hanya Claudia dapat membatalkan tugas terhambat.")
+        task = s.task(task_id)
+        need(
+            task["state"] == "blocked"
+            and task["mode"] == "read"
+            and type(revision) is int
+            and revision == task["revision"]
+            and task["attempt_id"] == attempt_id,
+            "Pilih tugas baca terhambat dengan revisi dan sesi terbaru.",
+        )
+        row = s.one(
+            """SELECT a.active,r.id report_id,json_extract(r.body,'$.outcome') outcome
+               FROM sessions a LEFT JOIN reports r ON r.attempt_id=a.id
+               WHERE a.id=? AND a.task_id=?""",
+            attempt_id,
+            task_id,
+        )
+        need(
+            not row["active"] and not hc.pending_refresh(s, attempt_id),
+            "Sesi masih aktif atau sedang diperbarui.",
+        )
+        need(
+            row["report_id"] == report_id and (report_id is None or row["outcome"] == "BLOCKED"),
+            "Periksa laporan BLOCKED terbaru dan sertakan report_id bila ada.",
+        )
+        need(_ordinary(s, task), "Tugas terikat alur khusus. Periksa dengan operator.")
+        need(
+            not s.one(
+                """SELECT 1 FROM tasks t, json_each(t.depends) dep
+                     WHERE dep.value=? AND t.state NOT IN ('cancelled','done','failed')
+                   UNION ALL SELECT 1 FROM dependency_reviews WHERE task_id=?
+                   UNION ALL SELECT 1 FROM verification_runs
+                     WHERE task_id=? AND json_extract(body,'$.state')='RUNNING'
+                   UNION ALL SELECT 1 FROM sessions WHERE task_id=? AND active""",
+                task_id,
+                task_id,
+                task_id,
+                task_id,
+                optional=True,
+            ),
+            "Periksa dependensi, sesi atau verifikasi yang masih terikat.",
+        )
+        need(
+            not s.one(
+                """SELECT 1 FROM decisions d
+                   LEFT JOIN blocked_decisions b ON b.decision_id=d.id
+                   LEFT JOIN metadata m ON m.key='qa_recheck:'||d.id
+                   WHERE d.status IN ('open','answered')
+                   AND (d.task_id=? OR d.attempt_id=? OR b.attempt_id=? OR m.value=?)""",
+                task_id,
+                attempt_id,
+                attempt_id,
+                task_id,
+                optional=True,
+            ),
+            "Selesaikan keputusan Inbox yang terkait terlebih dahulu.",
+        )
+        s.change(
+            task_id,
+            "cancelled",
+            "Dibatalkan oleh Claudia · " + reason,
+            detail={"coordinator": sid, "report_id": report_id, "reason": reason},
+        )
+        return s.task(task_id)
+
+
 def replan_task(s, sid, task_id, revision, reason, add_dependencies=None, priority=None):
     """Revise pending work without authorizing a launch or removing a prerequisite."""
     reason = clean(reason, 400)
@@ -82,22 +173,7 @@ def replan_task(s, sid, task_id, revision, reason, add_dependencies=None, priori
         )
         request = task["request_id"]
         need(
-            not task["queue_error"]
-            and task["job"] != "INTEGRATION"
-            and not task["slice_id"].startswith(("review-integration-", "investigate-"))
-            and not s.one(
-                """SELECT 1 FROM metadata WHERE key IN (?,?)
-                   UNION ALL SELECT 1 FROM verification_qa WHERE qa_id=? OR owner=?
-                   UNION ALL SELECT 1 FROM recurring_runs WHERE task_id=?
-                   UNION ALL SELECT 1 FROM code_review_rounds WHERE review_task_id=?""",
-                "workflow:" + request,
-                "plan:" + request,
-                task_id,
-                task_id,
-                task_id,
-                task_id,
-                optional=True,
-            ),
+            not task["queue_error"] and _ordinary(s, task),
             "Periksa alur khusus, workflow atau kegagalan antrean sebelum mengubah rencana.",
         )
         before = json.loads(task["depends"])

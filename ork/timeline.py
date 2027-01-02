@@ -46,6 +46,7 @@ def read(s, request_id, after=0, *, latest=None):
     for row in rows:
         detail = json.loads(row.pop("detail") or "{}")
         if row["kind"] in (
+            "cancelled",
             "task_replanned",
             "conflict_revision",
             "contract_conflict",

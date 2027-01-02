@@ -6,6 +6,12 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Pembatalan tugas baca terhambat lewat Claudia
+
+Sebelumnya, setelah worker berhenti, Claudia tidak mempunyai alat untuk menutup pemeriksaan lama yang sudah tidak diperlukan. Kini koordinator dapat memakai [`cancel_blocked`](recovery.md#membatalkan-tugas-baca-terhambat) atas permintaan pengguna. Ork mengikat pembatalan ke tugas baca biasa, revisi, percobaan terakhir dan laporan jika tersedia. Alasan masuk ke linimasa. Hasil QA asli tetap tersimpan. Perintah operator `ork cancel` tetap tersedia secara terpisah.
+
+Jalankan `python3.12 -B -m unittest tests.test_scheduler tests.test_skill_routing tests.test_timeline` untuk memeriksa akses alat, pembatalan dan penolakan saat status berubah. Dalam simulasi pada salinan database berisi 40 tugas, model Kanban memindahkan satu kartu QA dari **Dikerjakan → Terhambat** ke **Selesai → Dibatalkan**. Seluruh 59 laporan dan 39 tugas lain tetap sama. Simulasi ini tidak membatalkan kartu di sesi harian.
+
 ### Kesiapan operasional fase 1–10
 
 Pada 2 Januari 2027, uji di worktree proyek Git menemukan kegagalan reviewer setelah pengguna mempercayai folder baru. Codex mencatat pilihan itu di profil penalaran. Pemeriksaan Ork sebelumnya mengharuskan profil berisi tepat satu kunci. Kini Ork juga menerima [entri kepercayaan proyek terbatas](model.md#profil-penalaran-saat-peluncuran) tanpa menulis ulang berkas atau mengubah pilihan operator. Smart Queue mencatat penyebab kegagalan provider yang sudah pasti di `queue_error`. Balasan peluncuran yang hilang tetap memerlukan pemeriksaan terminal sebelum pemulihan.

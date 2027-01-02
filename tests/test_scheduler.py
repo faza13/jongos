@@ -477,3 +477,97 @@ class SmartQueue(Base):
             "SELECT summary FROM events WHERE task_id=? AND kind='queue_error'", task["id"]
         )
         self.assertIn("Profil Codex tidak sesuai.", error["summary"])
+
+    def stopped_task(self, key="old", *, retire=True, report=True, **kwargs):
+        task = self.task(key, job="QA", **kwargs)
+        attempt = self.s.reserve(task["id"], 1)
+        agent = jobs.Agent(self.s, attempt["id"])
+        agent.ack(1)
+        args = {"task_id": task["id"], "attempt_id": attempt["id"], "reason": "Versi lama diganti"}
+        if report:
+            args["report_id"] = "blocked-" + key
+            agent.submit_report(
+                args["report_id"], "BLOCKED", "TLS", attempt["base_sha"], [], [], ["TLS"], []
+            )
+        if retire:
+            hc.retire(self.s, attempt)
+        args["revision"] = self.s.task(task["id"])["revision"]
+        return args
+
+    def test_cancel_blocked_preserves_report_and_audit_without_a_terminal(self):
+        args = self.stopped_task()
+        cancel = self.tools["cancel_blocked"][1]
+        report = self.tools["report"][1](args["task_id"])
+        with patch("ork.hc.call", side_effect=AssertionError):
+            result = cancel(**args)
+            with self.assertRaises(ValueError):
+                cancel(**args)
+        self.assertEqual(result["state"], "cancelled")
+        self.assertEqual(result["revision"], args["revision"] + 1)
+        self.assertEqual(self.tools["report"][1](args["task_id"]), report)
+        events = [e for e in self.tools["timeline"][1](request_id="R1") if e["kind"] == "cancelled"]
+        self.assertEqual(len(events), 1)
+        self.assertIn(args["reason"], events[0]["summary"])
+        self.assertEqual(events[0]["detail"]["coordinator"], self.s.lead()["id"])
+        self.assertEqual(events[0]["detail"]["report_id"], args["report_id"])
+        self.assertEqual(events[0]["attempt_id"], args["attempt_id"])
+        self.launch.assert_not_called()
+
+    def test_cancel_blocked_requires_exact_inactive_attempt_and_report(self):
+        args = self.stopped_task(retire=False)
+        self.assertNotIn("cancel_blocked", mcp.tools(self.s, args["attempt_id"]))
+        cancel = self.tools["cancel_blocked"][1]
+        with self.assertRaises(ValueError):
+            cancel(**args)
+        hc.retire(self.s, self.s.binding(args["attempt_id"]))
+        before = self.s.task(args["task_id"])
+        for change in (
+            {"revision": True},
+            {"revision": 1},
+            {"attempt_id": "other"},
+            {"report_id": "wrong"},
+            {"report_id": None},
+            {"reason": " "},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                cancel(**(args | change))
+        self.assertEqual(self.s.task(args["task_id"]), before)
+        missing = self.stopped_task("lost", report=False)
+        self.assertEqual(cancel(**missing)["state"], "cancelled")
+
+    def test_cancel_blocked_rejects_active_checks_and_pending_refresh(self):
+        cancel = self.tools["cancel_blocked"][1]
+        args = self.stopped_task()
+        self.s.sql(
+            "INSERT INTO metadata VALUES(?,?)",
+            ("worker_refresh:" + args["attempt_id"], '{"token":"pending"}'),
+        )
+        with self.assertRaisesRegex(ValueError, "diperbarui"):
+            cancel(**args)
+        other = self.stopped_task("check")
+        self.s.sql(
+            "INSERT INTO verification_runs VALUES('run',?,'unit',?)",
+            (other["task_id"], '{"state":"RUNNING"}'),
+        )
+        with self.assertRaisesRegex(ValueError, "verifikasi"):
+            cancel(**other)
+        self.assertFalse(self.s.rows("SELECT 1 FROM events WHERE kind='cancelled'"))
+
+    def test_cancel_blocked_protects_writes_dependents_decisions_and_workflow(self):
+        cancel = self.tools["cancel_blocked"][1]
+        writer = self.stopped_task("write", mode="write", paths=["states.json"])
+        parent = self.stopped_task("parent")
+        self.task("child", depends_on=[parent["task_id"]])
+        waiting = self.stopped_task("waiting")
+        self.s.sql("INSERT INTO decisions(id,task_id) VALUES('open',?)", (waiting["task_id"],))
+        for args in (writer, parent, waiting):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                cancel(**args)
+            self.assertEqual(self.s.task(args["task_id"])["state"], "blocked")
+        ordinary = self.stopped_task("workflow")
+        self.s.sql("INSERT INTO metadata VALUES('workflow:R1','{}')")
+        with self.assertRaises(ValueError):
+            cancel(**ordinary)
+        self.assertEqual(
+            self.s.one("SELECT status FROM decisions WHERE id='open'")["status"], "open"
+        )

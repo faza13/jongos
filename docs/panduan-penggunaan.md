@@ -157,6 +157,8 @@ Inbox mendahulukan pertanyaan yang perlu kamu jawab. Jika kosong, Inbox membuka 
 
 Contohnya, sesudah **Tanya lagi → Kirim pertanyaan**, kartu tugas berpindah ke **Dikerjakan** dengan status **Menunggu agen** jika tidak ada pertanyaan lain untukmu. Setelah agen membalas, kartu muncul lagi di **Perlu dijawab**. Gunakan pencarian dan filter proyek untuk membatasi daftar. Pada jendela sempit, klik nama kolom di atas papan untuk berpindah.
 
+Jika kartu lama masih **Terhambat** dan sesi worker sudah berakhir, kamu bisa meminta pembatalan tugas baca biasa. Misalnya, “Claudia, batalkan tugas t0123456789abcdef karena versi formulir itu sudah diganti.” Gunakan ID pada kartu. Periksa **Kanban → Selesai → Dibatalkan** dan alasan di linimasa. Laporan asli tetap tersimpan. [Syarat pembatalan dan cara melanjutkan tugas](recovery.md#membatalkan-tugas-baca-terhambat).
+
 ### Membandingkan pilihan jawaban
 
 1. Buka **Herdr → Inbox → Perlu dijawab**. Periksa nama agen dan pertanyaannya. Pertanyaan Claudia di **Koordinator global** tetap terlihat saat kamu memilih proyek. Untuk pertanyaan worker, klik **Lihat tugas** untuk membuka detail di jendela yang sama.

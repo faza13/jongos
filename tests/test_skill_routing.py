@@ -186,7 +186,7 @@ class SkillRouting(Base):
                     self.assertIn(term, description.lower())
         lead = hc.role_prompt("coordinator")
         self.assertIn("investigate_report", lead)
-        for tool in ("replan_task", "resolve_conflict"):
+        for tool in ("replan_task", "resolve_conflict", "cancel_blocked"):
             self.assertIn(tool, lead)
             self.assertIn(tool, self.lead)
             self.assertNotIn(tool, worker)
