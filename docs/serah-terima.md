@@ -6,6 +6,16 @@ Saat worker berhenti sebelum pekerjaan selesai, kamu bisa melanjutkan tugas yang
 
 Jika worker masih aktif dan hanya perlu alat baru, pilih [Perbarui worker](recovery.md#memperbarui-worker-tanpa-kehilangan-percakapan) agar percakapan dan percobaan yang sama tetap digunakan. Untuk memperbaiki laporan yang sedang ditinjau, gunakan [arahan revisi melalui Claudia](recovery.md#meminta-revisi-saat-tugas-ditinjau).
 
+## Pemulihan oleh Claudia
+
+Dalam permintaan aktif, Claudia dapat mengganti satu worker biasa yang berhenti tanpa meminta klik Board. Ia memeriksa event `blocked`, status, linimasa, instruksi pengguna dan kebutuhan tugas. Jika sesi masih hidup, ikuti [pemulihan laporan](recovery.md#pemulihan-worker-oleh-claudia). Jika tugas sudah tidak diperlukan, jangan menjalankan pengganti.
+
+1. Claudia memakai `recover_worker(task_id, attempt_id, revision, next_steps)` untuk memperoleh pratinjau. Ia memeriksa basis, salinan, izin, perubahan, bukti, keputusan dan tes yang tersisa.
+2. Bila aman, Claudia memanggil alat yang sama dengan argumen identik ditambah `fingerprint`. Ork memeriksa ulang semua syarat saat memesan slot. Event `handoff` mencatat `detail.automatic=true`. Periksa ID percobaan baru, ACK dan laporan sebelum menilai hasilnya.
+3. Jika peluncuran meragukan, periksa `ork status` dan `ork recover --preview`. Jangan mengulangi peluncuran sebelum memastikan hasilnya.
+
+Jalur otomatis mensyaratkan sesi lama tercatat `closed`, instruksi terakhir sudah diakui dan belum ada serah terima sebelumnya. Ork menolak sesi hilang tanpa kepastian, pembaruan sesi tertunda, verifikasi berjalan, keputusan terkait yang belum selesai, riwayat jeda review, hasil dependensi yang sudah terikat serta alur khusus seperti pasangan QA, reviewer otomatis, workflow dan tugas berkala. Izin penulisan, pemeriksaan perubahan, kapasitas dan dependensi tetap berlaku. Jika perlu penilaian operator, langkah manual berikut tetap tersedia.
+
 ## Sebelum mengganti worker
 
 1. Pilih tugas **Terhambat** di **Herdr → Ork → Board → Detail tugas**. Periksa **Linimasa** dan laporan terakhir. Untuk penyerahan yang direncanakan, minta worker mencatat progres, file dan hasil tes lalu menyerahkan laporan `BLOCKED` dengan langkah tersisa di `gaps`.

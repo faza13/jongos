@@ -74,7 +74,11 @@ Ork menyelesaikan tugas reviewer saat menerima `PASS` atau `ISSUES` yang valid. 
 
 ## Saat perbaikan dijeda
 
-Ork mengirim paling banyak dua perbaikan otomatis ke penulis per tugas. Jika reviewer masih melaporkan `ISSUES` pada putaran ketiga, `paused` menjadi `limit`. Jeda lebih awal terjadi dengan `unchanged` jika dua laporan berturut-turut memiliki sidik isi salinan yang sama dan reviewer kembali menemukan masalah. Mengganti ID laporan tidak mengubah sidik isi. Saat dijeda, tugas penulis tetap `review`. Linimasa mencatat `code_review_paused` dan hasil belum dapat meluluskan dependensi atau review akhir. Jeda ini tidak otomatis membuat pertanyaan Inbox.
+Ork memberi dua kesempatan perbaikan awal kepada penulis per tugas. Jika reviewer masih melaporkan `ISSUES` pada putaran ketiga, `paused` menjadi `limit`. Jeda lebih awal terjadi dengan `unchanged` jika dua laporan berturut-turut memiliki sidik isi salinan yang sama dan reviewer kembali menemukan masalah. Mengganti ID laporan tidak mengubah sidik isi. Saat dijeda, tugas penulis tetap `review`. Linimasa mencatat `code_review_paused` dan hasil belum dapat meluluskan dependensi atau review akhir. Jeda ini tidak otomatis membuat pertanyaan Inbox.
+
+Khusus jeda `limit` pada putaran ketiga, periksa `adaptive_available` di `ork code-review status ID_BE` atau MCP `code_review_status`. Satu kesempatan tambahan tersedia jika dua laporan reviewer terakhir pada percobaan penulis yang sama berstatus `ISSUES` tanpa `gaps`, isi salinan berubah dan semua temuan tersisa merupakan bagian dari daftar sebelumnya dengan jumlah lebih sedikit. Ork membandingkan file, nomor baris dan teks temuan tanpa membedakan kapital. Temuan baru, bergeser atau ditulis ulang dapat membuat pemeriksaan ini gagal.
+
+Claudia memeriksa diagnosis dan langkah pembuktian baru. Ia memakai `adaptive_review_fix(task_id, review_report_id, diagnosis, retest)` hanya bila perbaikan berada dalam izin semula. Ork memeriksa ulang laporan, dependensi dan salinan, mencatat `adaptive_repair`, lalu mengirim arahan pada penulis yang sama. Reviewer baru tetap harus lulus. Putaran keempat yang gagal atau jeda `unchanged` tidak memberi kesempatan otomatis lagi. Jalur manual tetap tersedia saat dijeda.
 
 Periksa **Board → Detail tugas → Review kode otomatis → Lihat tugas reviewer**. Jika ada pendekatan baru dalam cakupan semula, kembali ke tugas penulis dan pilih **Izinkan satu perbaikan**. Dari terminal kontrol, gunakan ID laporan reviewer terbaru dari `rounds[-1].review_report_id` pada hasil `status`.
 

@@ -17,6 +17,7 @@ class Roles(Base):
                 "ack",
                 "progress",
                 "request_decision",
+                "consult_coordinator",
                 "decision_thread",
                 "reply_decision",
                 "submit_report",

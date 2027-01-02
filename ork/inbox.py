@@ -4,6 +4,7 @@ import json
 import sqlite3
 import subprocess
 
+from . import decision_policy
 from .common import clean, encode, need, now, slug, uid
 
 CATEGORIES = ("business", "scope", "risk", "clarification", "technical", "other")
@@ -33,6 +34,8 @@ def request(
     recommendation,
     *,
     category=None,
+    decision_key=None,
+    subject_task_id=None,
     request_id=None,
     qa_recheck_task_id=None,
     blocked_report_id=None,
@@ -116,10 +119,40 @@ def request(
         if linked:
             need(request_id in (None, linked), "ID permintaan tidak cocok dengan tugas.")
             request_id = linked
+        special = blocked_report_id is not None or qa_recheck_task_id is not None
+        need(
+            not special or (decision_key is None and subject_task_id is None),
+            "Jangan gabungkan kaitan keputusan dengan pemulihan atau cek QA.",
+        )
+        need(
+            not (category == "technical" and blocked_report_id),
+            "Gunakan diagnosis dan resume_blocked untuk pemulihan teknis.",
+        )
+        if tid and category == "technical":
+            need(task["state"] == "running", "Tunggu keputusan akhir dan ack revisi baru.")
+        if not details:
+            need(decision_key is None and subject_task_id is None, "Lengkapi rincian keputusan.")
+        if (
+            not special
+            and (details or category == "technical")
+            and (not tid or task["state"] == "running")
+        ):
+            routed = decision_policy.route(
+                s,
+                a,
+                request_id,
+                category,
+                {"context": "Periksa tugas aktif.", **fields},
+                decision_key,
+                subject_task_id,
+            )
+            if routed:
+                return routed
         pending = s.rows(
-            """SELECT d.*, track.request_id, x.context, x.recommendation_reason, x.impact, q.value qa_recheck_task_id,
+            """SELECT d.*, track.request_id,k.decision_key,k.subject_id, x.context, x.recommendation_reason, x.impact, q.value qa_recheck_task_id,
                       b.report_id AS blocked_report_id
                FROM decisions d LEFT JOIN decision_details x ON x.decision_id=d.id
+               LEFT JOIN decision_bindings k ON k.decision_id=d.id
                LEFT JOIN decision_tracking track ON track.decision_id=d.id
                LEFT JOIN blocked_decisions b ON b.decision_id=d.id
                LEFT JOIN metadata q ON q.key='qa_recheck:' || d.id
@@ -129,6 +162,8 @@ def request(
         for d in pending:
             if (
                 (linked is not None or d["request_id"] == request_id)
+                and d["decision_key"] == decision_key
+                and d["subject_id"] == subject_task_id
                 and d["blocked_report_id"] == blocked_report_id
                 and d["qa_recheck_task_id"] == qa_recheck_task_id
                 and all(d[key] == value for key, value in fields.items())
@@ -158,6 +193,15 @@ def request(
                VALUES(?,?,?,?,?,?)""",
             (did, sid, tid, fields["question"], fields["options"], recommendation),
         )
+        if decision_key is not None or subject_task_id is not None:
+            if subject_task_id is not None:
+                need(
+                    s.task(subject_task_id)["state"] not in ("done", "cancelled", "failed"),
+                    "Pilih tugas yang masih aktif.",
+                )
+            s.sql(
+                "INSERT INTO decision_bindings VALUES(?,?,?)", (did, decision_key, subject_task_id)
+            )
         if qa_recheck_task_id is not None:
             # Claudia's thread stays global. Scope retries to the same verification target.
             s.sql(
@@ -208,7 +252,7 @@ def _phase(row):
 def decisions(s, *, did=None, owner=None):
     # Keep each question, revision and ordered messages in one SQLite read snapshot.
     rows = s.rows(
-        """SELECT d.*, x.context, x.recommendation_reason, x.impact, t.project,
+        """SELECT d.*, k.decision_key,k.subject_id subject_task_id, x.context, x.recommendation_reason, x.impact, t.project,
             q.value qa_recheck_task_id, b.report_id blocked_report_id, b.resume_options,
             coalesce(track.request_id,t.request_id) request_id,
             coalesce(track.category,'unclassified') category,
@@ -223,6 +267,7 @@ def decisions(s, *, did=None, owner=None):
               FROM (SELECT * FROM decision_messages WHERE decision_id=d.id ORDER BY id) m) messages
            FROM decisions d JOIN sessions a ON a.id=d.attempt_id
            LEFT JOIN tasks t ON t.id=d.task_id
+           LEFT JOIN decision_bindings k ON k.decision_id=d.id
            LEFT JOIN decision_tracking track ON track.decision_id=d.id
            LEFT JOIN decision_details x ON x.decision_id=d.id
            LEFT JOIN metadata q ON q.key='qa_recheck:' || d.id
@@ -240,6 +285,9 @@ def decisions(s, *, did=None, owner=None):
         did,
     )
     for row in rows:
+        for key in ("decision_key", "subject_task_id"):
+            if row[key] is None:
+                del row[key]
         if row["blocked_report_id"]:
             row["resume_options"] = json.loads(row["resume_options"])
         else:

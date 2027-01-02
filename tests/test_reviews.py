@@ -209,6 +209,51 @@ class CodeReview(Base):
             handoff.preview(self.s, self.tid, "Periksa ulang")["findings"], [self.finding]
         )
 
+    def test_claudia_can_authorize_one_extra_fix_only_on_verified_progress(self):
+        limits.configure(self.s, {"max_workers": 5})
+        from ork import mcp
+
+        with patch("ork.hc.launch", side_effect=lambda s, a: a):
+            lead = hc.start(self.s, self.home, "")["id"]
+        fix = mcp.tools(self.s, lead)["adaptive_review_fix"][1]
+        worker = self.implement()
+        other = dict(self.finding, line=2, finding="Periksa status awal")
+        for i in range(1, 4):
+            if i > 1:
+                worker.ack(i)
+                self.path.write_text(
+                    self.path.read_text().replace(
+                        "completed" if i == 2 else "corrected", "corrected" if i == 2 else "done"
+                    )
+                )
+                self.submit(worker, f"w{i}")
+            self.submit(
+                self.reviewer(),
+                f"r{i}",
+                "ISSUES",
+                evidence=[self.finding, other] if i < 3 else [self.finding],
+            )
+        self.assertTrue(reviews.status(self.s, self.tid)["adaptive_available"])
+        diagnosis = "Literal pembatalan berbeda dari kontrak"
+        for rid, reason in (("r2", diagnosis), ("r3", self.finding["finding"])):
+            with self.assertRaises(ValueError):
+                fix(self.tid, rid, reason, "Uji nilai JSON")
+        old = self.path.read_text()
+        self.path.write_text("[]")
+        with self.assertRaises(ValueError):
+            fix(self.tid, "r3", diagnosis, "Uji nilai JSON")
+        self.path.write_text(old)
+        self.assertEqual(fix(self.tid, "r3", diagnosis, "Uji nilai JSON")["state"], "running")
+        self.assertIn(diagnosis, worker.assignment()["brief"])
+        worker.ack(4)
+        self.path.write_text(old.replace("canceled", "cancelled"))
+        self.submit(worker, "w4")
+        self.submit(self.reviewer(), "r4", "ISSUES", evidence=[self.finding])
+        self.assertFalse(reviews.status(self.s, self.tid)["adaptive_available"])
+        with self.assertRaises(ValueError):
+            fix(self.tid, "r4", diagnosis, "Uji nilai JSON")
+        self.assertEqual(len(self.s.rows("SELECT * FROM events WHERE kind='adaptive_repair'")), 1)
+
     def test_schedule_failure_rolls_back_the_submission_and_allows_safe_retry(self):
         worker = self.start()
         self.path.write_text("[]")

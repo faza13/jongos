@@ -123,6 +123,14 @@ Jika tes gagal saat membuka formulir, QA bisa mereproduksi kegagalan dan BE meme
 
 Ikuti tugas lewat **Ork → Board → Detail tugas → Linimasa** atau `ork timeline R1` dengan ID permintaan yang sesuai. Jika ada pilihan bisnis, misalnya apakah pengguna tanpa sesi harus diarahkan ke halaman masuk atau melihat pesan galat, Claudia langsung menyimpan pertanyaan di **Herdr → Inbox → Perlu dijawab**. Jalankan `ork inbox` untuk memeriksa pertanyaan berstatus `open`. Pekerjaan independen tetap berjalan. Konfirmasi tes gabungan mengikuti [mode per proyek](tes-gabungan.md#konfirmasi-otomatis-dengan-reviewer).
 
+Contoh permintaan dengan pemulihan otomatis dalam cakupan semula.
+
+> Claudia, perbaiki reservasi stok di warehouse. Pesanan identik harus mengembalikan tanda terima lama tanpa mengurangi stok lagi. Ubah hanya stock.py dan test_stock.py, tambahkan tes regresi dan minta review independen. Kerjakan lokal saja.
+
+Jika worker perlu membandingkan bukti, ia bisa [berkonsultasi dengan Claudia](kolaborasi.md#penyaringan-dan-penggunaan-ulang-keputusan) tanpa mengganggu kamu. Jika sesi berhenti, Claudia memeriksa kelayakan satu pengganti untuk tugas yang sama. Apabila masih ada temuan setelah dua perbaikan, [satu perbaikan tambahan](review.md#saat-perbaikan-dijeda) memerlukan bukti kemajuan. Aturan biaya pembatalan yang belum disepakati tetap masuk Inbox.
+
+Periksa `ork metrics --request STOCK11` dan `ork timeline STOCK11` dengan ID permintaanmu. Contohnya, `automatic_handoffs=1`, `routed_questions=1` dan `inbox.total=0` berarti ada satu serah terima otomatis dan satu konsultasi internal tanpa pertanyaan pengguna. Cocokkan status akhir dengan laporan. Jika alat belum muncul, [perbarui Claudia saat siaga](recovery.md#memperbarui-claudia-tanpa-kehilangan-percakapan).
+
 ### Inbox dan Kanban di bilah atas
 
 ![Inbox, Kanban dan Ork di kanan atas Herdr](navigation.png)
@@ -272,7 +280,7 @@ Perintah ini menutup terminal worker dan membebaskan satu slot. Riwayat tugas da
 
 | Kebutuhan | Langkah |
 |---|---|
-| Mengganti worker yang berhenti | Setelah sesi lama dilepas, isi langkah tersisa di **Board → Detail tugas → Serah terima**. [Tinjau dan jalankan pengganti](serah-terima.md) pada folder yang sama. |
+| Mengganti worker yang berhenti | Periksa [pemulihan oleh Claudia](serah-terima.md#pemulihan-oleh-claudia) dan ID percobaan terbaru. Untuk serah terima manual setelah sesi lama dilepas, isi langkah tersisa di **Board → Detail tugas → Serah terima**. [Tinjau dan jalankan pengganti](serah-terima.md) pada folder yang sama. |
 | Mendapat pemberitahuan | Pilih **Monitor → Notifikasi macOS → Aktifkan** dan izinkan di macOS. Klik [notifikasi](notifikasi.md) untuk membuka tugas yang sesuai. |
 | Membuat laporan mingguan | Pilih **Monitor → Jadwal berkala → Tambah jadwal**. Isi nama `mingguan`, alias `latihan`, interval `10080` dan instruksi *Baca status.txt dan ringkas status minggu ini*. Pilih **Simpan jadwal**. Periksa [jadwal berikut dan riwayat](jadwal-berkala.md). |
 | Mengubah model | [Atur model per peran atau per tugas](#memilih-provider-model-dan-tingkat-penalaran). Periksa **Board → Detail tugas → Model per peran** setelah peluncuran. [Bukti penggunaan](model.md) tersedia untuk sesi Codex. |

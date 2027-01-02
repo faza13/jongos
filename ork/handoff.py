@@ -1,4 +1,4 @@
-"""Continue one stopped attempt in its original workspace after an operator preview."""
+"""Continue one stopped attempt in its original workspace after a verified preview."""
 
 import hashlib
 import json
@@ -142,8 +142,11 @@ def preview(s, task_id, next_steps):
     return {**data, "fingerprint": pin}
 
 
-def reserve(s, task_id, next_steps, fingerprint):
+def reserve(s, task_id, next_steps, fingerprint, *, automatic=None):
     with s.tx():
+        if automatic:
+            coordinator, previous, revision = automatic
+            _automatic(s, coordinator, s.task(task_id), previous, revision)
         data = preview(s, task_id, next_steps)
         need(
             data.pop("fingerprint") == fingerprint, "Pratinjau berubah. Tinjau ulang serah terima."
@@ -168,6 +171,68 @@ def reserve(s, task_id, next_steps, fingerprint):
             "handoff",
             f"Serah terima {data['previous_id']} → {session['id']}",
             "lead",
-            detail={"files": data["files"]},
+            detail={"files": data["files"], "automatic": bool(automatic)},
         )
     return session
+
+
+def _automatic(s, coordinator, task, previous, revision):
+    from .scheduler import _ordinary
+
+    tid = task["id"]
+    need(not s.binding(coordinator)["task_id"], "Hanya Claudia dapat memulihkan worker.")
+    need(
+        type(revision) is int
+        and task["revision"] == revision
+        and task["attempt_id"] == previous
+        and task["state"] == "blocked"
+        and _ordinary(s, task),
+        "Periksa sesi, revisi dan alur tugas biasa yang terhambat.",
+    )
+    old = s.one("SELECT * FROM sessions WHERE id=? AND task_id=?", previous, tid)
+    need(
+        not old["active"]
+        and old["ack"] == old["brief_rev"]
+        and not hc.pending_refresh(s, previous),
+        "Sesi masih aktif atau arahan belum diakui.",
+    )
+    stopped = s.one(
+        """SELECT e.kind FROM events e JOIN event_context c ON c.event_id=e.id
+           WHERE e.task_id=? AND c.attempt_id=? AND e.kind IN ('closed','detached')
+           ORDER BY e.id DESC LIMIT 1""",
+        tid,
+        previous,
+        optional=True,
+    )
+    need(stopped and stopped["kind"] == "closed", "Penghentian sesi belum terbukti.")
+    need(
+        not s.one(
+            """SELECT 1 FROM handoffs h JOIN sessions a ON a.id=h.session_id WHERE a.task_id=?
+           UNION ALL SELECT 1 FROM events WHERE task_id=? AND kind='code_review_paused'
+           UNION ALL SELECT 1 FROM verification_runs WHERE task_id=? AND json_extract(body,'$.state')='RUNNING'
+           UNION ALL SELECT 1 FROM decisions d LEFT JOIN decision_tracking dt ON dt.decision_id=d.id
+           LEFT JOIN blocked_decisions b ON b.decision_id=d.id
+           WHERE (d.status IN ('open','answered') AND (d.task_id=? OR dt.request_id=?))
+              OR (d.attempt_id=? AND d.status='cancelled') OR b.attempt_id=?""",
+            tid,
+            tid,
+            tid,
+            tid,
+            task["request_id"],
+            previous,
+            previous,
+            optional=True,
+        ),
+        "Periksa keputusan, review, verifikasi atau serah terima sebelumnya.",
+    )
+
+
+def recover(s, coordinator, task_id, attempt_id, revision, next_steps, fingerprint=None):
+    """Two calls from Claudia. Reserve exactly the inspected snapshot, then launch once."""
+    guard = (coordinator, attempt_id, revision)
+    if fingerprint is None:
+        with s.tx():
+            _automatic(s, coordinator, s.task(task_id), attempt_id, revision)
+            return preview(s, task_id, next_steps)
+    session = reserve(s, task_id, next_steps, fingerprint, automatic=guard)
+    return hc.launch_worker(s, session)

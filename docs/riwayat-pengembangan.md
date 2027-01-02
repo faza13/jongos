@@ -6,6 +6,13 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Fase 11, keputusan dan pemulihan Claudia
+
+- Agar pertanyaan metode teknis tidak menyela pekerjaan, [Ork menyaring permintaan keputusan](kolaborasi.md#penyaringan-dan-penggunaan-ulang-keputusan), meneruskan konsultasi worker ke Claudia dan mengenali pilihan terkonfirmasi dalam cakupan yang sama. Claudia dapat menarik klarifikasi usang yang belum ditanggapi setelah tugas terkait berakhir. Tabel tambahan `decision_bindings` menyimpan kunci dan kaitan tugas. Riwayat lama tetap tersedia.
+- Setelah sesi berakhir, Ork memberi tahu Claudia. Ia dapat [memulihkan satu worker](serah-terima.md#pemulihan-oleh-claudia) dengan memeriksa ulang pratinjau. Setelah dua perbaikan awal, [perbaikan adaptif](review.md#saat-perbaikan-dijeda) memerlukan pengurangan temuan, perubahan isi dan diagnosis dengan cara uji ulang. Izin dan syarat review akhir tetap berlaku.
+- [Panduan penggunaan](panduan-penggunaan.md#keputusan-teknis-claudia) memuat contoh permintaan. Periksa enam hitungan baru di `coordination` melalui `ork metrics --request R1` dan alasan tindakan melalui `ork timeline R1`. Perbarui sesi lama saat siaga agar memakai alat serta instruksi baru.
+- [Tiga skenario Herdr](evaluasi-otonomi.md#fase-sebelas-reservasi-stok-dan-pemulihan) membedakan langkah simulasi dari hasil langsung. Untuk menguji tanpa Herdr, jalankan `python3.12 -B -m unittest tests.test_decision_threads tests.test_handoff tests.test_reviews tests.test_mcp`. Setelah pengujian ulang modul yang terdampak perubahan sumber, seluruh 856 tes Python yang ditemukan dan 115 tes panel Node lulus.
+
 ### Pembatalan worker, pasangan QA wajib dan kompatibilitas SQLite
 
 - `ork cancel` menyimpan permintaan berhenti per percobaan. Balasan peluncuran yang terlambat dan `recover --apply` dapat melanjutkannya. Ork memeriksa identitas terminal dan mempertahankan slot sampai proses dipastikan berhenti. [Langkah pemulihan](recovery.md#pesan-dan-pembatalan).

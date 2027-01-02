@@ -40,15 +40,135 @@ class DecisionThreads(Base):
             worker.request_decision(**DECISION, request_id="R2")
         with self.assertRaises(ValueError):
             ask(**DECISION, category="unknown")
-        worker.request_decision(**DECISION, category="technical")
+        worker.request_decision(**DECISION, category="risk")
         counts = self.tools["request_metrics"](request_id="R1")["inbox"]
         self.assertEqual(counts["total"], 2)
         self.assertEqual(counts["open"], 1)
         self.assertEqual(counts["by_role"], {"coordinator": 1, "worker": 1})
-        self.assertEqual(counts["by_category"], {"business": 1, "technical": 1})
+        self.assertEqual(counts["by_category"], {"business": 1, "risk": 1})
         self.assertEqual(counts["timed_answers"], 1)
         self.assertEqual(metrics(self.s)["inbox"]["total"], 3)
         self.assertNotIn(DECISION["question"], str(counts))
+
+    def test_technical_questions_go_to_coordinator_without_authorizing_work(self):
+        worker = self.worker()
+        tid = self.s.binding(worker.sid)["task_id"]
+        args = dict(DECISION, question="Periksa log?", context="Pengulangan gagal di stok.")
+        result = self.tools["request_decision"](
+            **args, request_id="R1", category="technical", subject_task_id=tid
+        )
+        self.assertEqual(result["status"], "not_required")
+        self.assertFalse(result["authorization"])
+        self.assertEqual(result["next_action"], "inspect_task_evidence")
+        wt = mcp.tools(self.s, worker.sid)
+        self.assertTrue(
+            {"withdraw_decision", "recover_worker", "adaptive_review_fix"}.isdisjoint(wt)
+        )
+        initial = worker.request_decision(**args, category="technical")
+        self.assertEqual(initial["status"], "routed")
+        self.assertEqual(
+            wt["consult_coordinator"][1](question=args["question"], evidence=args["context"]),
+            initial,
+        )
+        (msg,) = self.tools["messages"](request_id="R1")
+        self.assertEqual(msg["sender_task"], tid)
+        self.assertEqual(msg["event_id"], initial["event_id"])
+        self.tools["send_message"](
+            task_id=tid, message_id="answer", message="Periksa bukti", reply_to=msg["event_id"]
+        )
+        self.assertEqual(wt["messages"][1](request_id="R1")[-1]["message"], "Periksa bukti")
+        self.assertEqual(worker.assignment()["state"], "running")
+        metrics = self.tools["request_metrics"](request_id="R1")
+        self.assertEqual(metrics["inbox"]["total"], 0)
+        self.assertEqual(metrics["coordination"]["routed_questions"], 1)
+        self.assertEqual(metrics["coordination"]["technical_deferrals"], 1)
+
+    def test_identical_choice_is_shared_only_within_request_after_ack(self):
+        ask = self.tools["request_decision"]
+        args = dict(DECISION, request_id="R1", category="business", decision_key="api-email-v1")
+        first = ask(**args)
+        self.assertEqual(ask(**dict(args, question="Aturan migrasi akun tanpa email?")), first)
+        worker = self.worker()
+        self.assertEqual(worker.request_decision(**args)["status"], "routed")
+        inbox.answer(self.s, first["id"], 1, "2")
+        self.assertEqual(ask(**args)["status"], "check_existing")
+        self.tools["ack_decision"](decision_id=first["id"], revision=2)
+        reused = worker.request_decision(**args)
+        self.assertEqual((reused["status"], reused["answer"]), ("reused", "2"))
+        self.assertEqual(ask(**args), reused)
+        self.assertEqual(ask(**dict(args, question="Pertanyaan lain?"))["status"], "check_existing")
+        self.assertEqual(self.tools["request_metrics"](request_id="R1")["inbox"]["total"], 1)
+        for update in (
+            {"request_id": "R2"},
+            {"category": "risk"},
+            {"category": "scope"},
+            {"decision_key": "api-email-v2"},
+            {"impact": "Ada dampak lain"},
+        ):
+            self.assertEqual(ask(**dict(args, **update))["status"], "open")
+
+    def test_prior_choice_does_not_cross_projects_or_override_new_information(self):
+        first = self.worker()
+        args = dict(DECISION, request_id="R1", category="business", decision_key="email")
+        old = first.request_decision(**args)["id"]
+        inbox.answer(self.s, old, 1, "1")
+        first.ack(2)
+        second = jobs.Agent(self.s, self.s.reserve(self.task("web", project="ui")["id"], 1)["id"])
+        second.ack(1)
+        self.assertEqual(second.request_decision(**args)["status"], "open")
+        with self.assertRaises(ValueError):
+            self.tools["request_decision"](
+                **dict(args, request_id="R2", subject_task_id=first.assignment()["task_id"])
+            )
+
+    def test_unkeyed_retry_and_discussion_do_not_invent_approval(self):
+        ask = self.tools["request_decision"]
+        args = dict(DECISION, request_id="R1", category="business")
+        did = ask(**args)["id"]
+        inbox.ask(self.s, did, 1, "Apakah aman?")
+        self.tools["reply_decision"](decision_id=did, revision=2, message="Tinjau konsekuensi")
+        inbox.answer(self.s, did, 3, "2")
+        self.tools["ack_decision"](decision_id=did, revision=4)
+        self.assertEqual(ask(**args)["status"], "check_existing")
+        self.assertEqual(len(self.s.rows("SELECT * FROM decisions")), 1)
+
+    def test_custom_answer_and_discussion_are_not_automatic_choices(self):
+        ask = self.tools["request_decision"]
+        args = dict(DECISION, request_id="R1", category="clarification", decision_key="api-email")
+        did = ask(**args)["id"]
+        inbox.answer(self.s, did, 1, text="Hanya pengguna baru")
+        self.tools["ack_decision"](decision_id=did, revision=2)
+        self.assertEqual(ask(**args)["status"], "check_existing")
+        self.assertNotIn("Hanya pengguna baru", str(self.worker().request_decision(**args)))
+
+    def test_withdraw_only_final_bound_untouched_clarification(self):
+        task = self.task()
+        tid = task["id"]
+        args = dict(DECISION, request_id="R1", subject_task_id=tid)
+        ask = self.tools["request_decision"]
+        withdraw = self.tools["withdraw_decision"]
+        did = ask(**args, category="clarification")["id"]
+        protected = [
+            ask(**dict(args, question=kind, category=kind))["id"]
+            for kind in ("business", "scope", "risk", "other")
+        ]
+        inbox.ask(self.s, protected[-1], 1, "Bagaimana?")
+        with self.assertRaises(ValueError):
+            withdraw(
+                decision_id=did, revision=1, task_id=tid, task_revision=1, reason="Belum final"
+            )
+        jobs.cancel(self.s, tid, 1)
+        rev = self.s.task(tid)["revision"]
+        for d, r in [(d, rev) for d in protected] + [(did, 1)]:
+            with self.assertRaises(ValueError):
+                withdraw(decision_id=d, revision=1, task_id=tid, task_revision=r, reason="Selesai")
+        result = withdraw(
+            decision_id=did, revision=1, task_id=tid, task_revision=rev, reason="Sasaran dibatalkan"
+        )
+        self.assertEqual(result["status"], "cancelled")
+        self.assertFalse(self.s.rows("SELECT * FROM decision_outcomes"))
+        with self.assertRaises(ValueError):
+            inbox.answer(self.s, did, 1, "1")
 
     def test_legacy_inbox_is_unclassified_and_does_not_invent_a_duration(self):
         from ork.operations import metrics

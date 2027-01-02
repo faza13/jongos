@@ -49,6 +49,9 @@ def _extensions(s):
     s.sql("""CREATE TABLE IF NOT EXISTS decision_tracking(
         decision_id TEXT PRIMARY KEY REFERENCES decisions, request_id TEXT,
         category TEXT NOT NULL, event_id INTEGER UNIQUE NOT NULL REFERENCES events)""")
+    s.sql("""CREATE TABLE IF NOT EXISTS decision_bindings(
+        decision_id TEXT PRIMARY KEY REFERENCES decisions,
+        decision_key TEXT, subject_id TEXT REFERENCES tasks)""")
     s.sql("CREATE INDEX IF NOT EXISTS decision_request ON decision_tracking(request_id)")
     s.sql("""CREATE TABLE IF NOT EXISTS decision_messages(
         id INTEGER PRIMARY KEY, decision_id TEXT NOT NULL REFERENCES decisions,

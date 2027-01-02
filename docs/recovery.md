@@ -185,7 +185,7 @@ Jika proses **sudah dipastikan berhenti**, hilang dari Core, dan tidak ada pelun
 
 ## Melanjutkan tugas terhambat
 
-Bila sesi lama sudah dilepas, pilih **Board → Detail tugas → Serah terima**. Isi langkah tersisa dan pilih **Tinjau serah terima**. Setelah memeriksa perubahan, pilih **Jalankan pengganti**. Ork memeriksa ulang basis dan cakupan file. Periksa ID sesi pengganti di **Linimasa**. Jika basis atau daftar file harus berubah, buat tugas baru dan pertahankan salinan lama untuk ditinjau.
+Saat worker berhenti, periksa dahulu [pemulihan otomatis oleh Claudia](serah-terima.md#pemulihan-oleh-claudia). Jika perlu serah terima manual dan sesi lama sudah dilepas, pilih **Board → Detail tugas → Serah terima**. Isi langkah tersisa dan pilih **Tinjau serah terima**. Setelah memeriksa perubahan, pilih **Jalankan pengganti**. Ork memeriksa ulang basis dan cakupan file. Periksa ID sesi pengganti di **Linimasa**. Jika basis atau daftar file harus berubah, buat tugas baru dan pertahankan salinan lama untuk ditinjau.
 
 ## Steering melalui MCP
 
@@ -234,7 +234,7 @@ Untuk [koreksi atas dua laporan](kolaborasi.md#menyelesaikan-konflik-antar-worke
 
 ### Pemulihan worker oleh Claudia
 
-Jika penulis masih `review` dan ada event `code_review_paused`, periksa [jeda perbaikan](review.md#saat-perbaikan-dijeda). Gunakan **Board → Detail tugas → Review kode otomatis → Izinkan satu perbaikan** hanya bila ada langkah baru. Jika sesi penulis berhenti saat jeda, Ork memindahkan tugas ke `blocked` dan mempertahankan temuan untuk [serah terima](serah-terima.md). Periksa salinan dan laporan reviewer sebelum melanjutkan.
+Jika penulis masih `review` dan ada event `code_review_paused`, periksa [jeda perbaikan](review.md#saat-perbaikan-dijeda). Periksa `adaptive_available` di `ork code-review status ID_TUGAS`. Jika Claudia sudah memulai perbaikan tambahan, tunggu laporan berikutnya. Gunakan **Board → Detail tugas → Review kode otomatis → Izinkan satu perbaikan** hanya bila masih dijeda dan ada langkah baru. Jika sesi penulis berhenti saat jeda, Ork memindahkan tugas ke `blocked` dan mempertahankan temuan untuk [serah terima](serah-terima.md). Periksa salinan dan laporan reviewer sebelum melanjutkan.
 
 Saat worker melaporkan `BLOCKED`, Ork memberi tahu Claudia. Untuk permintaan yang sedang berjalan, Claudia membaca laporan aktif, bukti, linimasa dan hasil percobaan sebelumnya. Jika ia bisa mengatasi hambatan dalam cakupan tugas, ia memanggil MCP `resume_blocked`. Ini berlaku untuk tugas baca dan tulis, termasuk QA. Contoh argumen setelah memeriksa laporan dan memastikan data uji memang termasuk dalam tugas awal
 

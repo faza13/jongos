@@ -24,6 +24,58 @@ class Handoff(Base):
         hc.retire(self.s, self.s.binding(sid))
         return sid
 
+    def test_coordinator_recovery_rechecks_snapshot_and_runs_once(self):
+        with patch("ork.hc.launch", side_effect=lambda s, a: a):
+            lead = hc.start(self.s, self.home, "")["id"]
+        recover = mcp.tools(self.s, lead)["recover_worker"][1]
+        task = self.task(mode="write", paths=["states.json"])
+        old = self.stopped(task, change=True)
+        tid = task["id"]
+        args = {
+            "task_id": tid,
+            "attempt_id": old,
+            "revision": self.s.task(tid)["revision"],
+            "next_steps": self.next,
+        }
+        pin = recover(**args)["fingerprint"]
+        path = Path(task["checkout"]) / "states.json"
+        path.write_text('["updated"]')
+        with self.assertRaises(ValueError):
+            recover(**args, fingerprint=pin)
+        pin = recover(**args)["fingerprint"]
+        with patch("ork.hc.launch_worker", side_effect=lambda s, a: a) as launch:
+            a = recover(**args, fingerprint=pin)
+            self.assertEqual(a["root"], task["checkout"])
+            with self.assertRaises(ValueError):
+                recover(**args, fingerprint=pin)
+            worker = jobs.Agent(self.s, a["id"])
+            worker.ack(1)
+            hc.retire(self.s, self.s.binding(a["id"]))
+            with self.assertRaises(ValueError):
+                recover(**dict(args, attempt_id=a["id"], revision=self.s.task(tid)["revision"]))
+            launch.assert_called_once()
+        self.assertEqual(path.read_text(), '["updated"]')
+
+    def test_coordinator_cannot_recover_uncertain_exit_or_unanswered_decision(self):
+        with patch("ork.hc.launch", side_effect=lambda s, a: a):
+            lead = hc.start(self.s, self.home, "")["id"]
+        recover = mcp.tools(self.s, lead)["recover_worker"][1]
+        for missing in (True, False):
+            t = self.task("missing" if missing else "unresolved")
+            a = self.s.reserve(t["id"], 1)
+            worker = jobs.Agent(self.s, a["id"])
+            worker.ack(1)
+            if not missing:
+                worker.request_decision("Pilihan?", ["a", "b"], "1")
+            hc.retire(self.s, self.s.binding(a["id"]), missing=missing)
+            with self.assertRaises(ValueError):
+                recover(
+                    task_id=t["id"],
+                    attempt_id=a["id"],
+                    revision=self.s.task(t["id"])["revision"],
+                    next_steps=self.next,
+                )
+
     def test_operator_transfers_scoped_checkout_into_an_acknowledged_new_session(self):
         profile = profiles.save(self.s, "go", "Telusuri API", [])
         task = self.task(mode="write", paths=["states.json"], profile=profile["ref"])

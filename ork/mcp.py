@@ -9,6 +9,7 @@ import time
 from . import (
     catalog,
     dashboard,
+    decision_policy,
     delivery,
     diff_publish,
     guidance,
@@ -159,6 +160,10 @@ def tools(s, sid):
         {}
         if a["task_id"]
         else {
+            "subject_task_id": {
+                **STR,
+                "description": "Active task for a task-specific clarification. Do not combine with QA or BLOCKED bindings.",
+            },
             "blocked_report_id": {
                 **STR,
                 "description": "Active BLOCKED report requiring a user choice.",
@@ -176,6 +181,8 @@ def tools(s, sid):
         *,
         request_id=None,
         category=None,
+        decision_key=None,
+        subject_task_id=None,
         qa_recheck_task_id=None,
         blocked_report_id=None,
         resume_options=None,
@@ -191,6 +198,8 @@ def tools(s, sid):
             **payload,
             request_id=request_id,
             category=category,
+            decision_key=decision_key,
+            subject_task_id=subject_task_id,
             qa_recheck_task_id=qa_recheck_task_id,
             blocked_report_id=blocked_report_id,
             resume_options=resume_options,
@@ -205,7 +214,9 @@ def tools(s, sid):
         "proven stale test fixes in active changes. Workers report technical blockers via BLOCKED. "
         "Never ask to bypass permissions or repeat a settled choice. Skip QA confirmation when "
         "all results match and current evidence is complete. Stop dependent work only on "
-        "status=open. On not_required continue without asking again. Explain each option "
+        "status=open. technical returns routed for workers or not_required for Claudia. "
+        "On reused check the confirmed option against current scope. On check_existing inspect "
+        "the previous choice first. Never infer authorization from suppression. Explain each option "
         "with an example. Set recommendation to its 1-based option ID as a string."
         + (
             ""
@@ -217,6 +228,10 @@ def tools(s, sid):
         {
             **decision_fields,
             **recovery_fields,
+            "decision_key": {
+                **STR,
+                "description": "Stable request-local slug for the same issue and scope across agents. Change when the decision changes. Omit on QA or BLOCKED.",
+            },
             "category": {
                 **STR,
                 "enum": list(inbox.CATEGORIES),
@@ -233,7 +248,7 @@ def tools(s, sid):
                 "task's planned checks. Workers use their own task ID. Omit for other decisions.",
             },
         },
-        ("request_id", "category", "qa_recheck_task_id", *recovery_fields),
+        ("request_id", "category", "decision_key", "qa_recheck_task_id", *recovery_fields),
     )
     add(
         "decision_thread",
@@ -331,6 +346,12 @@ def tools(s, sid):
                 },
                 ("timeout_ms", "viewport"),
             )
+        add(
+            "consult_coordinator",
+            "Route a technical question with evidence to Claudia without opening Inbox. Read messages for reply. No authorization.",
+            lambda **kw: decision_policy.consult(s, sid, **kw),
+            text_fields({"question": 500, "evidence": 600}),
+        )
         add("ack", "Accept a revision of your assigned brief", w.ack, {"revision": INT})
         add(
             "progress",
@@ -376,9 +397,42 @@ def tools(s, sid):
         },
         ("custom_action",),
     )
-    from . import operations, reviews
+    from . import handoff, operations, reviews
     from .steering import resolve_conflict, resume_blocked, steer
 
+    add(
+        "withdraw_decision",
+        "Withdraw only your own untouched obsolete clarification or other question bound to this final task. Never answer on behalf of the user.",
+        lambda **kw: decision_policy.withdraw(s, sid, **kw),
+        {
+            "decision_id": STR,
+            "revision": INT,
+            "task_id": STR,
+            "task_revision": INT,
+            **text_fields({"reason": 400}),
+        },
+    )
+    add(
+        "recover_worker",
+        "For an active request only. Preview one stopped ordinary task with next_steps. Check scope, evidence and original authorization, then repeat with its fingerprint to launch once. Never retry a lost launch blindly.",
+        lambda **kw: handoff.recover(s, sid, **kw),
+        {
+            "task_id": STR,
+            "attempt_id": STR,
+            "revision": INT,
+            **text_fields({"next_steps": 2000}),
+            "fingerprint": STR,
+        },
+        ("fingerprint",),
+    )
+    add(
+        "adaptive_review_fix",
+        "Once on adaptive_available and proven progress only. Supply new diagnosis and retest for the latest reviewer ISSUES. No new permissions.",
+        lambda task_id, review_report_id, diagnosis, retest: reviews.resume(
+            s, task_id, review_report_id, coordinator=sid, diagnosis=diagnosis, retest=retest
+        ),
+        {"task_id": STR, "review_report_id": STR, **text_fields({"diagnosis": 400, "retest": 300})},
+    )
     add(
         "replan_task",
         "Adapt a queued ordinary task to new evidence. Add same-request prerequisites without "

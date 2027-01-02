@@ -13,7 +13,7 @@
       "scenarios": ["inbox.manual-sync"],
       "sources": [
         {"path": "herdr/mods/ork-codex/main.js", "line": 342},
-        {"path": "docs/panduan-penggunaan.md", "line": 145},
+        {"path": "docs/panduan-penggunaan.md", "line": 153},
         {"path": "tests/panel.mjs", "line": 563, "test": "Inbox sync requires a click, runs once while busy and always reloads locally"}
       ]
     },
@@ -100,9 +100,9 @@
       "scenarios": ["handoff.same-scope"],
       "sources": [
         {"path": "ork/handoff.py", "line": 100},
-        {"path": "docs/serah-terima.md", "line": 17},
-        {"path": "tests/test_handoff.py", "line": 27, "test": "test_operator_transfers_scoped_checkout_into_an_acknowledged_new_session"},
-        {"path": "tests/test_handoff.py", "line": 115, "test": "test_folder_pin_includes_changed_bytes_next_steps_and_scope"}
+        {"path": "docs/serah-terima.md", "line": 27},
+        {"path": "tests/test_handoff.py", "line": 79, "test": "test_operator_transfers_scoped_checkout_into_an_acknowledged_new_session"},
+        {"path": "tests/test_handoff.py", "line": 167, "test": "test_folder_pin_includes_changed_bytes_next_steps_and_scope"}
       ]
     }
   ]

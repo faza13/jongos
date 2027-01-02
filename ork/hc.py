@@ -795,6 +795,8 @@ def retire(s, session, *, missing=False, automatic=False, reason=None):
             s.change(
                 tid, "blocked", "Pelaksana berhenti saat jeda review. Periksa serah terima.", "lead"
             )
+        elif state == "blocked" and automatic and not missing:
+            s.event(tid, "blocked", "Sesi berakhir setelah laporan. Periksa pemulihan.", "lead")
         elif state not in (*_FINAL_STATES, "review", "blocked"):
             summary = (
                 "Terminal hilang. Periksa laporan dan perubahan."
@@ -803,8 +805,7 @@ def retire(s, session, *, missing=False, automatic=False, reason=None):
             )
             if reason:
                 summary = f"Sesi dilepas Claudia · {reason}"
-            target = "lead" if s.task(tid)["job"] == "INTEGRATION" else None
-            s.change(tid, "blocked", summary, target)
+            s.change(tid, "blocked", summary, "lead")
         return True
 
 
@@ -1107,7 +1108,8 @@ def deliver(s, sid):
         text = (
             f"ORK event {pending['event_id']} (blocked). Baca next_events dan status. "
             "Cocokkan laporan aktif dan linimasa. Diagnosis penyebab, lalu gunakan "
-            "resume_blocked untuk langkah teknis dalam cakupan. Bila perlu keputusan pengguna, "
+            "resume_blocked untuk sesi aktif atau recover_worker untuk sesi berakhir yang aman. "
+            "Bila perlu keputusan pengguna, "
             "hubungkan request_decision dengan blocked_report_id dan resume_options. "
             "Jangan mengulang instruksi lama atau meminta klik Monitor."
         )

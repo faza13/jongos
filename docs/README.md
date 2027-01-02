@@ -6,6 +6,7 @@ Ork menjalankan agen Codex, Claude Code dan AGY di Herdr. **Claudia** adalah koo
 |---|---|
 | Menyiapkan development, memeriksa versi sesi dan menguji cadangan | [Kesiapan operasional](kesiapan-operasional.md) |
 | Mengetahui perubahan terbaru dan rilis sebelumnya | [Riwayat pengembangan dan batas pengujian](riwayat-pengembangan.md) |
+| Memeriksa pemulihan dan pertanyaan berulang | [Fase 11 di Herdr](evaluasi-otonomi.md#fase-sebelas-reservasi-stok-dan-pemulihan) · [Penyaringan keputusan](kolaborasi.md#penyaringan-dan-penggunaan-ulang-keputusan) · [Serah terima oleh Claudia](serah-terima.md#pemulihan-oleh-claudia) |
 | Menilai otonomi Claudia saat memperbaiki backend dan widget | [Uji tiga fase](evaluasi-otonomi.md) · [Konflik literal](evaluasi-otonomi.md#fase-empat-dua-paket-dengan-kontrak-berbeda) · [Konflik semantik](evaluasi-otonomi.md#fase-lima-konflik-semantik-tanpa-kunci) · [Perilaku aktual](evaluasi-otonomi.md#fase-enam-verifikasi-perilaku-lintas-worker) · [Skenario otomatis](evaluasi-otonomi.md#fase-tujuh-skenario-otomatis) · [Backend dan frontend lintas bahasa](evaluasi-otonomi.md#fase-delapan-backend-dan-frontend-lintas-bahasa) |
 | Meninjau usulan satu Claudia per proyek di T3 Code | [Rangkuman dan mockup](t3-code.md) · [Backlog ORK-048 sampai ORK-059](backlog.md#claudia-per-proyek-di-t3-code) |
 | Memeriksa kriteria selesai ORK-028 sampai ORK-047 | [Backlog PStack dan Build the Lever](backlog.md#pstack-dan-build-the-lever) |

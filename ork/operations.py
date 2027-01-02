@@ -72,6 +72,12 @@ def request_metrics(s, request_id=None):
     )
     coordination = s.one(
         """SELECT
+        count(*) FILTER (WHERE kind='decision_prevented') technical_deferrals,
+        count(*) FILTER (WHERE kind='decision_routed') routed_questions,
+        count(*) FILTER (WHERE kind='decision_reused') reused_answers,
+        count(*) FILTER (WHERE kind='decision_withdrawn') withdrawn_questions,
+        count(*) FILTER (WHERE kind='handoff' AND json_extract(detail,'$.automatic')=1) automatic_handoffs,
+        count(*) FILTER (WHERE kind='adaptive_repair') adaptive_repairs,
         count(*) FILTER (WHERE kind='task_replanned') replans,
         count(*) FILTER (WHERE kind='contract_conflict') conflict_alerts,
         count(*) FILTER (WHERE kind='semantic_pending') semantic_pairs,

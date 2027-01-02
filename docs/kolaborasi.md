@@ -16,7 +16,7 @@ Sesudah `ack`, FE membaca `assignment.peers` dan memakai ID tugas BE. Contoh arg
 
 Ork mengembalikan `event_id`. Jika pengiriman perlu diulang, kirim argumen yang sama dengan `message_id` yang sama. Isi pesan dibatasi 2.000 karakter. Terminal menerima pemberitahuan event. Worker mengambil teks melalui `messages(request_id, after)`. Mulai dari `after=0`, lalu gunakan `event_id` terakhir untuk halaman berikutnya jika mendapat 50 baris.
 
-BE membalas dengan ID tugas FE dari `sender_task`, ID pesan baru dan `reply_to` berisi nomor event pertanyaan. Untuk membalas pesan dari Claudia, gunakan `task_id="Claudia"` dan `reply_to` berisi `event_id` pesan dengan `sender_task` kosong. Jika Claudia belum mengirim pesan, worker mencatat kekurangan bukti lewat `progress` dan `gaps` pada `submit_report`. Brief dan arahan pemulihan tidak memiliki ID pesan untuk dibalas. Claudia dapat membaca percakapan seluruh permintaan dan menanggapi peserta aktif melalui alat yang sama. Worker hanya melihat pesan yang dikirim atau ditujukan kepadanya. Pembacaan mengonfirmasi penerimaan di worker. Claudia memakai `ack_event`.
+BE membalas dengan ID tugas FE dari `sender_task`, ID pesan baru dan `reply_to` berisi nomor event pertanyaan. Untuk membalas pesan dari Claudia, gunakan `task_id="Claudia"` dan `reply_to` berisi `event_id` pesan dengan `sender_task` kosong. Jika Claudia belum mengirim pesan, worker dapat memakai `consult_coordinator(question, evidence)` saat tugas berjalan dan revisi sudah diakui. Ia mencatat kekurangan bukti lewat `progress` dan `gaps` pada `submit_report`. Brief dan arahan pemulihan tidak memiliki ID pesan untuk dibalas. Claudia dapat membaca percakapan seluruh permintaan dan menanggapi peserta aktif melalui alat yang sama. Worker hanya melihat pesan yang dikirim atau ditujukan kepadanya. Pembacaan mengonfirmasi penerimaan di worker. Claudia memakai `ack_event`.
 
 Pesan tidak mengubah izin file, revisi, jadwal atau hasil review. Jika tugas masih `review` dan pengguna meminta revisi, Claudia perlu [mengirim `steer` dengan ID laporan aktif](recovery.md#meminta-revisi-saat-tugas-ditinjau). Jika FE harus membaca hasil kerja BE, gunakan [review dependensi](smart-queue.md). Untuk keputusan pengguna, Claudia dan worker memanggil `request_decision` dan pengguna menjawab di **Inbox**. Jangan sertakan rahasia dalam pesan atau catatan.
 
@@ -104,6 +104,9 @@ Bagian `coordination` di CLI dan MCP memisahkan pekerjaan teknis dari pertanyaan
 
 | Kolom | Yang dihitung |
 |---|---|
+| `technical_deferrals`, `routed_questions` | Permintaan teknis Claudia yang dikembalikan untuk diperiksa dan pesan konsultasi worker yang dibuat. Pengulangan pesan identik pada revisi dan sesi sama menggunakan event sebelumnya. |
+| `reused_answers`, `withdrawn_questions` | Pemanggilan yang mendapatkan kembali pilihan terkonfirmasi dan pertanyaan usang yang ditarik. Penarikan tidak menghapus interupsi asli. |
+| `automatic_handoffs`, `adaptive_repairs` | Reservasi pengganti oleh Claudia dan perbaikan tambahan yang diizinkan. Periksa sendiri hasil peluncuran dan review akhir. |
 | `partial_reports`, `conflict_alerts` | Laporan sementara dan event peringatan kontrak. Beberapa nilai berbeda dalam satu laporan menghasilkan satu peringatan. |
 | `e2e_checks` | Jumlah pemeriksaan [formulir sampai API](e2e.md) dengan hasil terukur. Termasuk dalam `generated_checks`. Setiap putaran, termasuk tes ulang, dihitung sekali per alat backend. |
 | `generated_checks` | Jumlah kelompok skenario otomatis yang sudah dibandingkan. Angka ini termasuk dalam `behavior_checks`. Setiap tes ulang dihitung sendiri. |
@@ -125,13 +128,29 @@ Claudia menyertakan `request_id` yang sama sejak pertanyaan pertama hingga penug
 
 ## Keputusan pengguna di Inbox
 
-Claudia dan worker wajib menggunakan MCP Ork `request_decision` untuk setiap konfirmasi pekerjaan. Claudia bisa bertanya sebelum membuat tugas. Pertanyaannya bersifat global. Worker harus sudah menerima revisi tugas aktif. Satu worker hanya bisa memiliki satu keputusan terbuka. Mengulang kiriman yang sama saat masih terbuka mengembalikan ID sebelumnya.
+Claudia dan worker wajib menggunakan MCP Ork `request_decision` untuk setiap konfirmasi pekerjaan. Claudia bisa bertanya sebelum membuat tugas. Pertanyaan Claudia tetap milik koordinator dan dapat merujuk satu tugas. Worker harus sudah menerima revisi tugas aktif. Satu worker hanya bisa memiliki satu keputusan terbuka. Mengulang kiriman yang sama saat masih terbuka mengembalikan ID sebelumnya.
 
 Claudia dan worker memeriksa keputusan sebelumnya. Mereka langsung meminta keputusanmu untuk sasaran yang ambigu, perubahan tujuan atau kriteria, aturan bisnis atau produk, perluasan di luar kewenangan, pilihan berisiko tinggi atau konflik yang memerlukan penilaianmu. Misalnya, kontrak yang jelas bisa menyelesaikan perbedaan pendapat BE dan FE. Menentukan hak akses baru yang belum diatur memerlukan keputusanmu. Claudia mengusahakan satu pertanyaan per permintaan jika cukup. Keputusan lain yang benar-benar menghambat tetap ditanyakan. Hanya bagian terkait yang menunggu jawaban.
 
 Metode teknis dalam cakupan, [bantuan investigasi](smart-queue.md#bantuan-investigasi) dan [diagnostik atau perbaikan tes usang](local-write.md#perubahan-skrip-tes-oleh-claudia) yang diizinkan tidak perlu konfirmasi. Worker yang terhambat secara teknis atau memerlukan file di luar `paths` melaporkan [`BLOCKED` beserta bukti](#keputusan-untuk-laporan-terhambat) agar Claudia memeriksa langkah yang tersedia. Jika [review otomatis](review.md) aktif, temuan yang jelas kembali ke pelaksana aktif untuk diperbaiki dan diuji ulang dalam izin semula.
 
-Aturan ini memandu agen saat memilih tindakan. Inbox tidak menyaring isi pertanyaan secara otomatis berdasarkan topik. Jawabanmu tidak memperluas `paths` tugas lama atau menggantikan izin alat, konfirmasi tes gabungan maupun persetujuan penerapan. Jika permintaan keputusan gagal disimpan, Claudia memeriksa percakapan yang ada dan memperbaiki kiriman sebelum menyatakan pertanyaan tersedia.
+### Penyaringan dan penggunaan ulang keputusan
+
+Ork memeriksa kategori, identitas, revisi, keterkaitan dan bukti yang tersedia. Agen tetap bertanggung jawab mengenali tujuan, risiko dan perubahan cakupan dalam bahasa bebas. Pesan teknis tidak dapat memilih jawaban atau memberi izin. Misalnya, jika worker perlu memastikan kasus batas yang harus dilaporkan, ia memakai `consult_coordinator`. Claudia membaca `messages`, membalas lewat `send_message` dengan `reply_to` dan mengakui event. Bila pekerjaan benar-benar terhambat, worker melaporkan `BLOCKED` dengan bukti.
+
+| Hasil `request_decision` | Tindak lanjut |
+|---|---|
+| `not_required` | Untuk `category=technical` biasa, Claudia menerima `authorization=false`, arahan `next_action` dan bukti status bila ada satu sasaran aktif. Bila ada beberapa tugas, periksa cakupan permintaan. Pengecekan QA terukur mengikuti aturan tersendiri di bawah. |
+| `routed` | Pertanyaan teknis worker atau keputusan bersama yang perlu ditelaah diteruskan ke Claudia. Worker tetap dapat mengerjakan bagian independen dan membaca balasan di `messages`. |
+| `open` | Ada pilihan pengguna yang menunggu di Inbox. Pertanyaan terbuka yang sama dari pemilik yang sama memakai ID lama. |
+| `reused` | Cocokkan nomor opsi `answer` yang sudah dikonfirmasi dan diakui dengan batas saat ini. Jangan menganggap rekomendasi sebagai jawaban. |
+| `check_existing` | Periksa status dan keputusan terdahulu. Baca `decision_thread` untuk percakapan milik sendiri. Jangan menyimpulkan persetujuan dari perubahan redaksi atau diskusi. |
+
+Untuk persoalan bersama gunakan `decision_key` yang sama, misalnya `warehouse-replay-v2`, dalam `request_id` yang sama. Pilih kunci baru bila sasaran atau fakta berubah. Ork memeriksa kategori, kaitan tugas, konteks, dampak dan semua opsi. Untuk penggunaan ulang otomatis, pertanyaan juga harus sama, kategori `business` atau `clarification`, dan jawaban berupa pilihan yang sudah diakui tanpa diskusi. Jawaban bebas, topik risiko dan perubahan cakupan tidak diterapkan otomatis. Tanpa kunci hanya pengulangan pada sesi yang sama bisa memakai pilihan sebelumnya. Ork tidak menyalin jawaban otomatis antar-worker berbeda proyek. Untuk pertanyaan koordinator dan worker bersama, proyek harus tunggal. Tidak ada pencocokan berdasarkan kemiripan kata saja.
+
+Untuk klarifikasi yang khusus berlaku pada satu tugas aktif, Claudia menyertakan `subject_task_id`. Setelah tugas `done` atau `cancelled`, bila pertanyaan sudah tidak relevan, Claudia dapat memanggil `withdraw_decision(decision_id, revision, task_id, task_revision, reason)`. Hanya pertanyaan `clarification` atau `other` miliknya yang masih terbuka pada revisi pertama tanpa diskusi atau jawaban yang bisa ditarik. Ork memeriksa kedua revisi dan mencatat `decision_withdrawn` serta alasan. Status menjadi `cancelled` tanpa mencatat jawaban. Pertanyaan tanpa kaitan tugas tetap utuh. Jangan gabungkan kaitan ini atau `decision_key` dengan `blocked_report_id` atau `qa_recheck_task_id`.
+
+Jawabanmu tidak memperluas `paths` tugas lama atau menggantikan izin alat, konfirmasi tes gabungan maupun persetujuan penerapan. Jika permintaan keputusan gagal disimpan, Claudia memeriksa percakapan yang ada dan memperbaiki kiriman sebelum menyatakan pertanyaan tersedia.
 
 [Buka percakapan di Inbox](panduan-penggunaan.md#membandingkan-pilihan-jawaban) atau jalankan `ork inbox` untuk membaca data lokal. Konfirmasi muncul saat agen menyimpan pertanyaan melalui MCP. Ork tidak menyalin teks percakapan biasa atau dialog izin Codex. Contoh argumen berikut memakai data fiktif.
 
