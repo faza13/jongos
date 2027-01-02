@@ -23,20 +23,31 @@ function sameProject(a, b) {
   return a?.alias === b.alias && a.root === b.root && a.kind === b.kind;
 }
 
-export function removeProjectButton(view, t, project) {
-  const label = "Hapus proyek " + project.alias;
-  return button(t, "remove-project-" + project.alias, "Hapus", !view.busy && !view.error && (() => {
-    if (view.closed || view.busy || view.error || view.overlay || !view.picking || view.projectForm ||
-        !view.data.projects.includes(project)) return;
-    view.search.blur();
-    view.addedProject = "";
-    view.projectForm = {removal:project};
-  })).h(32).role("button").accessibility_label(label).tooltip(label);
+export function projectActions(view, t, project) {
+  const action = (id, title, label, edit) => {
+    const open = () => {
+      if (view.closed || view.busy || view.error || view.overlay || !view.picking || view.projectForm ||
+          !view.data.projects.includes(project)) return;
+      view.search.blur();
+      view.addedProject = "";
+      view.projectForm = edit ? {editing:project} : {removal:project};
+      if (edit) {
+        view.projectAlias.set_value(project.alias);
+        view.projectAlias.set_selected_range({start:0, end:project.alias.length});
+        view.projectAlias.focus();
+      }
+    };
+    return button(t, id + project.alias, title, !view.busy && !view.error && open)
+      .h(30).role("button").accessibility_label(label + project.alias).tooltip(label + project.alias);
+  };
+  return col(4).flex_none()
+    .child(action("edit-project-", "Edit alias", "Edit alias proyek ", true))
+    .child(action("remove-project-", "Hapus", "Hapus proyek ", false));
 }
 
-function removalBlock(data, project) {
+function projectBlock(data, project) {
   if (!data.projects.some(p => sameProject(p, project)))
-    return "Daftar proyek berubah. Pilih kembali proyek yang ingin dihapus.";
+    return "Daftar proyek berubah. Pilih kembali proyek.";
   if (data.tasks.some(task => task.project === project.alias &&
       !["done", "failed", "cancelled"].includes(task.state)))
     return "Masih ada tugas yang belum selesai. Periksa tugas proyek ini di Board.";
@@ -45,31 +56,81 @@ function removalBlock(data, project) {
   return "";
 }
 
-// A dashboard refresh can remove the target independently of this panel.
-export function reconcileProjectRemoval(view) {
+// Confirm writes against the refreshed registry before changing the filter.
+export function reconcileProjectForm(view) {
   const form = view.projectForm;
-  if (!form?.removal) return;
-  const project = form.removal;
+  const project = form?.editing || form?.removal;
+  if (!project) return;
   const current = view.data.projects.find(p => p.alias === project.alias);
-  if (!form.removed && sameProject(current, project)) return;
+  if (!form.removed && !form.renamed && sameProject(current, project)) return;
   closeProjectForm(view);
-  view.message = form.removed && !current
-    ? project.alias + " dihapus dari daftar proyek. Folder dan riwayat tetap ada."
-    : "Daftar proyek berubah. Periksa kembali daftar sebelum melanjutkan.";
+  if (form.renamed && view.data.projects.some(p => sameProject(p, form.renamed))) {
+    if (view.project === project.alias) view.project = form.renamed.alias;
+    view.message = "Alias " + project.alias + " diubah menjadi " + form.renamed.alias + ".";
+  } else if (form.removed && !current) {
+    view.message = project.alias + " dihapus dari daftar proyek. Folder dan riwayat tetap ada.";
+  } else {
+    view.message = "Daftar proyek berubah. Periksa kembali daftar sebelum melanjutkan.";
+  }
+}
+
+function projectSummary(t, project) {
+  return col(4)
+    .child(row(8).child(icon("folder", t.muted, 16))
+      .child(line(project.alias, t.foreground, 13).flex_1().font_semibold().tooltip(project.alias))
+      .child(line(project.kind === "folder" ? "Folder" : "Git", t.muted)))
+    .child(mono(body(project.root, t.muted), t).tooltip(project.root));
+}
+
+function aliasView(view, t, form) {
+  const project = form.editing;
+  const saving = view.savingProject === form;
+  const alias = view.projectAlias.value();
+  const problem = alias === project.alias ? "" : aliasProblem(view, alias);
+  const blocked = projectBlock(view.data, project);
+  const ready = !view.busy && !view.error && !form.renamed && !blocked && !problem && alias !== project.alias;
+  const save = cx => {
+    if (view.closed || view.busy || view.error || !view.picking || view.projectForm !== form ||
+        form.renamed || view.projectAlias.value() !== alias || aliasProblem(view, alias) ||
+        projectBlock(view.data, project)) return;
+    const args = ["project", "rename", "--expected-root", project.root, "--", project.alias, alias];
+    view.projectAlias.blur();
+    view.sync(cx, {args, projectForm:form, result:result => {
+      if (view.closed || view.projectForm !== form) return;
+      if (sameProject(result, {...project, alias})) form.renamed = result;
+      else view.message = "Hasil belum terkonfirmasi. Periksa daftar proyek.";
+    }});
+  };
+  const cancel = () => {
+    if (view.projectForm === form && !view.savingProject) closeProjectForm(view);
+  };
+  return scroll("edit-project-alias").gap(12)
+    .child(line("Edit alias proyek", t.foreground, 14).font_semibold())
+    .child(projectSummary(t, project))
+    .child(col(8)
+      .child(line("Alias baru", t.foreground, 13).font_medium())
+      .child(saving ? line(alias, t.foreground) :
+        row().child(view.input(t, view.projectAlias).h(36).accessibility_label("Alias baru")))
+      .child(body(problem || "Folder dan riwayat tugas tetap sama. Gunakan alias baru saat memberi tugas kepada Claudia.",
+        problem ? t.ansi1 : t.muted)))
+    .when(!!blocked, el => el.child(body(blocked, t.blocked)))
+    .child(row(8).justify_end()
+      .child(button(t, "cancel-edit-project", "Batal", !saving && cancel).h(32))
+      .child(button(t, "save-alias", saving ? "Menyimpan…" : "Simpan alias", ready && save, true).h(32)));
 }
 
 function removalView(view, t, form) {
   const project = form.removal;
   const saving = view.savingProject === form;
-  const blocked = removalBlock(view.data, project);
+  const blocked = projectBlock(view.data, project);
   const ready = !view.busy && !view.error && !blocked && !form.removed;
   const cancel = () => {
     if (view.projectForm === form && !view.savingProject) closeProjectForm(view);
   };
   const confirm = cx => {
     if (view.closed || view.busy || view.error || !view.picking || view.projectForm !== form ||
-        form.removed || removalBlock(view.data, project)) return;
-    view.sync(cx, {args:["project", "remove", "--", project.alias], projectForm:form, result:result => {
+        form.removed || projectBlock(view.data, project)) return;
+    view.sync(cx, {args:["project", "remove", "--expected-root", project.root, "--", project.alias], projectForm:form, result:result => {
       if (view.closed || view.projectForm !== form) return;
       if (sameProject(result, project)) form.removed = true;
       else view.message = "Hasil belum terkonfirmasi. Periksa daftar proyek.";
@@ -77,11 +138,7 @@ function removalView(view, t, form) {
   };
   return scroll("project-removal").gap(12)
     .child(line("Hapus proyek dari daftar?", t.foreground, 14).font_semibold())
-    .child(col(4)
-      .child(row(8).child(icon("folder", t.muted, 16))
-        .child(line(project.alias, t.foreground, 13).flex_1().font_semibold().tooltip(project.alias))
-        .child(line(project.kind === "folder" ? "Folder" : "Git", t.muted)))
-      .child(mono(body(project.root, t.muted), t).tooltip(project.root)))
+    .child(projectSummary(t, project))
     .child(body("Folder, file dan riwayat tugas tetap ada. Untuk mengaktifkannya kembali, daftarkan folder yang sama dengan alias dan jenis yang sama.", t.foreground))
     .when(view.project === project.alias, el => el.child(body("Filter akan kembali ke Semua proyek.", t.muted)))
     .when(!!blocked, el => el.child(body(blocked, t.blocked)))
@@ -140,6 +197,7 @@ function aliasProblem(view, alias) {
 
 export function projectFormView(view, t, ork) {
   const form = view.projectForm, preview = form.preview;
+  if (form.editing) return aliasView(view, t, form);
   if (form.removal) return removalView(view, t, form);
   const saving = view.savingProject === form;
   const ready = !view.busy && !view.error && !form.loading;

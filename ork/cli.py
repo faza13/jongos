@@ -205,7 +205,9 @@ def handle(s, a):
             print(s.project_base(a.alias))
             return None
         if a.action == "remove":
-            return s.remove_project(a.alias)
+            return s.remove_project(a.alias, expected_root=a.expected_root)
+        if a.action == "rename":
+            return s.rename_project(a.alias, a.new_alias, expected_root=a.expected_root)
         if a.action == "inspect":
             return s.inspect_project(a.root)
         return s.register(a.alias, a.root, no_git=a.no_git)
@@ -324,7 +326,13 @@ def main():
     projects.add_parser("inspect", help="Periksa folder tanpa mendaftarkan proyek").add_argument(
         "root"
     )
-    for action in ("info", "remove", "base"):
+    for action in ("rename", "remove"):
+        p = projects.add_parser(action)
+        p.add_argument("alias")
+        if action == "rename":
+            p.add_argument("new_alias")
+        p.add_argument("--expected-root", help=argparse.SUPPRESS)
+    for action in ("info", "base"):
         projects.add_parser(action).add_argument("alias")
     p = projects.add_parser("add")
     p.add_argument("alias")

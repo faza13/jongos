@@ -12,10 +12,14 @@ def _digest(obj):
 
 
 def _identity(s, project):
+    return _review_identity(s, project, project_identity(s, project))
+
+
+def _review_identity(s, project, pin):
     removed = s.one(
         "SELECT max(id) AS id FROM events WHERE kind='project_removed' AND summary=?", project
     )
-    return _digest([project_identity(s, project), removed["id"]])
+    return _digest([pin, removed["id"]])
 
 
 def _get(s, key):
@@ -23,11 +27,31 @@ def _get(s, key):
     return json.loads(row["value"])
 
 
-def regressions(s, project):
-    rows = s.rows(
-        "SELECT value FROM metadata WHERE key GLOB 'lab-review:*' AND json_extract(value,'$.project')=? ORDER BY rowid",
+def rename_reviews(s, old, new):
+    rows = _reviews(s, old)
+    if not rows:
+        return
+    # Check both names against one filesystem snapshot. Never reapprove stale reviews.
+    pin = project_identity(s, old)
+    before = _review_identity(s, old, pin)
+    ref, keys = json.loads(pin)
+    after = _review_identity(s, new, encode([dict(ref, alias=new), keys]))
+    for row in rows:
+        item = json.loads(row["value"])
+        if item.get("identity") == before:
+            item.update(project=new, identity=after)
+            s.sql("UPDATE metadata SET value=? WHERE key=?", (encode(item), row["key"]))
+
+
+def _reviews(s, project):
+    return s.rows(
+        "SELECT key,value FROM metadata WHERE key GLOB 'lab-review:*' AND json_extract(value,'$.project')=? ORDER BY rowid",
         project,
     )
+
+
+def regressions(s, project):
+    rows = _reviews(s, project)
     cases = {}
     identity = _identity(s, project) if rows else None
     for row in rows:

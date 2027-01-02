@@ -291,6 +291,17 @@ Perintah ini menutup terminal worker dan membebaskan satu slot. Riwayat tugas da
 
 Untuk memeriksa pilihan dari terminal tanpa mendaftarkannya, jalankan `ork project inspect ~/dev/aplikasi`. Hasil memuat `root`, `kind` (`git` atau `folder`), saran `alias` dan `branch` jika tersedia. Untuk subfolder Git, hasil hanya memuat `parent` yang menunjuk folder utama.
 
+### Mengubah alias proyek
+
+1. Di **Ork → Board** atau **Ork → History**, buka **Semua proyek**. Jika filter aktif, klik alias yang sedang ditampilkan.
+2. Klik **Edit alias** di samping proyek. Periksa jenis dan lokasi folder. Ork sudah memilih teks alias lama di kolom **Alias baru**.
+3. Ganti misalnya `latihan` menjadi `latihan-api`. Gunakan 1–80 karakter. Awali dengan huruf Latin tanpa aksen atau angka. Karakter berikutnya juga boleh berupa titik, garis bawah atau tanda hubung. Alias harus berbeda dan belum dipakai proyek aktif maupun nonaktif.
+4. Klik **Simpan alias** atau pilih **Batal** untuk kembali tanpa perubahan. Setelah daftar dimuat ulang, panel menampilkan **Alias latihan diubah menjadi latihan-api.** Jika filter sebelumnya `latihan`, filter mengikuti `latihan-api`. Pilihan proyek lain, **Semua proyek** dan teks pencarian tetap sama.
+
+Dari terminal, jalankan `ork project rename latihan latihan-api`. Periksa hasilnya dengan `ork project info latihan-api`. Nilai `root` dan `kind` tetap sama. Tugas, catatan, jadwal dan anggaran proyek mengikuti alias baru. Gunakan nama baru untuk instruksi Claudia dan perbarui skrip yang masih menyebut alias lama.
+
+Selesaikan tugas dan sesi aktif proyek sebelum menyimpan. Jika daftar berubah atau penyimpanan ditolak, [periksa alias dan folder](recovery.md#memeriksa-perubahan-alias).
+
 ### Menghapus proyek dari daftar
 
 1. Buka **Ork → Board → Semua proyek** atau **Ork → History → Semua proyek**. Jika pemilih sudah menampilkan alias, klik alias itu untuk membuka daftar.

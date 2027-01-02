@@ -3,7 +3,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import migrations, reservations, tasks
+from . import migrations, project_alias, reservations, tasks
 from .common import CapacityFull, clean, encode, need, now, scoped_paths, slug, uid
 from .database import Database
 from .identity import worker_name
@@ -96,29 +96,39 @@ class Store(Database):
         need(row, "Alias proyek tidak terdaftar")
         return row
 
-    def remove_project(self, alias):
+    def _require_idle_project(self, row, expected_root):
+        alias = row["alias"]
+        need(
+            expected_root is None or row["root"] == expected_root,
+            "Folder proyek berubah. Pilih kembali proyek.",
+        )
+        need(
+            not self.sql(
+                """SELECT 1 FROM tasks WHERE project=?
+                   AND state NOT IN ('done', 'failed', 'cancelled')""",
+                (alias,),
+            ).fetchone(),
+            "Masih ada tugas proyek yang belum selesai",
+        )
+        need(
+            not self.sql(
+                """SELECT 1 FROM sessions s LEFT JOIN tasks t ON t.id=s.task_id
+                   WHERE s.active AND (t.project=? OR s.root=?)""",
+                (alias, row["root"]),
+            ).fetchone(),
+            "Masih ada sesi proyek yang aktif",
+        )
+
+    rename_project = project_alias.rename_project
+
+    def remove_project(self, alias, *, expected_root=None):
         slug(alias)
         with self.tx():
             row = self.one(
                 "SELECT alias,root,kind FROM projects WHERE alias=?", alias, optional=True
             )
             need(row, "Alias proyek tidak terdaftar")
-            need(
-                not self.sql(
-                    """SELECT 1 FROM tasks WHERE project=?
-                       AND state NOT IN ('done', 'failed', 'cancelled')""",
-                    (alias,),
-                ).fetchone(),
-                "Masih ada tugas proyek yang belum selesai",
-            )
-            need(
-                not self.sql(
-                    """SELECT 1 FROM sessions s LEFT JOIN tasks t ON t.id=s.task_id
-                       WHERE s.active AND (t.project=? OR s.root=?)""",
-                    (alias, row["root"]),
-                ).fetchone(),
-                "Masih ada sesi proyek yang aktif",
-            )
+            self._require_idle_project(row, expected_root)
             removed = self.sql(
                 "INSERT OR IGNORE INTO metadata(key,value) VALUES(?,?)",
                 (_REMOVED_PROJECT + alias, now()),

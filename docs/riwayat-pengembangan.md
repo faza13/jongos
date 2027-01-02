@@ -6,6 +6,14 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Edit alias proyek di Herdr
+
+Pengguna dapat [mengganti alias](panduan-penggunaan.md#mengubah-alias-proyek) dari pemilih proyek **Board** atau **History** tanpa menghapus dan mendaftarkan ulang proyek. Panel mencocokkan hasil `ork project rename` dengan daftar terbaru sebelum mengganti filter yang merujuk proyek tersebut. Saat mengedit atau menghapus, panel mengirim lokasi yang dipilih agar Ork menolak permintaan jika alias sudah menunjuk folder lain.
+
+Ork memindahkan referensi tugas, catatan, jadwal, anggaran, alat, draf dan titik pemulihan dalam satu transaksi. Identitas folder yang disetujui tetap diperiksa. Perintah menolak proyek dengan tugas belum selesai, sesi aktif, pemulihan tertunda atau pengiriman Git yang sedang berlangsung. Teks bebas, bukti tes lama dan file di folder proyek tetap utuh.
+
+Tes registri dan pemulihan memakai SQLite, repo Git dan folder sementara. Simulasi panel menguji validasi, pembatalan, klik ganda, filter dan perubahan daftar. Pengujian terpisah menjalankan aksi panel dengan CLI asli dan antarmuka tiruan. `herdr-app check` memeriksa mod tanpa mengoperasikan jendela Herdr pengguna.
+
 ### Hapus proyek dari pemilih di Herdr
 
 Pengguna bisa [menonaktifkan proyek](panduan-penggunaan.md#menghapus-proyek-dari-daftar) dari **Board** atau **History** tanpa berpindah ke terminal. Tombol **Hapus** terpisah dari pemilihan filter. Konfirmasi menampilkan alias, jenis dan folder. Panel memeriksa ulang pilihan sebelum memanggil `ork project remove`. Perintah ini menolak tugas yang belum selesai atau sesi terkait yang masih aktif. Panel menunggu pembacaan ulang daftar sebelum menyatakan berhasil. Hanya filter yang merujuk proyek yang dihapus yang kembali ke **Semua proyek**.

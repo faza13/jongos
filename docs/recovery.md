@@ -6,6 +6,12 @@ Jika hasil **Simpan proyek** belum terkonfirmasi, klik **Segarkan** lalu buka pe
 
 Jika proyek belum ada, periksa folder dengan `ork project inspect PATH`. Jika hasilnya memuat `parent`, pilih **Gunakan folder utama** di [formulir pendaftaran](panduan-penggunaan.md#menambahkan-proyek-di-herdr). Untuk proyek yang pernah dinonaktifkan, alias, lokasi dan jenis harus sama dengan pendaftaran semula.
 
+## Memeriksa perubahan alias
+
+Jika hasil [Edit alias](panduan-penggunaan.md#mengubah-alias-proyek) belum jelas, klik **Segarkan** lalu jalankan `ork project list`. Cocokkan `root` dan `kind` dengan proyek yang dimaksud. Jika `ork project info latihan-api` sudah menampilkan folder yang benar, gunakan alias baru itu. Untuk mengganti kembali namanya, jalankan `ork project rename latihan-api latihan` selama `latihan` masih tersedia.
+
+Jika alias lama masih terdaftar, periksa tugas di **Board** dan sesi di **Monitor**. Tunggu pengiriman Git selesai dan tuntaskan pemulihan perubahan yang terputus sebelum mencoba lagi. Jika alias tujuan terikat ke proyek nonaktif, pilih nama lain. Bila folder di daftar berubah, buka ulang pemilih proyek dan periksa lokasinya.
+
 ## Mengaktifkan kembali proyek
 
 Jika hasil **Hapus proyek** belum jelas, klik **Segarkan** lalu periksa `ork project list` di terminal kontrol. Alias yang sudah dinonaktifkan tidak muncul di sana. File dan riwayat tetap ada.

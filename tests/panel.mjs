@@ -3079,7 +3079,7 @@ test('Removing a project requires explicit confirmation and keeps unrelated filt
     confirm(null,cx)
     await pending
     render()
-    assert.deepEqual(calls,[['project','remove','--',target.alias],['dashboard','--json']])
+    assert.deepEqual(calls,[['project','remove','--expected-root',target.root,'--',target.alias],['dashboard','--json']])
     assert.ok(view.picking && !view.projectForm && !clicks.has('remove-project-'+target.alias))
     assert.ok(texts.some(s=>s.includes(target.alias+' dihapus dari daftar proyek')))
     assert.equal(view.project,selected?'':'api')
@@ -3120,7 +3120,7 @@ test('Removal cannot target an open task, active session, replaced folder or sta
     const overlay = await createPanel(tab,{projects:[project]})
     overlay.view.picking = true
     overlay.render()
-    assert.ok(clicks.has('project-0') && !clicks.has('remove-project-api'))
+    assert.ok(clicks.has('project-0') && !clicks.has('remove-project-api') && !clicks.has('edit-project-api'))
   }
 })
 
@@ -3156,5 +3156,122 @@ test('A refused remove stays visible and external removal invalidates confirmati
   assert.equal(view.project,'')
   assert.ok(!view.projectForm && clicks.has('add-project'))
   assert.ok(!texts.some(s=>s.includes('dihapus dari daftar')))
-  assert.deepEqual(calls,[['project','remove','--','api'],['dashboard','--json'],['dashboard','--json']])
+  assert.deepEqual(calls,[['project','remove','--expected-root',project.root,'--','api'],['dashboard','--json'],['dashboard','--json']])
+})
+
+test('Edit alias preselects the current name, saves once and keeps the same project filter', async t => {
+  const before = exec
+  t.after(() => { exec = before })
+  const api = {alias:'api',root:'/repos/layanan',kind:'git'}
+  const notes = {alias:'notes',root:'/docs/My Notes',kind:'folder'}
+  for (const [tab, target, filter] of [['Board',api,'api'], ['History',notes,'api'], ['Board',notes,'']]) {
+    const projects = [api,notes]
+    const renamed = {...target,alias:'new.name-2'}
+    const {view,render} = await createPanel(tab,{projects,workers:[],tasks:[]})
+    view.search = TextareaState.new({value:'Gemma'})
+    view.project = filter
+    view.limit = 80
+    let pending, range
+    view.projectAlias.set_selected_range = value => {range=value}
+    const calls = []
+    const cx = {notify(){},spawn(fn){pending=fn(cx)}}
+    exec = async (_,args) => {
+      calls.push(args)
+      const updated = projects.map(p=>p===target?renamed:p)
+      return {code:0,stdout:JSON.stringify(args[0]==='dashboard'
+        ? {...JSON.parse(panel(3)),projects:updated,workers:[],tasks:[]} : renamed)}
+    }
+    function click(id) {assert.ok(clicks.has(id),id); clicks.get(id)(null,cx); render()}
+    function type(value) {view.projectAlias.set_value(value); render()}
+    render()
+    click('projects')
+    assert.ok(labels.includes('Edit alias proyek '+target.alias))
+    click('edit-project-'+target.alias)
+    assert.equal(view.projectAlias.value(),target.alias)
+    assert.deepEqual(range,{start:0,end:target.alias.length})
+    assert.ok(texts.includes(target.root) && labels.includes('Alias baru'))
+    assert.ok(!clicks.has('save-alias') && !texts.some(s=>s.includes('sudah dipakai')))
+    for (const invalid of ['', 'a b', 'a'.repeat(81), 'api', 'notes']) {
+      type(invalid)
+      assert.ok(!clicks.has('save-alias'))
+    }
+    type(renamed.alias)
+    const stale = clicks.get('save-alias')
+    click('cancel-edit-project')
+    click('edit-project-'+target.alias)
+    assert.equal(view.projectAlias.value(),target.alias)
+    type(renamed.alias)
+    stale(null,cx)
+    assert.deepEqual(calls,[])
+    const save = clicks.get('save-alias')
+    click('save-alias')
+    assert.ok(texts.includes('Menyimpan…') && !clicks.has('cancel-edit-project'))
+    save(null,cx)
+    await pending
+    render()
+    assert.deepEqual(calls,[['project','rename','--expected-root',target.root,'--',target.alias,renamed.alias],['dashboard','--json']])
+    assert.ok(view.picking && !view.projectForm && clicks.has('edit-project-'+renamed.alias))
+    assert.ok(texts.includes('Alias '+target.alias+' diubah menjadi '+renamed.alias+'.'))
+    assert.equal(view.project,filter===target.alias?renamed.alias:filter)
+    assert.equal(view.limit,80)
+    assert.equal(view.search.value(),'Gemma')
+    assert.equal(view.tab,tab)
+  }
+})
+
+test('Edit alias rechecks tasks, sessions, folder, input and collisions before sending', async () => {
+  const project = {alias:'api',root:'/repos/api',kind:'git'}
+  const {view,render} = await createPanel('Board',{projects:[project],tasks:[],workers:[]})
+  view.picking = true
+  const cx = {notify(){},spawn:assert.fail}
+  render()
+  clicks.get('edit-project-api')(null,cx)
+  view.projectAlias.set_value('svc')
+  render()
+  const save = clicks.get('save-alias')
+  view.projectAlias.set_value('other')
+  save(null,cx)
+  view.projectAlias.set_value('svc')
+  for (const change of [{tasks:[{project:'api',state:'review'}]},
+    {workers:[{project:'api'}]},{coordinator:{root:project.root}},
+    {projects:[{...project,root:'/other'}]},{projects:[project,{alias:'svc',root:'/svc',kind:'git'}]}]) {
+    Object.assign(view.data,{projects:[project],tasks:[],workers:[],coordinator:null},change)
+    render()
+    assert.ok(!clicks.has('save-alias'))
+    save(null,cx)
+  }
+})
+
+test('A failed alias edit keeps the input and a conflicting refresh never claims success', async t => {
+  const before = exec
+  t.after(() => { exec = before })
+  const project = {alias:'api',root:'/repos/api',kind:'git'}
+  const {view,render} = await createPanel('Board',{projects:[project]})
+  view.picking = true
+  view.project = 'api'
+  let pending, refused = true
+  const cx = {notify(){},spawn(fn){pending=fn(cx)}}
+  exec = async (_,args) => {
+    const renamed = {...project,alias:'svc'}
+    if (args[0]==='project') return refused ? {code:1,stderr:'Alias sudah dipakai'} : {code:0,stdout:JSON.stringify(renamed)}
+    const projects = refused ? [project] : [{...renamed,root:'/other'}]
+    return {code:0,stdout:JSON.stringify({...JSON.parse(panel(refused?3:4)),projects})}
+  }
+  render()
+  clicks.get('edit-project-api')(null,cx)
+  view.projectAlias.set_value('svc')
+  render()
+  clicks.get('save-alias')(null,cx)
+  await pending
+  render()
+  assert.equal(view.project,'api')
+  assert.equal(view.projectAlias.value(),'svc')
+  assert.ok(texts.includes('Alias sudah dipakai') && view.projectForm)
+  refused = false
+  clicks.get('save-alias')(null,cx)
+  await pending
+  render()
+  assert.equal(view.project,'')
+  assert.ok(!view.projectForm && texts.some(s=>s.includes('Daftar proyek berubah')))
+  assert.ok(!texts.some(s=>s.includes('diubah menjadi')))
 })

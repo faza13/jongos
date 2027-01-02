@@ -4,6 +4,8 @@
 
 Di Herdr, pilih [**Ork → Board → Semua proyek → Tambah proyek**](panduan-penggunaan.md#menambahkan-proyek-di-herdr). Pemilihan hanya memeriksa lokasi dan jenis folder. **Simpan proyek** memeriksa ulang lokasi dan jenisnya, lalu mendaftarkan alias tanpa membuat tugas atau menyalin isi folder.
 
+[Edit alias](panduan-penggunaan.md#mengubah-alias-proyek) atau `ork project rename api backend` mengubah nama yang dipakai Ork. Folder, salinan kerja, cabang Git dan isi file tetap di tempatnya. Titik pemulihan yang sudah ada mengikuti alias baru. Buka ulang pratinjau sebelum menerapkan atau memulihkan perubahan. Referensi alat seperti `api:cek@1` menjadi `backend:cek@1` dengan revisi yang sama.
+
 [Hapus proyek](panduan-penggunaan.md#menghapus-proyek-dari-daftar) menonaktifkan alias. Ork mempertahankan folder sumber, salinan kerja, konfigurasi dan riwayat. Untuk mengosongkan ruang, periksa [pembersihan salinan](cleanup.md).
 
 Semua alias menerima tugas analisis dan perubahan. Daftarkan dengan `ork project add ALIAS PATH`, tambahkan `--no-git` untuk folder biasa. Proyek lama langsung tersedia. Flag lama `--mode write` masih diterima untuk kompatibilitas skrip. Flag pendaftaran `--mode read` ditolak agar skrip lama yang mengharapkan pembatasan baca berhenti dengan jelas.

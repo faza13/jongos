@@ -486,6 +486,19 @@ class Diff(Base):
             self.tid = tasks[1]["id"]
             self.assertEqual(self.diff()["decision"], "applied")
 
+    def test_restore_checkpoint_after_project_rename(self):
+        for alias in ("api", "notes"):
+            path = Path(self.s.project(alias)["root"]) / "states.json"
+            original = path.read_bytes()
+            self.diff("--apply", self.reviewed(alias))
+            self.s.sql("UPDATE sessions SET active=0 WHERE task_id=?", (self.tid,))
+            self.s.rename_project(alias, alias + "-new")
+            self.assertEqual(path.read_text(), "hasil\n")
+            plan = self.diff("--rollback")
+            self.assertEqual(plan["project"], alias + "-new")
+            self.diff("--restore", plan["fingerprint"])
+            self.assertEqual(path.read_bytes(), original)
+
     def test_checkpoint_group_round_trip_and_drift(self):
         for alias in ("notes", "api"):
             root = Path(self.s.project(alias)["root"])

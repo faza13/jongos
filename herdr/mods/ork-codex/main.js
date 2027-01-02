@@ -11,7 +11,7 @@ import { row, col, line, mono, monoLine, agentLine, body, card, accentCard, icon
 
 import { automationFields, handoffView } from "./automation.js";
 import { modelHistory, modelSettings, launchSummary, providerTag } from "./providers.js";
-import { addProjectButton, closeProjectForm, projectFormView, reconcileProjectRemoval, removeProjectButton } from "./projects.js";
+import { addProjectButton, closeProjectForm, projectActions, projectFormView, reconcileProjectForm } from "./projects.js";
 import { openNotes, notesView } from "./memory.js";
 import { openWorkflow, workflowFields, workflowView } from "./workflow.js";
 import { diffView, reviewView } from "./changes.js";
@@ -290,11 +290,11 @@ export default class OrkCodex extends View {
             // Also pick up changes between the first dashboard read and watch registration.
             this.again = true;
           }
+          reconcileProjectForm(this);
           if (this.project && !this.data.projects.some(p => p.alias === this.project)) {
             this.project = "";
             this.limit = 40;
           }
-          reconcileProjectRemoval(this);
           if (!this.explorer) reconcileThreads(this);
           if (this.tab === "Inbox") reconcileMail(this);
           if (this.upgrade !== this.data.coordinator?.refresh_target) this.upgrade = null;
@@ -573,7 +573,7 @@ export default class OrkCodex extends View {
             .child(line(p.kind === "folder" ? "Folder" : "Git", t.muted, 11))
             .when(p.alias === this.project, el => el.child(icon("check", t.done))))
           .child(line(p.root, t.muted, 11)).tooltip(String(p.root)))
-        .when(!this.overlay, el => el.child(removeProjectButton(this, t, p)))))
+        .when(!this.overlay, el => el.child(projectActions(this, t, p)))))
       .when(!this.overlay, el => el.child(body("Explorer menampilkan proyek yang punya worker. Semua proyek terdaftar bisa dipilih di sini.", t.muted)));
   }
 
