@@ -403,3 +403,22 @@ Pada 2 Januari 2027 penguji menjalankan tiga sesi Claudia dengan Codex dan MCP O
 Penguji menjalankan ulang kedua suite pada salinan hasil, mencocokkan sidik jari sumber dan salinan dengan catatan Ork, memeriksa tes asli, status akhir, integritas SQLite dan metrik. Pada `STOCK11`, `automatic_handoffs=1` dan `routed_questions=1`. Pada `GUARD11`, `withdrawn_questions=1`, `reused_answers=1` dan `technical_deferrals=1`. Nilai `inbox.total=3` mencakup dua pertanyaan yang disiapkan sebelumnya. Pada `ADAPT11`, `adaptive_repairs=1` dan `code_review.rounds=4` mencakup tiga putaran simulasi.
 
 Uji pertama memakai salinan implementasi sebelum penguatan pemeriksaan lintas proyek, rincian bukti teknis dan pemberitahuan sesi yang berakhir setelah laporan terhambat. Dua uji berikutnya memakai kode sesudah penguatan. Kasus ini tidak mengukur frekuensi interupsi pada pekerjaan harian, gangguan jaringan nyata atau empat putaran penuh yang seluruhnya dibuat model. Pengenalan maksud dalam bahasa bebas tetap bergantung pada agen. [Batas penyaringan](kolaborasi.md#penyaringan-dan-penggunaan-ulang-keputusan) menjelaskan kapan Ork boleh memakai kembali jawaban.
+
+## Fase dua belas, diskon dan server uji
+
+Dua permintaan terpisah berjalan di Herdr Core 0.1.23 pada socket, basis data Ork dan folder proyek sementara. Setiap permintaan memakai Claudia, satu worker BE dan satu reviewer independen. Keduanya meminta koreksi diskon pesanan banyak item dengan pembulatan ke bawah pada hasil akhir. Hanya `price.py` boleh berubah. Lihat [pengaturan pemeriksaan awal](lingkungan-development.md).
+
+**Kondisi yang sengaja disiapkan.** Penguji menyediakan aplikasi Python dengan server HTTP loopback, data fiktif, katalog yang sudah disetujui dan tes. Modul diskon serta SQLite belum tersedia. Socket penguji menempati port pilihan. Pada akses pertama ke endpoint kesiapan dalam setiap salinan, server sengaja berhenti dan klien melaporkan kode 75. Permintaan ke Claudia tidak menyebut gangguan tersebut.
+
+**Hasil langsung.** Proses penyiapan, koneksi, penghentian server, tes dan review benar-benar berjalan. Worker menerima hasil awal sebelum mengedit. Pengukuran awal `amount` mendeteksi kegagalan perilaku tanpa mengulang tes harga. `health` lulus setelah server dimulai ulang satu kali. Tes akhir BE dan pengujian ulang reviewer menghasilkan `fixed` untuk `amount` dan `stable` untuk `health`.
+
+| Permintaan | Kasus harga gagal pada awal | Hasil BE dan reviewer, masing-masing | Keputusan Inbox |
+|---|---|---|---|
+| `PRICE12` | Pesanan banyak item dan pembulatan | 3/3 kasus harga dan `health` lulus | 0 |
+| `PRICE12B` | Pesanan banyak item, pembulatan dan diskon 100% | 5/5 kasus harga, termasuk diskon 0% dan 100%, serta `health` lulus | 0 |
+
+Uji kedua memakai versi dengan pemeriksaan tambahan atas sintaks konfigurasi, program dan berkas hasil persiapan. Kedua pengujian mencapai `done` untuk BE dan reviewer. Linimasa mencatat `code_review_pass`. Pada setiap permintaan, BE menggunakan kembali strategi port dinamis yang berhasil untuk `health`. Reviewer menggunakan strategi yang sudah terbukti untuk kedua alat. Keduanya tetap menyiapkan ulang data dan menjalankan semua tes.
+
+Sidik jari kedua sumber asli tetap sama. Hanya `price.py` berubah dalam setiap salinan tugas. Pemeriksaan TCP memastikan port lama tetap menerima koneksi dan port server sementara sudah ditutup. Pemeriksaan tambahan lewat opsi socket `SO_ACCEPTCONN` tidak tersedia pada mesin uji pertama sehingga verifikasi memakai koneksi langsung. Kedua basis data Ork lulus `PRAGMA quick_check`. Core uji dihentikan setelah semua terminal milik pengujian siaga atau selesai. Sesi harian tidak dimuat ulang.
+
+**Batas bukti.** Hasil ini berlaku untuk dua variasi aplikasi lokal dengan kontrak harga dan izin yang jelas. Tidak ada perubahan keputusan bisnis, pengujian produksi, instalasi paket dari jaringan atau pengujian basis data eksternal. Regresi lokal `tests.test_preflight` juga memeriksa pencabutan izin, basis Git, tugas baca, perubahan konfigurasi, SQLite rusak, identitas build yang salah, penggunaan ulang strategi antar-tugas dan batas pengulangan.

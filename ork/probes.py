@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from . import folders, worktrees
+from . import dev_environment, folders, worktrees
 from .common import need
 from .probe_files import (
     MAX_LOG,
@@ -35,7 +35,7 @@ __all__ = [
 def execute(s, task, root, item, result):
     kind = item["kind"]
     if kind == "command":
-        return command(root, item, store=s, run_id=result["run_id"])
+        return dev_environment.execute(s, root, item, result)
     if kind == "architecture":
         from . import quality
 

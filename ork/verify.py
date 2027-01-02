@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from . import browser as browser_engine
-from . import catalog_data, evidence, probes, testplan
+from . import catalog_data, evidence, preflight, probes, testplan
 from .common import clean, encode, need, now, slug, uid, unique_keys
 from .evidence import (
     INVALID,
@@ -100,6 +100,8 @@ def assignment(s, task):
     peer = testplan.qa_worker(s, owner)
     if peer:
         selected.update(qa_task_id=peer["qa_id"], owner=owner)
+    if baseline := preflight.read(s, owner):
+        selected["preflight"] = baseline
     return selected
 
 
@@ -247,6 +249,7 @@ def _finish(s, record, started):
             )
         if s.sql("DELETE FROM metadata WHERE key=?", ("cancel:" + record["run_id"],)).rowcount:
             record.update(state="CANCELLED", cause="cancelled", actual="Dibatalkan pengguna.")
+        preflight.compare(s, record)
         duration = round((time.monotonic() - started) * 1000) if started is not None else None
         record.update(finished_at=now(), duration_ms=duration)
         if not record.get("cases"):
@@ -469,6 +472,7 @@ def status(s, task_id, compare=None):
     task = s.task(link["owner"] if link else _review_owner(s, task_id))
     tid = task["id"]
     result = summary(s, task)
+    result["preflight"] = preflight.read(s, tid)
     if not result["input"] and task["mode"] == "write" and task["attempt_id"] and plan(s, tid):
         try:
             result["input"] = _input(s, task, plan(s, tid))

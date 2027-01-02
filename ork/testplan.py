@@ -176,7 +176,7 @@ def public(selected):
     return {
         **selected,
         "scenarios": [
-            {k: v for k, v in item.items() if k not in ("argv", "plan", "rules")}
+            {k: v for k, v in item.items() if k not in ("argv", "plan", "rules", "preflight")}
             for item in selected["scenarios"]
         ],
     }

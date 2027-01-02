@@ -5,6 +5,7 @@ from pathlib import Path
 
 from . import (
     behavior,
+    dev_environment,
     discovery,
     e2e_discovery,
     e2e_plan,
@@ -76,6 +77,7 @@ def _validate(tool):
             "case",
             "integration",
             "behavior",
+            "preflight",
             "e2e",
         },
         "Periksa kolom alat pada ork catalog draft.",
@@ -106,6 +108,8 @@ def _validate(tool):
         "required dan simulation harus boolean.",
     )
     need(type(tool.get("integration", False)) is bool, "integration harus boolean.")
+    if "preflight" in tool:
+        dev_environment.validate(tool)
     if "e2e" in tool:
         need(tool.get("integration"), "e2e hanya tersedia untuk tes gabungan.")
         e2e_plan.validate(tool["e2e"])

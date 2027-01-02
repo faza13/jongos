@@ -122,6 +122,10 @@ class Agent:
                     announce_receipts(self.s, self.sid)
                 else:
                     self.s.change(t["id"], "running", "Worker menerima tugas")
+        if t["mode"] == "write" and revision == 1:
+            from . import preflight
+
+            return {"ack": revision, "preflight": preflight.start(self.s, t, a)}
         return {"ack": revision}
 
     def progress(self, phase, summary, files=None, checks=None):

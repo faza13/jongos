@@ -138,6 +138,8 @@ Ikon **↻** dengan keterangan **Segarkan** membaca ulang data lokal. Untuk meng
 
 Gunakan `ork catalog scan ALIAS` untuk menemukan petunjuk pengujian. Katalog mengusulkan `pnpm run <skrip>` untuk skrip yang dikenali di `package.json`. Setelah [menyetujui alat proyek](docs/katalog-proyek.md), jalankan `ork verify preview ALIAS --job FE --path src/form.js`. Sesuaikan alias, peran dan file. Periksa kriteria wajib sebelum membuat tugas.
 
+Saat worker menerima tugas tulis, [pemeriksaan awal](docs/lingkungan-development.md) menjalankan perintah langsung wajib yang sesuai di salinan sementara. Gunakan `"preflight": false` pada alat yang tidak boleh diulang. Ork dapat menyiapkan dependensi, SQLite dan server uji sesuai izin katalog. Bandingkan `preflight` dengan `runs[].baseline_comparison` pada hasil akhir.
+
 Di **Board → Detail tugas → Riwayat verifikasi**, pilih dua percobaan untuk membandingkan hasil. `ork verify status TASK` menunjukkan [bukti, penghambat dan cara menguji ulang](docs/verifikasi-tugas.md). Perubahan isi, arahan atau worker dapat membuat hasil lama usang.
 
 Jika semua hasil pengujian dan QA cocok 100% dengan kriteria tahap ini dan buktinya lengkap, worker langsung melapor dan Claudia melanjutkan review tanpa [meminta persetujuan cek ulang di Inbox](docs/panduan-penggunaan.md#menentukan-dan-mengulang-tes). Untuk beberapa tugas tulis, pengguna dapat [mendelegasikan konfirmasi tes gabungan kepada Claudia dan reviewer](docs/tes-gabungan.md#konfirmasi-otomatis-dengan-reviewer).

@@ -463,6 +463,12 @@ Jika satu gambar belum diperiksa, agen melengkapi bukti dalam cakupan tugas. Jik
 3. Pada **Board → Detail tugas → Riwayat verifikasi**, pilih dua percobaan. Bandingkan harapan, hasil aktual dan jumlah kasus. Jalankan `ork verify status TASK` dengan ID tugas untuk melihat `blockers` dan `retry`. Ulangi tes jika isi berubah. Catatan manual tidak meluluskan cek otomatis wajib.
 4. Untuk satu tugas tulis, perintah `ork verify allow TASK 1` mengizinkan satu putaran perbaikan. Batas awal nol. Setelah lulus, selesaikan review seperti biasa.
 
+### Memeriksa kondisi awal
+
+Misalnya kamu meminta Claudia memperbaiki diskon di `price.py`. Pada `ack` pertama tugas tulis, Ork memeriksa runtime dan menjalankan perintah langsung wajib yang cocok dari katalog pada salinan awal. Gunakan [pengaturan lingkungan](lingkungan-development.md) untuk mengizinkan persiapan data uji atau server lokal. Untuk alat yang tidak boleh berjalan tambahan, tetapkan `"preflight": false` di katalog.
+
+Buka `ork verify status TASK` dengan ID tugas. Bila `preflight.scenarios.amount.state` semula `FAIL` dan percobaan akhir `PASS`, periksa `runs[].baseline_comparison` bernilai `fixed`. Lihat `environment.actions` untuk alasan pemulihan dan `blockers` untuk syarat yang tersisa. Hasil awal tidak menggantikan tes akhir.
+
 ### Tes Python pada tugas baca
 
 Worker `read` yang diluncurkan oleh Ork terbaru mewariskan

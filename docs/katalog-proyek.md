@@ -56,6 +56,10 @@ Gunakan maksimal 64 alat dengan ID unik, `expected`, boolean `required` dan lari
 
 Pilih perintah dan proyek tepercaya. Kode pada salinan uji dapat mengakses akun dan jaringan lokal. Periksa skrip dan data fiktif sebelum menyetujui. Teks tiket, draf dan peta tidak menjadi perintah tepercaya.
 
+## Persiapan tes per tugas
+
+Perintah langsung wajib yang sesuai dengan tugas tulis juga dijalankan saat pemeriksaan awal. Tinjau alat lama yang mahal atau memiliki efek samping dan gunakan `"preflight": false` untuk melewati eksekusi awal. Hanya alat langsung wajib per tugas yang menerima kolom ini. Lihat [contoh katalog dengan SQLite dan server sementara](lingkungan-development.md#mengizinkan-pemulihan-untuk-satu-alat).
+
 ## Izin tes gabungan
 
 Setujui satu perintah khusus per alias dengan `"integration": true` dan `"required": true`. Alat ini hanya berjalan pada salinan gabungan. Jangan gunakan `jobs`, `paths`, `case` atau `simulation: true`. Tes biasa tetap berlaku per tugas. Pastikan perintah menyediakan dependensi yang diperlukan dan mengembalikan kode keluar bukan nol jika gagal.

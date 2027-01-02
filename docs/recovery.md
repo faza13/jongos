@@ -20,6 +20,12 @@ Jika hasil **Hapus proyek** belum jelas, klik **Segarkan** lalu periksa `ork pro
 
 Untuk mengaktifkan kembali `latihan`, buka [Tambah proyek](panduan-penggunaan.md#menambahkan-proyek-di-herdr), pilih folder asal dan pertahankan alias lama yang disarankan. Pastikan jenisnya sama, lalu klik **Simpan proyek**. Periksa hasilnya dengan `ork project info latihan`. Alias dan folder lama tetap terikat sehingga keduanya tidak bisa dipasangkan dengan proyek lain.
 
+## Saat pemeriksaan awal gagal
+
+Baca `ork verify status TASK` lalu periksa `preflight.scenarios` dan `runs[].environment`. Saat `port_busy`, Ork sudah memilih port pengganti. `restart_after_exit_75` mencatat keputusan memulai ulang server. Lihat `attempts` untuk memastikan hasilnya. Jangan mematikan proses pemilik port lama.
+
+Jika `prepare_state` gagal, periksa skrip [persiapan yang disetujui](lingkungan-development.md#mengizinkan-pemulihan-untuk-satu-alat), program dan data uji. Untuk SQLite rusak, hentikan pemulihan otomatis dan periksa sumber data fiktif. Jangan mengubah data nyata atau mematikan validasi sertifikat. Jika pemeriksaan awal terputus, pertahankan batas bukti `unmeasured` dan uji hasil akhir dengan `ork verify run TASK SCENARIO`. Revisi katalog baru memerlukan rencana tugas yang sesuai.
+
 ## Memulihkan tes yang terputus
 
 1. Baca `ork verify status TASK` dan cari `run_id` yang masih `RUNNING`. Periksa terminal yang menjalankan tes.

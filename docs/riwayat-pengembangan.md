@@ -6,6 +6,14 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Fase 12, pemeriksaan awal dan pemulihan lingkungan
+
+- Claudia kini bisa [membandingkan kegagalan sebelum dan sesudah perubahan](panduan-penggunaan.md#memeriksa-kondisi-awal). Tes awal berjalan sekali untuk tugas tulis dengan perintah langsung wajib yang cocok. `preflight: false` pada alat melewati eksekusi tambahan. Hasil awal tidak meluluskan tugas.
+- [Katalog](lingkungan-development.md) mengatur pemeriksaan konfigurasi, dependensi dan SQLite lokal serta persiapan per salinan. Server sementara dapat menghindari port sibuk dan pulih satu kali setelah putus terverifikasi. Ork mengingat strategi port yang berhasil dan memeriksa ulang kecocokan lingkungan.
+- Lihat [uji langsung di Herdr](evaluasi-otonomi.md#fase-dua-belas-diskon-dan-server-uji). Untuk menguji ulang dengan Git, folder biasa, server loopback dan data fiktif, jalankan `python3.12 -B -m unittest tests.test_preflight tests.test_catalog tests.test_structure`.
+
+Hasil lokal mencakup 874 tes Python yang lulus setelah pengujian ulang per modul, termasuk 18 tes pemeriksaan awal. Tiga modul terkait pembaruan sesi mendeteksi perubahan kode saat rangkaian pertama masih berjalan. Seluruh 57 tes ketiga modul lulus setelah kode stabil. Sebanyak 115 tes panel Node juga lulus.
+
 ### Fase 11, keputusan dan pemulihan Claudia
 
 - Agar pertanyaan metode teknis tidak menyela pekerjaan, [Ork menyaring permintaan keputusan](kolaborasi.md#penyaringan-dan-penggunaan-ulang-keputusan), meneruskan konsultasi worker ke Claudia dan mengenali pilihan terkonfirmasi dalam cakupan yang sama. Claudia dapat menarik klarifikasi usang yang belum ditanggapi setelah tugas terkait berakhir. Tabel tambahan `decision_bindings` menyimpan kunci dan kaitan tugas. Riwayat lama tetap tersedia.

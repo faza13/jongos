@@ -60,6 +60,7 @@ def read(s, request_id, after=0, *, latest=None):
             "semantic_uncertain",
             "semantic_clear",
             "behavior_check",
+            "preflight",
         ):
             row["detail"] = detail
         row.update(

@@ -62,6 +62,10 @@ Claudia dapat menggunakan MCP `preview_tests` lalu `create_task` dengan `scenari
 
 Untuk tugas baca, tugas lama dan perubahan tanpa skenario yang cocok, periksa `limitation`. Tinjau bukti dari laporan worker. Ork tidak menganggap laporan tersebut sebagai eksekusi terukur. Untuk tugas tulis baru, isi saat laporan diserahkan juga harus cocok saat review.
 
+## Bukti sebelum perubahan
+
+Pada `ack` pertama tugas tulis, periksa [pengukuran awal dan cara membacanya](lingkungan-development.md#membaca-hasil) di `preflight`. Bandingkan dengan `runs[].baseline_comparison` pada `ork verify status TASK`. Penyiapan otomatis dan satu kali pengulangan setelah server terputus tidak mengubah jatah perbaikan kode. Hanya hasil akhir yang masih berlaku dapat memenuhi kriteria wajib.
+
 ## Menguji dan membaca hasil
 
 Setelah worker membaca `assignment.verification` dan memanggil `ack` untuk arahan terbaru, ia dapat memanggil `run_scenario` dengan `scenario_id`. Pengguna dan reviewer dapat mengulang dari terminal kontrol. Ganti `TASK` dan `RUN` dengan ID sebenarnya.
@@ -78,7 +82,7 @@ ork verify cancel RUN
 3. Cocokkan `task_id`, `attempt_id`, revisi arahan `revision`, `base_sha`, `content_hash`, `plan_hash`, `scenario_id` dan `run_id`. Periksa `duration_ms`, `exit_code`, `cases`, `counts` dan `cause`. Nilai `mode` membedakan `simulation`, `direct` dan `manual`. Kasus bernama memerlukan satu hasil TAP atau `unittest -v` yang cocok dan lulus. Rangkaian `unittest` tanpa `case` dan perintah umum tanpa format kasus dihitung sebagai satu cek. Pada `unittest`, nol tes atau kasus dilewati tidak meluluskan cek.
 4. Untuk membatalkan, gunakan `cancel` selama tes atau Ctrl+C di terminal pelaksana. Tunggu hasil akhir. Bila proses Ork terputus dan status tertinggal di `RUNNING`, [batalkan eksekusi yang tertinggal](recovery.md#memulihkan-tes-yang-terputus) sebelum mengulang. Eksekusi perintah dan lab memeriksa permintaan pembatalan saat berjalan. Pemeriksaan lain dapat menyelesaikan operasi aktif lebih dahulu. Perintah `run` dan `manual` keluar dengan kode 0 untuk `PASS`, 2 untuk hasil lainnya dan 1 untuk kesalahan permintaan.
 
-Perintah berjalan tanpa ekspansi shell di salinan sementara tanpa metadata Git. Siapkan dependensi di luar checkout. Setelah tes, Ork membuang salinan sementara dan menyimpan JSON beserta cuplikan keluaran di lokasi privat `$ORK_HOME`. Laporan memuat hingga 4.096 karakter log dan 100 rincian kasus TAP. Angka total mencakup semua kasus yang terbaca. Keluaran TAP atau `unittest` di atas 1 MiB tidak dapat membuktikan kelulusan. Pola kredensial yang dikenali disamarkan. Gunakan hanya data fiktif karena gambar dan keluaran yang tidak dikenali dapat memuat data layar. Laporan dan bukti tetap tersedia setelah sesi dilepas.
+Perintah berjalan tanpa ekspansi shell di salinan sementara tanpa metadata Git. Siapkan dependensi di luar checkout atau gunakan [persiapan yang disetujui di katalog](lingkungan-development.md#mengizinkan-pemulihan-untuk-satu-alat). Setelah tes, Ork membuang salinan sementara dan menyimpan JSON beserta cuplikan keluaran di lokasi privat `$ORK_HOME`. Laporan memuat hingga 4.096 karakter log dan 100 rincian kasus TAP. Angka total mencakup semua kasus yang terbaca. Keluaran TAP atau `unittest` di atas 1 MiB tidak dapat membuktikan kelulusan. Pola kredensial yang dikenali disamarkan. Gunakan hanya data fiktif karena gambar dan keluaran yang tidak dikenali dapat memuat data layar. Laporan dan bukti tetap tersedia setelah sesi dilepas.
 
 ## Memeriksa QA dengan hasil prasyarat
 
