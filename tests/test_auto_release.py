@@ -78,6 +78,90 @@ class AutoRelease(Base):
         self.pool[args[0]]["state"] = "finished"
         return {}
 
+    def test_cancel_during_launch(self):
+        limits.configure(self.s, {"max_workers": 1})
+        tid = self.task()["id"]
+        a = self.s.reserve(tid, 1)
+        rev = self.s.task(tid)["revision"]
+
+        def delayed(s, attempt):
+            result = jobs.cancel(s, tid, rev)
+            self.assertEqual(result["state"], "cancelled")
+            self.assertTrue(result["stop_pending"])
+            self.assertEqual(limits.current(s)["available_workers"], 0)
+            self.connect(attempt["id"])
+            return s.binding(attempt["id"])
+
+        self.launch.side_effect = delayed
+        hc.launch_worker(self.s, a)
+        self.assertEqual(self.killed, ["t2"])
+        self.assertEqual(limits.current(self.s)["available_workers"], 1)
+        self.assertEqual(jobs.cancel(self.s, tid, rev + 1)["revision"], rev + 1)
+        with self.assertRaises(ValueError):
+            jobs.cancel(self.s, tid, rev)
+        self.s.reserve(self.task("next")["id"], 1)
+
+    def test_cancel_waits_for_confirmed_exit_before_draining(self):
+        limits.configure(self.s, {"max_workers": 1})
+        tid = self.task()["id"]
+        sid = self.s.reserve(tid, 1)["id"]
+        data = self.connect(sid)
+        other = self.task("next")["id"]
+        scheduler.schedule(self.s, other, 1)
+        kills = []
+
+        def delayed(cmd, *args):
+            if cmd == "kill":
+                kills.append(args)
+                return {}
+            return self.core(cmd, *args)
+
+        with patch("ork.hc.call", side_effect=delayed):
+            rev = self.s.task(tid)["revision"]
+            self.assertTrue(jobs.cancel(self.s, tid, rev)["stop_pending"])
+            self.assertTrue(jobs.cancel(self.s, tid, rev + 1)["stop_pending"])
+            self.assertEqual(kills, [("t2",)])
+            self.assertEqual(self.s.task(other)["state"], "queued")
+            data["state"] = "finished"
+            hc.recover(self.s, True)
+            self.assertEqual(self.s.task(other)["state"], "starting")
+            self.assertFalse(jobs.cancel(self.s, tid, rev + 1)["stop_pending"])
+            self.assertFalse(hc.pending_cancel(self.s, sid))
+            self.assertEqual(limits.current(self.s)["active_workers"], 1)
+
+    def test_cancel_recover_after_core_outage(self):
+        tid = self.task()["id"]
+        a = self.s.reserve(tid, 1)
+        data = self.connect(a["id"])
+        data["status"]["state"] = "working"
+        with patch("ork.hc.call", side_effect=OSError("offline")):
+            jobs.cancel(self.s, tid, self.s.task(tid)["revision"])
+        self.assertEqual(limits.current(self.s)["active_workers"], 1)
+        interrupts = []
+
+        def core(cmd, *args):
+            if cmd == "interrupt":
+                interrupts.append(args)
+                return {}
+            return self.core(cmd, *args)
+
+        with patch("ork.hc.call", side_effect=core):
+            hc.recover(self.s, False)
+            self.assertFalse(interrupts)
+            data["pid"] += 1
+            hc.recover(self.s, True)
+            self.assertFalse(interrupts)
+            data["pid"] -= 1
+            hc.recover(self.s, True)
+            hc.recover(self.s, True)
+            self.assertEqual(interrupts, [("t2",)])
+            self.assertEqual(limits.current(self.s)["active_workers"], 1)
+            data["status"]["state"] = "idle"
+            hc.recover(self.s, True)
+            hc.recover(self.s, True)
+            self.assertEqual(self.killed, ["t2"])
+            self.assertEqual(limits.current(self.s)["active_workers"], 0)
+
     def tick(self):
         mcp.resume_queue(self.s, self.lead)
 

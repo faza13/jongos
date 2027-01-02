@@ -433,6 +433,7 @@ def dispatch(s, task_id, revision, paths=None):
 
 def launch_worker(s, a):
     result = launch(s, a)
+    stop_cancelled(s, a["id"])
     return {
         "attempt_id": a["id"],
         "task_id": a["task_id"],
@@ -585,6 +586,55 @@ def release_automatic(s, candidate):
         )
 
 
+def pending_cancel(s, sid):
+    return s.one(
+        """SELECT m.value FROM sessions a JOIN tasks t ON t.id=a.task_id AND t.attempt_id=a.id
+           JOIN metadata m ON m.key='cancel_worker:'||a.id
+           WHERE a.active AND a.id=? AND t.state='cancelled'""",
+        sid,
+        optional=True,
+    )
+
+
+def stop_cancelled(s, sid, *, drain=True):
+    """Resume the exact stop request after launch, a repeated cancel, or Core recovery."""
+    if not pending_cancel(s, sid):
+        return None
+    try:
+        with worker_lock(s):
+            request = pending_cancel(s, sid)
+            if not request or pending_refresh(s, sid):
+                return "cancel_pending"
+            session = s.binding(sid)
+            address = session["terminal"]
+            if not address:
+                return "cancel_pending"
+            data = call("get", address)
+            if same_terminal(s, session, data) and data.get("state") == "finished":
+                if not retire(s, session):
+                    return "cancel_pending"
+            elif not verified(s, session, data) or request["value"] == "closing":
+                return "cancel_pending"
+            elif data["status"].get("state") == "working":
+                target = release_target(session) + "/" + str(data.get("turn"))
+                if request["value"] != target:
+                    call("interrupt", address)
+                    s.sql(
+                        "UPDATE metadata SET value=? WHERE key=?", (target, "cancel_worker:" + sid)
+                    )
+                return "cancel_pending"
+            elif idle_turn(data):
+                _close(s, session, cancel=True, expected_turn=data["turn"], expected_target=None)
+            else:
+                return "cancel_pending"
+    except (ValueError, OSError, subprocess.SubprocessError):
+        # Core may not have acknowledged a command. Keep the slot for reconciliation.
+        return "cancel_pending"
+    if drain:
+        queue_dispatch.drain(s, launch_worker)
+    return "retire"
+
+
 def release(s, sid, cancel=False, *, expected_turn=None, expected_target=None, reason=None):
     a = s.binding(sid)
     with worker_lock(s) if a["task_id"] else nullcontext():
@@ -683,8 +733,10 @@ def _close(
         elif candidate:
             need(release_candidate(s, sid) == candidate, "Tugas atau sesi berubah. Periksa status.")
         call("kill", a["terminal"])
+        if cancel:
+            s.sql("UPDATE metadata SET value='closing' WHERE key=?", ("cancel_worker:" + sid,))
     ended = call("get", a["terminal"])
-    if candidate is not None:
+    if candidate is not None or cancel:
         need(same_terminal(s, a, ended), "Terminal yang ditutup belum terkonfirmasi.")
     need(not ended or ended.get("state") == "finished", "Proses masih aktif")
     retired = retire(s, a, automatic=automatic, reason=reason)
@@ -721,6 +773,7 @@ def retire(s, session, *, missing=False, automatic=False, reason=None):
         # first may close it and change the task, which may since have moved on.
         if not s.sql("UPDATE sessions SET active=0 WHERE id=? AND active", (sid,)).rowcount:
             return False
+        s.sql("DELETE FROM metadata WHERE key=?", ("cancel_worker:" + sid,))
         summary = f"{sid} dilepas otomatis" if automatic else sid
         if reason:
             summary = f"{sid} dilepas Claudia · {reason}"
@@ -860,6 +913,12 @@ def recover(s, apply=False):
             if not retire(s, session):
                 continue
             freed_slot |= bool(tid)
+        elif tid and action in ("attach", "keep") and pending_cancel(s, session["id"]):
+            if apply:
+                action = stop_cancelled(s, session["id"], drain=False) or action
+            else:
+                action = "cancel_pending"
+            freed_slot |= action == "retire"
         elif apply and action == "quarantine" and tid:
             with s.tx():
                 task = s.task(tid)
@@ -1120,12 +1179,26 @@ def forget_missing(s, sid):
 
 
 def retry_read(s, tid, revision):
+    from . import testplan
+
     with s.tx():
         t = s.task(tid)
         need(
-            t["mode"] == "read" and t["state"] == "blocked" and t["revision"] == revision,
-            "Hanya tugas baca terhambat pada revisi ini",
+            t["mode"] == "read" and t["revision"] == revision,
+            "Periksa revisi tugas baca.",
         )
+        if t["state"] == "cancelled":
+            # Earlier versions allowed cancelling the only QA before its first launch.
+            owner = testplan.required_qa_owner(s, tid)
+            need(
+                owner
+                and owner["state"] in ("queued", "running", "starting")
+                and not t["attempt_id"]
+                and not s.one("SELECT 1 FROM sessions WHERE task_id=?", tid, optional=True),
+                "Hanya QA wajib yang belum pernah dimulai dapat dipulihkan setelah dibatalkan.",
+            )
+        else:
+            need(t["state"] == "blocked", "Hanya tugas baca terhambat pada revisi ini")
         need(
             not s.one("SELECT id FROM sessions WHERE active AND task_id=?", tid, optional=True),
             "Sesi lama masih aktif",

@@ -450,6 +450,41 @@ class Verification(Base):
             self.report()
         self.report("BLOCKED")
 
+    def test_required_qa_cannot_be_cancelled_alone(self):
+        testplan.approve(self.s, "folder", [browser_rule("http://127.0.0.1:8000/")])
+        tid = self.task("writer", project="folder", mode="write", paths=["states.json"])["id"]
+        qa = self.task("qa", project="folder", job="QA", depends_on=[tid], qa_for=tid)
+        for state in ("queued", "running"):
+            self.assertEqual(self.s.task(tid)["state"], state)
+            with self.assertRaisesRegex(ValueError, "QA wajib"):
+                jobs.cancel(self.s, qa["id"], qa["revision"])
+            self.assertEqual(self.s.task(qa["id"]), qa)
+            if state == "queued":
+                jobs.Agent(self.s, self.s.reserve(tid, 1)["id"]).ack(1)
+        verify.ready(self.s, tid)
+        self.assertEqual(testplan.qa_worker(self.s, tid)["qa_id"], qa["id"])
+        jobs.cancel(self.s, tid, self.s.task(tid)["revision"])
+        self.assertEqual(jobs.cancel(self.s, qa["id"], qa["revision"])["state"], "cancelled")
+
+    def test_retry_only_never_started_cancelled_required_qa(self):
+        testplan.approve(self.s, "folder", [browser_rule("http://127.0.0.1:8000/")])
+        tid = self.task("writer", project="folder", mode="write", paths=["states.json"])["id"]
+        qa = self.task("qa", project="folder", job="QA", depends_on=[tid], qa_for=tid)["id"]
+        self.s.change(qa, "cancelled", "Data sebelum perbaikan")
+        jobs.Agent(self.s, self.s.reserve(tid, 1)["id"]).ack(1)
+        with self.assertRaises(ValueError):
+            hc.retry_read(self.s, qa, 1)
+        self.assertEqual(hc.retry_read(self.s, qa, 2)["state"], "queued")
+        verify.ready(self.s, tid)
+        self.assertEqual(
+            verify.status(self.s, tid)["criteria"][0]["retry"], f"ork verify run {qa} form.save"
+        )
+        session = self.s.reserve(qa, 3)
+        self.s.change(qa, "cancelled", "QA pernah berjalan")
+        hc.retire(self.s, session)
+        with self.assertRaises(ValueError):
+            hc.retry_read(self.s, qa, self.s.task(qa)["revision"])
+
     def test_real_browser_qa_binding_build_and_result(self):
         try:
             from playwright.sync_api import BrowserContext
@@ -494,6 +529,8 @@ class Verification(Base):
         self.writer.ack(1)
         (Path(self.t["checkout"]) / "states.json").write_text("ok")
         info = verify.ready(self.s, tid)
+        with self.assertRaisesRegex(ValueError, "QA wajib"):
+            jobs.cancel(self.s, peer["id"], 1)
         aid = self.s.reserve(peer["id"], 1)["id"]
         agent = mcp.tools(self.s, aid)
         ref = agent["assignment"][1]()["dependency_results"][0]

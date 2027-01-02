@@ -451,7 +451,7 @@ def _status(s, probes, detail):
             FROM items)
             SELECT source,scope,external_id,title,url,updated_at FROM ranked WHERE n=1
             ORDER BY CASE WHEN source='clickup' THEN CAST(updated_at AS REAL)/1000
-            ELSE unixepoch(updated_at) END DESC,source,url""")
+            ELSE CAST(strftime('%s',updated_at) AS INTEGER) END DESC,source,url""")
     return data
 
 

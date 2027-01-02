@@ -33,6 +33,33 @@ class Recovery(Base):
         with self.assertRaises(ValueError):
             self.s.reserve(self.t["id"], 1)
 
+    def test_cancel_survives_lost_launch_reply_and_reopen(self):
+        from ork import jobs, limits
+        from ork.store import Store
+
+        tid = self.t["id"]
+        result = jobs.cancel(self.s, tid, self.s.task(tid)["revision"])
+        self.assertTrue(result["stop_pending"])
+        reopened = Store(self.home)
+        self.addCleanup(reopened.close)
+        self.data["turn"] = 1
+        self.data["status"]["state"] = "working"
+
+        def core(command, *args):
+            return [self.data] if command == "ls" else self.data
+
+        with patch("ork.hc.call", side_effect=core) as calls:
+            self.assertEqual(recover(reopened, False)[0]["action"], "cancel_pending")
+            self.assertFalse(reopened.binding(self.a["id"])["terminal"])
+            self.assertEqual(recover(reopened, True)[0]["action"], "cancel_pending")
+            self.assertEqual(reopened.binding(self.a["id"])["terminal"], "t99")
+            calls.assert_called_with("interrupt", "t99")
+            self.assertEqual(limits.current(reopened)["active_workers"], 1)
+            self.data["state"] = "finished"
+            self.assertEqual(recover(reopened, True)[0]["action"], "retire")
+            self.assertEqual(limits.current(reopened)["active_workers"], 0)
+            self.assertEqual(reopened.task(tid)["state"], "cancelled")
+
     def test_quarantine_never_sends_to_shell(self):
         from ork.hc import deliver
 

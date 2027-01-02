@@ -31,6 +31,7 @@ def _target(s, a, d, *, current=None):
     if not (
         a["task_id"]
         and a["registered"]
+        and not hc.pending_cancel(s, a["id"])
         and hc.session_provider(s, a) == "codex"
         and hc.verified(s, a, d)
         and d.get("turn")

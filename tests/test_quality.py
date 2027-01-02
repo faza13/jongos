@@ -367,8 +367,10 @@ class LocalTrial(Base):
             verify.require(self.s, self.s.task(ui["task_id"]))
         task = self.s.task(api["task_id"])
         args = argparse.Namespace(cmd="cancel", id=task["id"], revision=task["revision"])
-        with patch("ork.hc.active", side_effect=OSError("offline")), self.assertRaises(OSError):
-            cli.handle(self.s, args)
+        with patch("ork.hc.call", side_effect=OSError("offline")) as core:
+            self.assertTrue(cli.handle(self.s, args)["stop_pending"])
+            core.assert_not_called()  # No terminal has been attached yet.
+        self.assertEqual(limits.current(self.s)["active_workers"], 2)
         self.assertEqual(self.s.task(task["id"])["state"], "cancelled")
         with self.assertRaises(ValueError):
             cli.handle(self.s, args)

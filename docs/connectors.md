@@ -8,6 +8,8 @@ Untuk menyelidiki satu laporan yang kamu pilih, siapkan ID laporan, ID tugas lok
 
 Untuk [pengiriman Git](pengiriman-git.md) setelah review, Claudia memakai `origin` dan CLI penyedia Git melalui MCP Ork. Jalur manual memakai `ork delivery`. Keduanya terpisah dari sinkronisasi Inbox. Membuka atau menyinkronkan Inbox tidak memicu push atau penerbitan PR/MR.
 
+Referensi dari beberapa sumber diurutkan menurut waktu pembaruan terbaru. Ork membandingkan milidetik ClickUp dengan waktu GitHub dan GitLab yang dikonversi ke detik sejak epoch. Pengurutan ini juga berlaku di SQLite 3.37.2.
+
 ## Pilih daftar yang dibutuhkan
 
 | Layanan | Daftar pribadi (`@me`) | Cakupan eksplisit |

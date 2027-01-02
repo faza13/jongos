@@ -85,6 +85,35 @@ class Dashboard(Base):
         self.assertFalse(row["verified"])
         self.assertEqual(row["status"], "unknown")
 
+    def test_status_without_unixepoch(self):
+        import sqlite3
+
+        def authorize(action, name, function, database, trigger):
+            if action == sqlite3.SQLITE_FUNCTION and function == "unixepoch":
+                return sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK
+
+        self.s.db.set_authorizer(authorize)
+        self.assertFalse(dashboard.status(self.s)["tasks"])
+        tid = self.task()["id"]
+        for kind, seconds in (("scheduled", "01"), ("starting", "14")):
+            self.s.event(tid, kind, kind)
+            self.s.sql(
+                "UPDATE events SET at=? WHERE id=(SELECT max(id) FROM events)",
+                ("2026-01-01T00:00:" + seconds + "Z",),
+            )
+        for source, stamp in (
+            ("github", "2024-01-01T00:00:00Z"),
+            ("clickup", "1704067200500"),
+            ("gitlab", "2024-01-01T01:00:01+01:00"),
+        ):
+            self.s.sql(
+                "INSERT INTO items VALUES(?, '@me', '1', 'Test', 'url', ?)", (source, stamp)
+            )
+        data = dashboard.status(self.s)
+        self.assertEqual(data["metrics"]["coordination"]["queue_seconds"], 13)
+        self.assertEqual([r["source"] for r in data["items"]], ["gitlab", "clickup", "github"])
+
     def test_empty(self):
         snap = dashboard.status(self.s)
         self.assertFalse(snap["workers"] or snap["decisions"] or snap["tasks"])

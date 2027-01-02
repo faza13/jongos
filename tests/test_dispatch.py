@@ -62,11 +62,13 @@ class Workflow(Base):
         from ork.cli import handle
 
         self.agent.ack(1)
-        with patch("ork.hc.active", return_value={"status": {"state": "blocked"}}):
-            handle(
+        with patch("ork.hc.call") as core:
+            result = handle(
                 self.s,
                 Namespace(cmd="cancel", id=self.id, revision=self.s.task(self.id)["revision"]),
             )
+            core.assert_not_called()
+        self.assertTrue(result["stop_pending"])
         with self.assertRaises(ValueError):
             self.agent.submit_report(**self.report)
         self.assertEqual(self.s.task(self.id)["state"], "cancelled")

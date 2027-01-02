@@ -130,6 +130,10 @@ Sediakan sedikitnya dua slot. Buat kedua tahap sebelum penulis mulai. Contoh ini
 3. QA membaca `dependency_results`, mengakui arahan dan menjalankan `run_scenario`. Untuk mengulang dari CLI, pakai `ork verify run TASK_QA form.save`. Bukti mencantumkan penulis dan percobaan QA. Bila isi atau arahan penulis berubah, siapkan ulang salinan dan ulangi QA.
 4. Periksa bukti sebelum laporan `PASS` dan review. Perubahan isi salinan QA, build yang berbeda dan PNG hilang menahan kelulusan. Jika QA perlu menguji ulang dalam sesi yang sama, ikuti [alur perbaikan sebelum laporan akhir](#mengizinkan-perbaikan-satu-tugas). Untuk laporan akhir, gunakan `ISSUES` jika masih ada masalah atau `BLOCKED` jika ada hambatan.
 
+Selama tugas penulis belum `done`, `failed` atau `cancelled`, Ork menolak pembatalan QA terpisah jika rencana penulis memuat skenario QA wajib. Pasangan, revisi dan bukti tetap utuh. Untuk membatalkan seluruh pekerjaan, batalkan penulis terlebih dahulu.
+
+Jika versi lama membatalkan QA wajib sebelum pernah memulai sesinya, periksa `ork status`. Saat penulis masih `queued`, `starting` atau `running`, jalankan `ork retry-read TASK_QA REVISI_QA`. Misalnya, `ork retry-read t0123456789abcdef 2` mengembalikan QA ke `queued` pada revisi 3 dengan ID yang sama. Setelah penulis aktif dan perubahan siap, jalankan `ork verify ready TASK_PENULIS`, lalu `ork schedule TASK_QA 3` jika revisinya masih 3. Periksa `criteria[].retry` melalui `ork verify status TASK_PENULIS`. Perintah uji ulang harus merujuk ke QA tersebut. Pemulihan tidak memberikan hasil lulus.
+
 ## Bukti sementara dan hasil akhir
 
 Saat membuat tugas dengan MCP `create_task`, Claudia dapat menetapkan `required_checks`, misalnya `["smoke","suite"]`. Ia menjelaskan perintah dan kriteria masing-masing di brief. Worker membaca ID dari `assignment.required_checks`. Nama pada `checks[].name` harus sama persis. Satu daftar dapat berisi hingga 16 ID unik sepanjang 1–80 karakter dengan huruf, angka, titik, garis bawah atau tanda hubung dan diawali huruf atau angka. Kunci kontrak mengikuti aturan ID yang sama. Pengulangan pembuatan tugas harus mempertahankan kedua daftar.

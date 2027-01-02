@@ -346,6 +346,12 @@ Perintah pertama mencari direktori utama repo. Perintah terakhir menampilkan SHA
 
 Gunakan `ork project add ALIAS PATH --no-git` seperti pada latihan. Pilih folder fisik di luar repo Git dan direktori data Ork. Setiap tugas tulis menyalin seluruh isi, termasuk file tersembunyi. Symlink, file khusus dan repo Git bersarang menghalangi penyalinan. Lihat [aturan perubahan lokal](local-write.md) untuk batas kedua jenis proyek.
 
+### Membatalkan tugas dan memeriksa slot
+
+Baca ID dan revisi terkini lewat `ork status`. Contoh untuk tugas pada revisi 2, jalankan `ork cancel t0123456789abcdef 2` dari terminal kontrol. Jika hasilnya `state=cancelled` dan `stop_pending=true`, Ork masih menunggu proses worker berhenti. Periksa `ork limits`. Setelah Core kembali tersedia, jalankan `ork recover --preview`, cocokkan sesi lalu jalankan `ork recover --apply`. Hasil `retire` berarti slot bisa digunakan lagi. Smart Queue dapat langsung mengisinya. [Cara memeriksa terminal dan mengulang pembatalan](recovery.md#pesan-dan-pembatalan).
+
+Jika muncul pesan **QA wajib masih diperlukan**, lanjutkan QA dengan pasangan yang sama. Untuk membatalkan keduanya, batalkan penulis dahulu lalu QA. Untuk pasangan lama yang telanjur putus sebelum QA mulai, lihat [pemulihan QA](verifikasi-tugas.md#menggunakan-worker-qa-terpisah).
+
 ### Mengatur kapasitas dan melihat penggunaan
 
 Buka **Herdr → Ork → Monitor**. Pilih **Worker aktif → Atur batas**, gunakan **−** atau **+**, lalu tekan **Simpan**. Misalnya, ubah **Maksimum worker** dari 4 ke 6. Jika satu worker aktif, angka menjadi **1 / 6** dengan lima slot tersedia. Claudia tidak memakai slot. **Batal** membuang perubahan. Batas berlaku untuk semua proyek di lokasi data Ork yang sama.

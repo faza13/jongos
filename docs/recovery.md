@@ -83,6 +83,7 @@ Perawatan tidak mengizinkan menutup sesi hidup, memulai ulang Core, mengubah pro
 | Hasil | Arti dan tindakan |
 |---|---|
 | `keep` | Identitas terminal dan proses provider cocok. Lanjutkan lewat tab yang sama. |
+| `cancel_pending` | Permintaan berhenti tersimpan. Pratinjau tidak mengirim perintah. Saat diterapkan, Ork melanjutkan pembatalan dan mempertahankan slot selama proses belum dipastikan berhenti. |
 | `refresh_pending` | Proses worker sedang diganti atau pembaruan terputus. Jika pembaruan sudah berhenti, pilih **Lanjutkan pembaruan**. `recover --apply` mempertahankan slot dan penugasan. |
 | `starting` | Program sedang mulai. Tunggu CLI provider aktif dan ulangi pemeriksaan. |
 | `attach` | Ada satu terminal berlabel yang cocok dengan reservasi. Pulihkan ikatan itu. Pengiriman tetap membutuhkan proses dan MCP yang terverifikasi. |
@@ -315,7 +316,9 @@ Pertanyaan lanjutan disimpan sampai sesi mendukung alat diskusi. Ork memeriksa u
 - `pending` menunggu giliran. `sending` sedang mengirim. `sent` menunggu ACK. `uncertain` berarti hasil pengiriman tidak diketahui. Tinjau sesi dan event sebelum meminta koordinator membaca `next_events`, atau worker membaca `assignment`. Jangan mengirim ulang tugas yang sama.
 - Pemberitahuan Inbox membawa ID event, ID keputusan bila diperlukan dan instruksi tetap. Teks pengguna dibaca lewat MCP. Core 0.1.23 menandai turn selesai sebagai dibaca ketika `hc read --lines 1` berhasil. Ork membuang keluarannya, memeriksa ulang identitas, lalu hanya mengirim pada kondisi `idle`. Tidak ada `--force`.
 - `ork ask ID_KEPUTUSAN REVISI -- 'Pertanyaanmu'` membuka diskusi. `ork answer ID_KEPUTUSAN REVISI ID_OPSI` mengonfirmasi pilihan. Gunakan [format jawaban sendiri](kolaborasi.md#bertanya-dan-memutuskan-dari-terminal-kontrol) jika perlu. Jika revisi sudah berubah, baca kembali percakapan. Pertanyaan lama tetap bisa dijawab. `ork idea 'Teks tanpa rahasia'` menyimpan usulan.
-- `ork cancel ID_TUGAS REVISI` membatalkan tugas di penyimpanan terlebih dahulu. Agen terverifikasi yang bekerja menerima interupsi. Jika masih berjalan atau menunggu dialog, periksa terminal. Slot baru bebas setelah keluar dan direkonsiliasi atau dilepas. Tidak ada reset, stash, atau pembersihan worktree otomatis.
+- `ork cancel ID_TUGAS REVISI` menyimpan pembatalan tugas dan permintaan berhenti untuk percobaan aktif dalam satu transaksi. Saat terminal terpasang, Ork memeriksa identitasnya. Worker yang bekerja menerima interupsi. Worker siaga dengan giliran yang valid dan tanpa dialog dapat ditutup. Tidak ada reset, stash, atau pembersihan worktree otomatis.
+- Jika hasil pembatalan memuat `stop_pending=true`, slot masih terpakai. Periksa dialog di terminal. Setelah Core pulih atau worker siaga, periksa `ork recover --preview` lalu jalankan `ork recover --apply` jika sesi cocok. Ulangi pemeriksaan setelah interupsi. Ork menunggu konfirmasi `finished` dari terminal yang sama. Jika terminal hilang, ikuti [langkah pemulihan](#saat-pekerjaan-tampak-berhenti) dan pastikan proses benar-benar berhenti sebelum menggunakan `forget-missing`.
+- Untuk tugas lama yang sudah `cancelled` tetapi sesinya masih aktif, jalankan kembali `ork cancel ID_TUGAS REVISI` dengan revisi terbaru dari `ork status`. Pengulangan tidak menaikkan revisi atau mengirim ulang interupsi yang sudah dikonfirmasi pada giliran yang sama. Jika tugas itu QA wajib yang belum pernah berjalan, ikuti [pemulihan QA](verifikasi-tugas.md#menggunakan-worker-qa-terpisah).
 
 ## Kembali ke Herdr biasa
 

@@ -101,7 +101,8 @@ def request_metrics(s, request_id=None):
         WINDOW w AS (PARTITION BY e.task_id ORDER BY e.id)
     )
     SELECT count(*) scheduled_starts,
-           coalesce(sum(max(0,unixepoch(at)-unixepoch(since))),0) queue_seconds
+           coalesce(sum(max(0,CAST(strftime('%s',at) AS INTEGER)
+                              - CAST(strftime('%s',since) AS INTEGER))),0) queue_seconds
     FROM intervals WHERE kind='starting' AND previous='scheduled'""",
         request_id,
         request_id,

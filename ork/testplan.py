@@ -190,8 +190,19 @@ def qa_worker(s, tid):
     return s.one("SELECT * FROM verification_qa WHERE owner=?", tid, optional=True)
 
 
+def required_qa_owner(s, tid):
+    link = qa_owner(s, tid)
+    if not link:
+        return None
+    owner = s.task(link["owner"])
+    scenarios = plan(s, owner["id"])["scenarios"]
+    if any(c["kind"] == "qa" and c["required"] for c in scenarios):
+        return owner
+    return None
+
+
 def bind(s, task, owner):
-    from .limits import current
+    from .worker_limits import current
 
     need(current(s)["max_workers"] >= 2, "QA terpisah memerlukan dua slot.")
     src = s.task(owner)

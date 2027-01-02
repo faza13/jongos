@@ -6,6 +6,14 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Pembatalan worker, pasangan QA wajib dan kompatibilitas SQLite
+
+- `ork cancel` menyimpan permintaan berhenti per percobaan. Balasan peluncuran yang terlambat dan `recover --apply` dapat melanjutkannya. Ork memeriksa identitas terminal dan mempertahankan slot sampai proses dipastikan berhenti. [Langkah pemulihan](recovery.md#pesan-dan-pembatalan).
+- Penulis yang masih memerlukan QA wajib tetap memiliki pasangan. Untuk data lama, `retry-read` dapat [memulihkan QA yang belum pernah berjalan](verifikasi-tugas.md#menggunakan-worker-qa-terpisah) tanpa mengganti ID atau meluluskan tes.
+- `ork status` menghitung waktu antrean dan mengurutkan referensi Inbox menggunakan `strftime` agar SQLite 3.37.2 dapat memproses kedua kueri. Periksa dengan `python3 -B -m unittest tests.test_dashboard tests.test_auto_release tests.test_verification`. Tes lokal mencakup simulasi Core, penundaan penghentian, verifikasi browser dan urutan waktu lintas sumber.
+- Uji langsung Herdr Core 0.1.23 menggunakan proses `sleep` dalam proyek sementara. Slot tetap terpakai saat proses hidup dan dapat dipakai kembali sesudah `finished`. Interupsi agen model diuji dengan simulasi.
+- Hasil lokal Python 3.12.13 dengan SQLite 3.54.0 mencakup 847 tes lulus dari 76 modul setelah pengujian ulang per modul. Tes lintas bahasa memakai pytest, Node dan PHPUnit dengan keluaran teks. Pada SQLite 3.37.2, 148 tes terpilih lulus termasuk pemulihan setelah membuka ulang penyimpanan. CLI menampilkan status kosong dan satu tugas. Panel Node lulus 115 tes dan `herdr-app check herdr/mods/ork-codex` berhasil.
+
 ### Penutupan kartu yang sudah digantikan
 
 Sebelumnya Claudia meminta izin untuk menutup pemeriksaan lama meski pekerjaan penggantinya sudah tuntas. Kini panduan koordinator serta deskripsi MCP `request_decision` dan `cancel_blocked` mengarahkan Claudia untuk [menutup kartu tanpa konfirmasi ulang](recovery.md#membatalkan-tugas-baca-terhambat) jika pengguna sudah meminta pembatalan atau ada bukti pengganti yang memadai. Claudia mencatat alasan dan tetap menghormati instruksi mempertahankan kartu serta kriteria aktif. Pemeriksaan transaksi dan status laporan QA tetap berlaku. Jalankan `python3.12 -B -m unittest tests.test_skill_routing tests.test_scheduler` untuk memeriksa instruksi dan batas akses.

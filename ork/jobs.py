@@ -546,7 +546,7 @@ def confirm_integration(
 
 
 def cancel(s, task_id, revision):
-    from . import hc
+    from . import hc, testplan
 
     with s.tx():
         t = s.task(task_id)
@@ -555,26 +555,33 @@ def cancel(s, task_id, revision):
             "Selesaikan pembaruan worker terlebih dahulu.",
         )
         need(
-            t["revision"] == revision and t["state"] not in ("done", "cancelled", "failed"),
+            t["revision"] == revision and t["state"] not in ("done", "failed"),
             "Revisi usang atau tugas selesai",
         )
-        s.change(task_id, "cancelled", "Dibatalkan oleh pengguna")
-        s.sql(
-            "UPDATE decisions SET status='cancelled' WHERE task_id=? AND status='open'", (task_id,)
-        )
-        s.sql(
-            """UPDATE decisions SET status='cancelled' WHERE status='open' AND id IN
-               (SELECT decision_id FROM blocked_decisions WHERE attempt_id=?)""",
-            (t["attempt_id"],),
-        )
-        s.sql("UPDATE deliveries SET state='cancelled' WHERE target=?", (t["attempt_id"],))
-    if t["attempt_id"] and s.one(
-        "SELECT id FROM sessions WHERE id=? AND active", t["attempt_id"], optional=True
-    ):
-        session = s.binding(t["attempt_id"])
-        info = hc.active(s, session)
-        if info["status"]["state"] == "working":
-            hc.call("interrupt", session["terminal"])
-        elif info["status"]["state"] in ("idle", "done"):
-            hc.release(s, session["id"], True)
-    return s.task(task_id)
+        if t["state"] != "cancelled":
+            owner = testplan.required_qa_owner(s, task_id)
+            need(
+                not owner or owner["state"] in ("done", "cancelled", "failed"),
+                "QA wajib masih diperlukan. Jika seluruh pekerjaan batal, batalkan penulis dahulu.",
+            )
+            s.change(task_id, "cancelled", "Dibatalkan oleh pengguna")
+            s.sql(
+                "UPDATE decisions SET status='cancelled' WHERE task_id=? AND status='open'",
+                (task_id,),
+            )
+            s.sql(
+                """UPDATE decisions SET status='cancelled' WHERE status='open' AND id IN
+                   (SELECT decision_id FROM blocked_decisions WHERE attempt_id=?)""",
+                (t["attempt_id"],),
+            )
+            s.sql("UPDATE deliveries SET state='cancelled' WHERE target=?", (t["attempt_id"],))
+        sid = t["attempt_id"]
+        if sid:
+            s.sql(
+                """INSERT OR IGNORE INTO metadata(key,value)
+                   SELECT 'cancel_worker:'||id,'pending' FROM sessions
+                   WHERE id=? AND task_id=? AND active""",
+                (sid, task_id),
+            )
+    pending = bool(sid and hc.stop_cancelled(s, sid) == "cancel_pending")
+    return {**s.task(task_id), "stop_pending": pending}
