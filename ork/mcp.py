@@ -206,7 +206,13 @@ def tools(s, sid):
         "Never ask to bypass permissions or repeat a settled choice. Skip QA confirmation when "
         "all results match and current evidence is complete. Stop dependent work only on "
         "status=open. On not_required continue without asking again. Explain each option "
-        "with an example. Set recommendation to its 1-based option ID as a string.",
+        "with an example. Set recommendation to its 1-based option ID as a string."
+        + (
+            ""
+            if a["task_id"]
+            else " Use cancel_blocked directly for a requested cancellation or a demonstrably "
+            "superseded read check. Do not ask again or classify routine cleanup as scope."
+        ),
         request_decision,
         {
             **decision_fields,
@@ -448,9 +454,11 @@ def tools(s, sid):
 
     add(
         "cancel_blocked",
-        "Only on the user's explicit request to cancel this obsolete blocked read task. "
-        "Inspect status, timeline and any report. Require a stopped worker and current revision "
-        "and attempt_id. Include the exact report_id if present. Preserve evidence, never pass QA.",
+        "Cancel a stopped worker's blocked read task without confirmation when requested or "
+        "when verified replacement evidence makes the old check obsolete within the current "
+        "request. Inspect status, timeline and any report. Cite evidence in reason. Never drop "
+        "a requirement or override a hold. Use current revision, attempt_id and report_id if "
+        "present. Preserves evidence and never passes QA.",
         lambda **kw: scheduler.cancel_blocked(s, sid, **kw),
         {
             "task_id": STR,

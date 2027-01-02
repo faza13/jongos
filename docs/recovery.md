@@ -254,11 +254,13 @@ Di **Board → Detail tugas → Linimasa**, cari **pemulihan Claudia** dan tanda
 
 ### Membatalkan tugas baca terhambat
 
-Jika pemeriksaan lama sudah tidak diperlukan, minta Claudia membatalkan kartu tertentu. Contoh permintaan
+Claudia dapat menutup kartu yang sedang dibahas atau termasuk dalam permintaan aktif tanpa konfirmasi tambahan. Contoh permintaan
 
-> Claudia, batalkan tugas baca t0123456789abcdef. Formulir versi lama sudah diganti. Simpan laporan QA dan jangan jalankan ulang.
+> Claudia, periksa apakah tugas baca t0123456789abcdef masih diperlukan setelah formulir baru dirilis.
 
-Claudia memeriksa `status`, `timeline` dan laporan bila ada. Hanya koordinator yang mendapat alat MCP `cancel_blocked`. Panduan Claudia mengharuskan permintaan eksplisit pengguna. Usia kartu, isi laporan atau PR yang sudah selesai tidak memberi izin pembatalan.
+Claudia memeriksa `status`, `timeline` dan laporan bila ada. Hanya koordinator yang mendapat alat MCP `cancel_blocked`. Bila kamu sudah meminta pembatalan, Claudia langsung memprosesnya. Claudia juga boleh memutuskan sendiri jika tujuan dan versi tugas lama cocok dengan pekerjaan pengganti yang selesai dan teruji, serta tidak ada kriteria aktif yang ditinggalkan. Cantumkan bukti pengganti dalam alasan. Usia kartu, sesi yang berakhir atau PR yang digabung saja belum cukup.
+
+Jika kamu meminta agar kartu dipertahankan atau dilanjutkan, Claudia mengikuti arahan itu. Jika bukti kurang, Claudia menyelidiki lebih dulu. Bila pembatalan akan menghilangkan persyaratan yang masih berlaku, keputusan tetap ada padamu. Perubahan ini mengatur cara Claudia memilih alat. Kartu lama di luar permintaan tidak disapu otomatis.
 
 ```json
 {
@@ -266,7 +268,7 @@ Claudia memeriksa `status`, `timeline` dan laporan bila ada. Hanya koordinator y
   "attempt_id": "a0123456789abcdef",
   "revision": 7,
   "report_id": "formulir-qa-01",
-  "reason": "Pengguna menghentikan pemeriksaan formulir versi lama yang sudah diganti."
+  "reason": "Analisis hanya untuk formulir lama. Tugas t1111111111111111 mengganti formulir dan tes antarmuka run-123 lulus. Tidak ada kriteria aktif yang bergantung pada analisis ini."
 }
 ```
 

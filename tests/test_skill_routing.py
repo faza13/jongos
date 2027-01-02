@@ -194,6 +194,18 @@ class SkillRouting(Base):
         self.assertIn("Jangan meminta izin untuk melewati", lead)
         self.assertIn("BLOCKED", hc.role_prompt("worker"))
 
+    def test_obsolete_read_task_does_not_require_an_extra_inbox_decision(self):
+        policy = hc.role_prompt("coordinator")
+        cancel = self.lead["cancel_blocked"][0]["description"]
+        decision = self.lead["request_decision"][0]["description"]
+        self.assertIn("langsung panggil cancel_blocked tanpa request_decision", policy)
+        self.assertIn("bukti pengganti", policy)
+        self.assertIn("Jangan melepas worker agar bisa membatalkan tugas", policy)
+        self.assertNotIn("Only on the user's explicit request", cancel)
+        self.assertIn("without confirmation", cancel)
+        self.assertIn("cancel_blocked", decision)
+        self.assertIn("acceptance criteria", decision)
+
     def test_qa_recheck_instructions_reach_both_roles(self):
         _, worker = self.worker("QA")
         for role, tools in (("coordinator", self.lead), ("worker", worker)):

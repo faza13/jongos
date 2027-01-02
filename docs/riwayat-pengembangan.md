@@ -6,6 +6,12 @@ Riwayat rilis mencakup [versi sumber 1.7.0](../pyproject.toml) dan [catatan peng
 
 ## Perubahan setelah 1.7.0
 
+### Penutupan kartu yang sudah digantikan
+
+Sebelumnya Claudia meminta izin untuk menutup pemeriksaan lama meski pekerjaan penggantinya sudah tuntas. Kini panduan koordinator serta deskripsi MCP `request_decision` dan `cancel_blocked` mengarahkan Claudia untuk [menutup kartu tanpa konfirmasi ulang](recovery.md#membatalkan-tugas-baca-terhambat) jika pengguna sudah meminta pembatalan atau ada bukti pengganti yang memadai. Claudia mencatat alasan dan tetap menghormati instruksi mempertahankan kartu serta kriteria aktif. Pemeriksaan transaksi dan status laporan QA tetap berlaku. Jalankan `python3.12 -B -m unittest tests.test_skill_routing tests.test_scheduler` untuk memeriksa instruksi dan batas akses.
+
+**Uji langsung di Herdr.** Setelah sesi dilanjutkan dengan instruksi baru, Claudia membatalkan satu kartu analisis formulir lama tanpa menerima jawaban Inbox. Linimasa mencatat tugas pengganti, hasil Playwright dan integrasi serta celah pemeriksaan tampilan dan urutan fokus versi lama. Hasil laporan tetap `BLOCKED`. Pertanyaan koordinator yang sudah terbuka sebelum pembaruan diarsipkan terpisah tanpa jawaban setelah pencadangan. Alat `cancel_blocked` tidak menutup pertanyaan global secara otomatis.
+
 ### Pembatalan tugas baca terhambat lewat Claudia
 
 Sebelumnya, setelah worker berhenti, Claudia tidak mempunyai alat untuk menutup pemeriksaan lama yang sudah tidak diperlukan. Kini koordinator dapat memakai [`cancel_blocked`](recovery.md#membatalkan-tugas-baca-terhambat) atas permintaan pengguna. Ork mengikat pembatalan ke tugas baca biasa, revisi, percobaan terakhir dan laporan jika tersedia. Alasan masuk ke linimasa. Hasil QA asli tetap tersimpan. Perintah operator `ork cancel` tetap tersedia secara terpisah.
